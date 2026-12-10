@@ -1,0 +1,157 @@
+"""Localiza runners. Baixa so quando pedido (doctor --net)."""
+import os
+import shutil
+import tarfile
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from . import config
+
+SEARCH = {
+    "easyrpg": ["easyrpg-player", "easyrpg_player"],
+    "nwjs": ["nw", "nwjs"],
+    "nwjs_mv": ["nw", "nwjs"],
+    "wine": ["wine"],
+    "ffmpeg": ["ffmpeg"],
+    "ffprobe": ["ffprobe"],
+    "mkxpz": ["mkxp-z", "mkxp-z.x86_64", "mkxp"],
+}
+BUNDLED = {
+    "mkxpz": [config.RUNNER_DIR / "mkxp-z" / "mkxp-z",
+              config.RUNNER_DIR / "mkxp-z" / "mkxp-z.x86_64",
+              config.RUNNER_DIR / "mkxpz.AppImage",
+              Path.home() / ".local/bin/mkxpz.AppImage"],
+    "nwjs": [config.RUNNER_DIR / "nwjs" / "nw"],
+    "nwjs_mv": [config.RUNNER_DIR / "nwjs-mv" / "nw"],
+}
+# nwjs e nwjs_mv procuram binarios de mesmo nome ("nw"); limitar cada
+# Keeping each runtime in its own subdirectory prevents the generic lookup from finding the MV 0.29 runtime.
+SCAN_SUBDIR = {"nwjs": "nwjs", "nwjs_mv": "nwjs-mv"}
+# Runners que NUNCA caem para binario do sistema via PATH.
+NO_SYSTEM = frozenset({"nwjs_mv"})
+MAX_SCAN_DEPTH = 4
+
+
+def _scan_runner_dir(kind):
+    """Searches for the binary inside RUNNER_DIR, including subfolders
+    with versioned names (mkxp-z-2.4.0-linux-x86_64/mkxp-z)."""
+    names = {n.lower() for n in SEARCH.get(kind, [])}
+    sub = SCAN_SUBDIR.get(kind, "")
+    base = config.RUNNER_DIR / sub if sub else config.RUNNER_DIR
+    if not names or not base.is_dir():
+        return None
+    hits = []
+    for dirpath, dirs, files in os.walk(base):
+        depth = len(Path(dirpath).relative_to(base).parts)
+        if depth >= MAX_SCAN_DEPTH:
+            dirs[:] = []
+        for name in files:
+            if name.lower() in names:
+                p = Path(dirpath) / name
+                if p.is_file() and os.access(p, os.X_OK):
+                    hits.append(p)
+    return sorted(hits, key=lambda p: (len(p.parts), str(p)))[0] if hits else None
+
+
+def which(kind, cfg=None):
+    manual = ((cfg or {}).get("runner_paths") or {}).get(kind, "")
+    if manual:
+        p = Path(manual).expanduser()
+        if p.exists() and os.access(p, os.X_OK):
+            return p
+    for hint in BUNDLED.get(kind, []):
+        if hint.exists() and os.access(hint, os.X_OK):
+            return hint
+    found = _scan_runner_dir(kind)
+    if found:
+        return found
+    if kind in NO_SYSTEM:
+        # nw 0.120 do sistema aborta em MV antigo (medido com Dearest
+        # Lucy, MV 1.6.1); MV needs the dedicated 0.29 runtime on the test system.
+        return None
+    for name in SEARCH.get(kind, []):
+        f = shutil.which(name)
+        if f:
+            return Path(f)
+    return None
+
+
+def report(cfg):
+    return {k: which(k, cfg) for k in SEARCH}
+
+
+def _download(url, dest):
+    req = urllib.request.Request(url, headers={"User-Agent": "rpglaunch"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r, dest.open("wb") as fh:
+            shutil.copyfileobj(r, fh)
+        return True
+    except (urllib.error.URLError, OSError, TimeoutError):
+        dest.unlink(missing_ok=True)
+        return False
+
+
+def _extract(archive, target, exe_names):
+    try:
+        with tarfile.open(archive) as tf:
+            tf.extractall(target, filter="data")
+    except (tarfile.TarError, OSError, TypeError):
+        return None
+    for name in exe_names:
+        for f in target.rglob(name):
+            if f.is_file():
+                f.chmod(0o755)
+                return f
+    return None
+
+
+def fetch_mkxpz(cfg):
+    config.ensure_dirs()
+    target = config.RUNNER_DIR / "mkxp-z"
+    target.mkdir(parents=True, exist_ok=True)
+    for url in cfg.get("mkxpz_urls", config.MKXPZ_URLS):
+        arc = config.CACHE_DIR / Path(url).name
+        if not arc.exists() and not _download(url, arc):
+            continue
+        got = _extract(arc, target, ("mkxp-z", "mkxp-z.x86_64"))
+        if got:
+            return got
+    return None
+
+
+def fetch_nwjs(cfg):
+    v = cfg.get("nwjs_version", "0.120.0")
+    url = f"https://dl.nwjs.io/v{v}/nwjs-v{v}-linux-x64.tar.gz"
+    config.ensure_dirs()
+    arc = config.CACHE_DIR / Path(url).name
+    if not arc.exists() and not _download(url, arc):
+        return None
+    target = config.RUNNER_DIR / "nwjs"
+    target.mkdir(parents=True, exist_ok=True)
+    return _extract(arc, target, ("nw",))
+
+
+def fetch_nwjs_mv(cfg):
+    """NW.js da era do MV. 0.29.4 medido com Dearest Lucy (MV 1.6.1)."""
+    v = cfg.get("nwjs_mv_version", "0.29.4")
+    url = f"https://dl.nwjs.io/v{v}/nwjs-v{v}-linux-x64.tar.gz"
+    config.ensure_dirs()
+    arc = config.CACHE_DIR / Path(url).name
+    if not arc.exists() and not _download(url, arc):
+        return None
+    target = config.RUNNER_DIR / "nwjs-mv"
+    target.mkdir(parents=True, exist_ok=True)
+    return _extract(arc, target, ("nw",))
+
+
+def rtp_dirs():
+    probes = {
+        "rm2k": [Path("/usr/share/easyrpg/rtp/2000"), config.RTP_DIR / "2000"],
+        "rm2k3": [Path("/usr/share/easyrpg/rtp/2003"), config.RTP_DIR / "2003"],
+        "xp": [config.RTP_DIR / "xp"],
+        "vx": [config.RTP_DIR / "vx"],
+        "vxace": [config.RTP_DIR / "vxace"],
+    }
+    return {k: next((p for p in ps if p.is_dir()), None)
+            for k, ps in probes.items()}

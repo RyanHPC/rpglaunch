@@ -1,0 +1,56 @@
+"""Fallback em Tkinter."""
+import threading
+import tkinter as tk
+from tkinter import ttk, messagebox
+
+from . import launcher, library
+
+
+def main(cfg):
+    games = library.load_index()
+    root = tk.Tk()
+    root.title("RPGLaunch (modo simples)")
+    root.geometry("720x480")
+    frame = ttk.Frame(root, padding=8)
+    frame.pack(fill="both", expand=True)
+    tree = ttk.Treeview(frame, columns=("n", "e", "m"), show="headings")
+    for col, text, w in (("n", "Jogo", 360), ("e", "Engine", 180),
+                         ("m", "Cutscenes", 90)):
+        tree.heading(col, text=text)
+        tree.column(col, width=w)
+    tree.pack(fill="both", expand=True)
+
+    def fill():
+        tree.delete(*tree.get_children())
+        for g in sorted(games, key=lambda x: x.name.lower()):
+            tree.insert("", "end", iid=g.gid, values=(
+                g.name, g.label, g.movie_count if g.has_movies else "-"))
+
+    def play(_e=None):
+        sel = tree.selection()
+        g = next((x for x in games if sel and x.gid == sel[0]), None)
+        if g is None:
+            return
+
+        def work():
+            code = launcher.run(g, cfg)
+            library.save_index(games)
+            if code == -1:
+                root.after(0, lambda: messagebox.showwarning(
+                    "RPGLaunch", f"{g.name} did not open. Check the log."))
+        threading.Thread(target=work, daemon=True).start()
+
+    def rescan():
+        nonlocal games
+        games = library.merge(games, library.scan(cfg))
+        library.save_index(games)
+        fill()
+
+    bar = ttk.Frame(root, padding=(8, 0, 8, 8))
+    bar.pack(fill="x")
+    ttk.Button(bar, text="Jogar", command=play).pack(side="left")
+    ttk.Button(bar, text="Escanear", command=rescan).pack(side="left", padx=6)
+    tree.bind("<Double-1>", play)
+    fill()
+    root.mainloop()
+    return 0

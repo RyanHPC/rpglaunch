@@ -1,0 +1,69 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtualenvs
+.venv/
+venv/
+env/
+
+# Build/package artifacts
+build/
+dist/
+*.egg-info/
+
+# Editor/OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Local RPGLaunch state
+library.json
+config.json
+*.log
+*.terminal.log
+*.window.json
+*.png
+*.jpg
+*.jpeg
+*.webp
+
+# Backups made during live debugging
+*.bak
+*.before-*
+*.antes-*
+*.tmp
+*.part
+
+# Downloaded/runtime binaries must not be committed
+runners/
+.cache/
+.cache-rpglaunch/
+*.AppImage
+*.exe
+*.dll
+*.so
+*.so.*
+*.tar.gz
+*.zip
+*.7z
+*.rar
+
+# Wine/RTP/local game data
+wineprefix/
+rtp/
+Games/
+games/
+
+# Smoke/output folders
+smoke-output/
+reports/
