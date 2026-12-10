@@ -1,4 +1,4 @@
-"""Localiza runners. Baixa so quando pedido (doctor --net)."""
+"""Locates runners. Downloads only on request (doctor --net)."""
 import os
 import shutil
 import tarfile
@@ -25,10 +25,11 @@ BUNDLED = {
     "nwjs": [config.RUNNER_DIR / "nwjs" / "nw"],
     "nwjs_mv": [config.RUNNER_DIR / "nwjs-mv" / "nw"],
 }
-# nwjs e nwjs_mv procuram binarios de mesmo nome ("nw"); limitar cada
-# Keeping each runtime in its own subdirectory prevents the generic lookup from finding the MV 0.29 runtime.
+# nwjs and nwjs_mv look for binaries with the same name ("nw");
+# keeping each runtime in its own subdirectory prevents the
+# generic lookup from finding the MV 0.29 runtime.
 SCAN_SUBDIR = {"nwjs": "nwjs", "nwjs_mv": "nwjs-mv"}
-# Runners que NUNCA caem para binario do sistema via PATH.
+# Runners that must NEVER fall back to a system binary on PATH.
 NO_SYSTEM = frozenset({"nwjs_mv"})
 MAX_SCAN_DEPTH = 4
 
@@ -67,8 +68,9 @@ def which(kind, cfg=None):
     if found:
         return found
     if kind in NO_SYSTEM:
-        # nw 0.120 do sistema aborta em MV antigo (medido com Dearest
-        # Lucy, MV 1.6.1); MV needs the dedicated 0.29 runtime on the test system.
+        # The system nw 0.120 aborts on older MV builds (measured
+        # with Dearest Lucy, MV 1.6.1); MV needs the dedicated
+        # 0.29 runtime on the test system.
         return None
     for name in SEARCH.get(kind, []):
         f = shutil.which(name)
@@ -133,7 +135,7 @@ def fetch_nwjs(cfg):
 
 
 def fetch_nwjs_mv(cfg):
-    """NW.js da era do MV. 0.29.4 medido com Dearest Lucy (MV 1.6.1)."""
+    """MV-era NW.js. Version 0.29.4 was measured with Dearest Lucy (MV 1.6.1)."""
     v = cfg.get("nwjs_mv_version", "0.29.4")
     url = f"https://dl.nwjs.io/v{v}/nwjs-v{v}-linux-x64.tar.gz"
     config.ensure_dirs()

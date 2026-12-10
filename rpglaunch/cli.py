@@ -1,4 +1,4 @@
-"""Linha de comando: rpgl --help"""
+"""Command line interface: rpgl --help"""
 import argparse
 import json
 import sys
@@ -6,6 +6,82 @@ from pathlib import Path
 
 from . import (__version__, casefix, config, covers, detect, launcher,
                library, movies, provision)
+
+RUNNER_CHOICES = ("easyrpg", "mkxpz", "nwjs", "nwjs_mv", "wine")
+
+
+def _resolve_indexed_game(games, needle):
+    """Return (game, ambiguous).
+
+    Unlike library.find(), this never guesses: a prefix or partial name
+    that matches more than one game returns the candidates instead of
+    the first hit. Commands that write to the index use this.
+    """
+    low = needle.casefold()
+
+    exact_ids = [g for g in games if g.gid.casefold() == low]
+    if exact_ids:
+        return exact_ids[0], []
+
+    id_prefixes = [g for g in games if g.gid.casefold().startswith(low)]
+    if len(id_prefixes) == 1:
+        return id_prefixes[0], []
+    if len(id_prefixes) > 1:
+        return None, id_prefixes
+
+    exact_names = [g for g in games if g.name.casefold() == low]
+    if len(exact_names) == 1:
+        return exact_names[0], []
+    if len(exact_names) > 1:
+        return None, exact_names
+
+    partial_names = [g for g in games if low in g.name.casefold()]
+    if len(partial_names) == 1:
+        return partial_names[0], []
+    if len(partial_names) > 1:
+        return None, partial_names
+
+    return None, []
+
+
+def _select_indexed_game(games, needle):
+    game, ambiguous = _resolve_indexed_game(games, needle)
+    if game is not None:
+        return game
+    if ambiguous:
+        print("ambiguous game:", needle)
+        for candidate in sorted(
+                ambiguous, key=lambda g: (g.name.casefold(), g.gid)):
+            print(f"  {candidate.gid}  {candidate.name}")
+    else:
+        print("game not found:", needle)
+    return None
+
+
+def cmd_set_runner(args, cfg):
+    games = library.load_index()
+    game = _select_indexed_game(games, args.target)
+    if game is None:
+        return 1
+    previous = game.runner_override or "automatic"
+    game.runner_override = args.runner
+    library.save_index(games)
+    print(f"{game.gid}  {game.name}: runner override "
+          f"{previous} -> {args.runner}")
+    return 0
+
+
+def cmd_clear_runner(args, cfg):
+    games = library.load_index()
+    game = _select_indexed_game(games, args.target)
+    if game is None:
+        return 1
+    previous = game.runner_override or "automatic"
+    game.runner_override = ""
+    library.save_index(games)
+    print(f"{game.gid}  {game.name}: runner override "
+          f"{previous} -> automatic")
+    return 0
 
 
 def cmd_list(args, cfg, games=None):
@@ -15,13 +91,16 @@ def cmd_list(args, cfg, games=None):
                          ensure_ascii=False))
         return 0
     if not games:
-        print("biblioteca vazia; rode './rpgl scan'")
+        print("library is empty; run './rpgl scan'")
         return 0
     w = max(len(g.name) for g in games)
     for g in games:
         mv = f"  video x{g.movie_count}" if g.has_movies else ""
         conf = "" if g.confidence == "high" else f" [{g.confidence}]"
-        print(f"{g.gid}  {g.name:<{w}}  {g.label}{conf}{mv}")
+        override = (f"  override={g.runner_override}"
+                    if g.runner_override else "")
+        print(f"{g.gid}  {g.name:<{w}}  "
+              f"{g.label}{conf}{override}{mv}")
     return 0
 
 
@@ -81,7 +160,8 @@ def cmd_run(args, cfg):
             return 1
 
     # --runner is a temporary choice for this run only. Permanent
-    # permanentes sao gravadas explicitamente pela biblioteca/GUI.
+    # overrides are written explicitly by set-runner,
+    # clear-runner or the GUI.
     saved_override = game.runner_override
     if args.runner:
         game.runner_override = args.runner
@@ -122,45 +202,151 @@ def cmd_run(args, cfg):
     return 0 if code == 0 else 1
 
 
-def cmd_doctor(args, cfg):
-    rep = provision.report(cfg)
-    print("Runners:")
-    for kind, path in rep.items():
-        print(f"  {kind:<8} {path or 'AUSENTE'}")
-    print("RTP:")
-    for k, p in provision.rtp_dirs().items():
-        print(f"  {k:<8} {p or 'missing'}")
+DOCTOR_RTP_SUBDIRS = {
+    "rm2k": "2000",
+    "rm2k3": "2003",
+    "xp": "xp",
+    "vx": "vx",
+    "vxace": "vxace",
+}
+
+
+def _doctor_runner_fix(kind, cfg):
+    """Return an actionable fix for a missing runner."""
+    fixes = {
+        "easyrpg": (
+            "install with: sudo pacman -S easyrpg-player"
+        ),
+        "mkxpz": (
+            "run './rpgl doctor --net' to download mkxp-z 2.4.0"
+        ),
+        "nwjs": (
+            "run './rpgl doctor --net' to download NW.js "
+            f"{cfg.get('nwjs_version', '0.120.0')} for RPG Maker MZ"
+        ),
+        "nwjs_mv": (
+            "run './rpgl doctor --net' to download dedicated NW.js "
+            f"{cfg.get('nwjs_mv_version', '0.29.4')} for RPG Maker MV"
+        ),
+        "wine": (
+            "install with: sudo pacman -S wine"
+        ),
+        "ffmpeg": (
+            "install with: sudo pacman -S ffmpeg"
+        ),
+        "ffprobe": (
+            "install with: sudo pacman -S ffmpeg"
+        ),
+    }
+    return fixes.get(kind, "configure an executable in runner_paths")
+
+
+def _doctor_gui_lines():
+    """Return GUI toolkit status lines without opening a window."""
     try:
         import PySide6
-        print(f"GUI:     PySide6 {PySide6.__version__} ok")
-    except ImportError as exc:
-        print(f"GUI:     PySide6 indisponivel ({exc}); usa Tkinter")
+    except (ImportError, OSError) as pyside_error:
+        try:
+            import tkinter  # noqa: F401
+        except (ImportError, OSError) as tkinter_error:
+            return [
+                "GUI:     unavailable",
+                f"  PySide6 error: {pyside_error}",
+                f"  Tkinter error: {tkinter_error}",
+                "  fix: install one GUI toolkit with "
+                "'sudo pacman -S pyside6' (preferred) or "
+                "'sudo pacman -S tk'",
+            ]
+        return [
+            "GUI:     Tkinter ok (PySide6 unavailable)",
+            "  optional: install the preferred Qt GUI with "
+            "'sudo pacman -S pyside6'",
+        ]
+
+    version = getattr(PySide6, "__version__", "unknown")
+    return [f"GUI:     PySide6 {version} ok"]
+
+
+def _doctor_download_missing(rep, cfg):
+    """Download only missing runners managed by RPGLaunch."""
+    downloads = (
+        ("mkxpz", "mkxp-z 2.4.0", provision.fetch_mkxpz),
+        (
+            "nwjs",
+            f"NW.js {cfg.get('nwjs_version', '0.120.0')} for MZ",
+            provision.fetch_nwjs,
+        ),
+        (
+            "nwjs_mv",
+            "dedicated NW.js "
+            f"{cfg.get('nwjs_mv_version', '0.29.4')} for MV",
+            provision.fetch_nwjs_mv,
+        ),
+    )
+
+    missing = [
+        (kind, label, fetch)
+        for kind, label, fetch in downloads
+        if not rep.get(kind)
+    ]
+
+    print("Downloads:")
+    if not missing:
+        print("  no managed runner downloads are needed")
+        return
+
+    for kind, label, fetch in missing:
+        print(f"  downloading {label}...")
+        result = fetch(cfg)
+        if result:
+            print(f"    installed: {result}")
+        else:
+            print(f"    failed: could not install {kind}")
+
+
+def cmd_doctor(args, cfg):
+    rep = provision.report(cfg)
+
+    print("Runners:")
+    for kind, runner_path in rep.items():
+        print(f"  {kind:<8} {runner_path or 'missing'}")
+        if not runner_path:
+            print(f"    fix: {_doctor_runner_fix(kind, cfg)}")
+
+    print("RTP:")
+    for kind, rtp_path in provision.rtp_dirs().items():
+        print(f"  {kind:<8} {rtp_path or 'missing'}")
+        if not rtp_path:
+            subdir = DOCTOR_RTP_SUBDIRS.get(kind, kind)
+            print(
+                "    fix: place a legally obtained RTP in "
+                f"{config.RTP_DIR / subdir}"
+            )
+
+    for line in _doctor_gui_lines():
+        print(line)
+
     print(f"Python:  {sys.version.split()[0]}")
     print(f"Config:  {config.CONFIG_FILE}")
     print(f"Log:     {config.LOG_FILE}")
+
     if args.net:
-        print("Downloading mkxp-z (Kawariki URLs, not verified)...")
-        print("  ", provision.fetch_mkxpz(cfg) or "failed; use the AppImage")
-        if not rep.get("nwjs"):
-            print("Baixando NW.js...")
-            print("  ", provision.fetch_nwjs(cfg) or "failed")
-        if not rep.get("nwjs_mv"):
-            print("  downloading NW.js 0.29.4 for MV...")
-            print("  ", provision.fetch_nwjs_mv(cfg) or "failed")
+        _doctor_download_missing(rep, cfg)
+
     return 0
 
 
 def cmd_casefix(args, cfg):
     root = Path(args.path)
     n = casefix.undo(root) if args.undo else casefix.apply(root, print)
-    print(f"{n} link(s) {'removido(s)' if args.undo else 'criado(s)'}")
+    print(f"{n} link(s) {'removed' if args.undo else 'created'}")
     return 0
 
 
 def cmd_movies(args, cfg):
     root = Path(args.path)
     if args.restore:
-        print(f"{movies.restore(root)} video(s) restaurado(s)")
+        print(f"{movies.restore(root)} video(s) restored")
     else:
         print(json.dumps(movies.normalize(root, cfg, print), indent=2))
     return 0
@@ -170,7 +356,7 @@ def cmd_gui(args, cfg):
     try:
         from . import gui_qt
     except ImportError as exc:
-        print(f"PySide6 indisponivel ({exc}), abrindo Tkinter", file=sys.stderr)
+        print(f"PySide6 unavailable ({exc}), falling back to Tkinter", file=sys.stderr)
         from . import gui_tk
         return gui_tk.main(cfg)
     return gui_qt.main(cfg)
@@ -179,7 +365,7 @@ def cmd_gui(args, cfg):
 def main(argv=None):
     cfg = config.load()
     p = argparse.ArgumentParser(prog="rpgl",
-                                description="Launcher de RPG Maker (Linux)")
+                                description="RPG Maker launcher for Linux")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd")
     sub.add_parser("scan", help="scan folders and update the library")
@@ -189,9 +375,15 @@ def main(argv=None):
     s.add_argument("path")
     s = sub.add_parser("run", help="run a game (id, name, or folder)")
     s.add_argument("target")
-    s.add_argument("--runner", choices=["easyrpg", "mkxpz", "nwjs",
-                                        "nwjs_mv", "wine"])
+    s.add_argument("--runner", choices=RUNNER_CHOICES)
     s.add_argument("--dry-run", action="store_true")
+    s = sub.add_parser("set-runner",
+                       help="save a permanent runner override for a game")
+    s.add_argument("target", help="game id, id prefix, or name")
+    s.add_argument("runner", choices=RUNNER_CHOICES)
+    s = sub.add_parser("clear-runner",
+                       help="remove the saved runner override of a game")
+    s.add_argument("target", help="game id, id prefix, or name")
     s = sub.add_parser("doctor", help="check runners and dependencies")
     s.add_argument("--net", action="store_true")
     s = sub.add_parser("casefix", help="create lowercase symlinks (MV/MZ)")
@@ -203,7 +395,8 @@ def main(argv=None):
     sub.add_parser("gui", help="open the graphical interface")
     args = p.parse_args(argv)
     handlers = {"scan": cmd_scan, "list": cmd_list, "detect": cmd_detect,
-                "run": cmd_run, "doctor": cmd_doctor,
+                "run": cmd_run, "set-runner": cmd_set_runner,
+                "clear-runner": cmd_clear_runner, "doctor": cmd_doctor,
                 "casefix": cmd_casefix, "movies": cmd_movies,
                 "gui": cmd_gui, None: cmd_gui}
     return handlers[args.cmd](args, cfg)

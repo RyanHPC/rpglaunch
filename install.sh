@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Dependencias no Garuda/Arch. Nao compila nada.
+# Dependencies for Garuda/Arch. Compiles nothing.
 set -euo pipefail
 
-echo "== pacman (repos oficiais) =="
+echo "== pacman (official repositories) =="
 sudo pacman -S --needed python pyside6 tk wine wine-gecko wine-mono \
     winetricks ffmpeg gst-plugins-base gst-plugins-good gst-plugins-bad \
     gst-plugins-ugly gst-libav
@@ -13,7 +13,7 @@ for h in paru yay; do
 done
 
 if [ -z "$AUR" ]; then
-    echo "!! Sem paru/yay. Instale manualmente: easyrpg-player easyrpg-rtp nwjs-bin"
+    echo "!! No paru/yay found. Install manually: easyrpg-player easyrpg-rtp nwjs-bin"
     exit 0
 fi
 
@@ -22,13 +22,13 @@ echo "== AUR via $AUR =="
 
 cat <<'TXT'
 
-mkxp-z NAO tem pacote no Arch nem no AUR. Opcoes:
-  a) AppImage com RTPs embutidos:
+mkxp-z has no package on Arch or the AUR. Options:
+  a) AppImage with bundled RTPs:
      https://github.com/bakustarver/rpgmakermlinux-cicpoffs/releases/tag/mkxpz
      mkdir -p ~/.local/share/rpglaunch/runners
      mv mkxpz*.AppImage ~/.local/share/rpglaunch/runners/mkxpz.AppImage
      chmod +x ~/.local/share/rpglaunch/runners/mkxpz.AppImage
-  b) ./rpgl doctor --net   (tenta o tarball do Kawariki)
+  b) ./rpgl doctor --net   (downloads the Kawariki tarball)
 
 Wine prefix (only for fallback/overrides; first run can be slow):
   WINEPREFIX=~/.local/share/rpglaunch/wineprefix wineboot -u

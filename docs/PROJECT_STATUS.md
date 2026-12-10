@@ -1,7 +1,7 @@
 # Project Status
 
 Last updated: 2026-12-10
-Current version: 0.1.5
+Current version: 0.1.6
 
 ## Goal
 
@@ -29,17 +29,26 @@ A Linux launcher for RPG Maker games that detects the engine, chooses a runner, 
 
 ## Test suite
 
-Current result: 60 unit tests, all passing.
+Current result: 80 unit tests, all passing.
 
-The tests cover engine detection, runner policy, launch plan construction, CLI run behaviour, and the dedicated MV runtime.
+The tests cover engine detection, runner policy, launch plan construction, CLI run behaviour, permanent runner overrides, list output, actionable doctor diagnostics, and the dedicated MV runtime.
+
+## Delivered in v0.1.6
+
+- Added `set-runner` and `clear-runner` for permanent per-game overrides.
+- Added strict indexed-game resolution for commands that modify the library.
+- Added saved override information to human and JSON list output.
+- Added actionable installation and download instructions to `doctor`.
+- Changed `doctor --net` to download only missing managed runners.
+- Converted remaining repository code, comments, messages, GUI text, tests, and documentation to English.
+- Expanded the validated suite from 60 to 80 passing tests.
 
 ## High priority
 
+- Fix library merging so a game indexed through `rpgl run <folder>` outside `library_paths` survives later scans with its saved override.
 - Test one real RPG Maker 2003 game.
 - Test one real RPG Maker XP game.
 - Test one real RPG Maker VX game.
-- Add CLI commands to set and clear a permanent runner override.
-- Improve doctor output so missing runners explain what to install.
 
 ## Medium priority
 

@@ -1,7 +1,7 @@
 # Compatibility Notes
 
 Last updated: 2026-12-10
-RPGLaunch version: 0.1.5
+RPGLaunch version: 0.1.6
 
 Test system: Arch-based Linux, Wayland with XWayland, Intel Raptor Lake-P plus NVIDIA, glibc 2.44.
 
@@ -21,10 +21,13 @@ Tested means a real game was opened through the launcher, with no manual flags, 
 
 ## Overriding the automatic choice
 
-The automatic choice can be replaced per game:
+The automatic choice can be replaced temporarily or saved per game:
 
 - GUI: right click the game, then Force runner. The choice is saved.
-- CLI: rpgl run <game> --runner <name> applies to that run only and does not change the saved preference.
+- CLI: `rpgl run <game> --runner <name>` applies only to that run.
+- CLI: `rpgl set-runner <game> <runner>` saves a permanent override.
+- CLI: `rpgl clear-runner <game>` removes the saved override.
+- `rpgl list` marks saved overrides; `rpgl list --json` includes the `runner_override` field.
 
 ## RPG Maker 2000/2003
 

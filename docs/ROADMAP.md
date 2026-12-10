@@ -10,22 +10,26 @@ Status: done.
 - Per-game Wine override validated with a real VX Ace game.
 - Dedicated NW.js 0.29.4 path validated with a real MV 1.6.1 game.
 - System NW.js path validated with a real MZ game.
-- Private repository created.
+- Repository baseline archived and tagged.
 
 ## v0.1.6: CLI and diagnostics
 
+Status: done.
+
 Goal: make the launcher easier to operate from the terminal.
 
-- Add a CLI command to set a permanent runner override.
-- Add a CLI command to clear a permanent runner override.
-- Show saved overrides in list.
-- Explain missing runners in doctor, including what to install.
-- Reduce noisy output during tests.
+- Permanent runner overrides through `set-runner` and `clear-runner`.
+- Saved overrides displayed by `list` and preserved in JSON output.
+- Actionable installation and download instructions in `doctor`.
+- Managed downloads limited to missing runners.
+- Repository content converted fully to English.
+- 80 unit tests passing.
 
 ## v0.1.7: engine coverage
 
 Goal: validate the engines that still have no real game tested.
 
+- Preserve manually indexed games and their overrides across later library scans.
 - Add a real RPG Maker 2003 game to smoke testing.
 - Add a real RPG Maker XP game to smoke testing.
 - Add a real RPG Maker VX game to smoke testing.

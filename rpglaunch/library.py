@@ -1,4 +1,4 @@
-"""Varredura da biblioteca e indice persistente."""
+"""Library scanning and persistent index."""
 import hashlib
 import json
 import os
@@ -33,7 +33,7 @@ class Game:
 
     @property
     def label(self):
-        return detect.ENGINE_LABEL.get(self.engine, "Desconhecida")
+        return detect.ENGINE_LABEL.get(self.engine, "Unknown")
 
     def to_dict(self):
         return asdict(self)

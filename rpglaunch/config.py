@@ -1,4 +1,4 @@
-"""Configuracao XDG. Apenas stdlib."""
+"""XDG configuration. Standard library only."""
 import json
 import os
 from pathlib import Path
@@ -23,7 +23,7 @@ CONFIG_FILE = CONFIG_DIR / "config.json"
 LIBRARY_FILE = DATA_DIR / "library.json"
 LOG_FILE = STATE_DIR / "rpglaunch.log"
 
-# URLs tiradas do versions.json do Kawariki. NAO verificadas.
+# URLs taken from the Kawariki versions.json. NOT verified.
 MKXPZ_URLS = [
     "https://github.com/Orochimarufan/Kawariki/releases/download/"
     "mkxp-2.3.0-kk/mkxp-z-2.4.0-linux-x86_64.tar.xz",

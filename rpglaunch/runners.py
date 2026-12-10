@@ -1,4 +1,4 @@
-"""Constroi (argv, env, cwd) para cada runner. Nao executa nada."""
+"""Builds (argv, env, cwd) for each runner. Executes nothing."""
 import json
 import os
 from dataclasses import dataclass
@@ -11,9 +11,9 @@ EASYRPG, MKXPZ, NWJS, NWJS_MV, WINE = ("easyrpg", "mkxpz", "nwjs",
 RUNNER_LABEL = {EASYRPG: "EasyRPG Player", MKXPZ: "mkxp-z",
                 NWJS: "NW.js", NWJS_MV: "NW.js 0.29 (MV)", WINE: "Wine"}
 
-# rgssVersion exigido pelo mkxp.json. Usa as constantes de engine que
-# ja existem em detect.py (confirmadas em uso por covers.py e nos
-# tests), not a new attribute.
+# rgssVersion required by mkxp.json. Uses the engine constants
+# that already exist in detect.py (confirmed in use by covers.py
+# and by the tests), not a new attribute.
 RGSS_VERSION = {detect.RMXP: 1, detect.RMVX: 2, detect.RMVXACE: 3}
 
 
@@ -30,17 +30,19 @@ class Plan:
 
 
 def choose(engine, has_movies, override, available):
-    """Nativo quando possivel, Wine por ultimo. Funcao pura."""
+    """Native when possible, Wine last. Pure function."""
     if override in RUNNER_LABEL and available.get(override):
         return override, f"forced by user: {override}"
 
     if engine in detect.LCF_ENGINES:
-        # Medido em 2026-12-09 com Burial (RM2000) em XWayland+NVIDIA:
-        # o RPG_RT no Wine faz troca de modo DirectDraw que falha, e o
-        # the game stays at native size in the corner of a black screen. F4,
-        # the Window argument, Wine virtual desktop, gamescope, and cnc-ddraw did not
-        # fix it. EasyRPG scales correctly, but does not play the .avi files.
-        # A visible game without cutscenes is better than an unreadable game with them.
+        # Measured on 2026-12-09 with Burial (RM2000) on
+        # XWayland+NVIDIA: RPG_RT under Wine performs a
+        # DirectDraw mode switch that fails, and the game stays
+        # at native size in the corner of a black screen. F4,
+        # the Window argument, a Wine virtual desktop, gamescope
+        # and cnc-ddraw did not fix it. EasyRPG scales correctly,
+        # but does not play the .avi files. A visible game
+        # without cutscenes beats an unreadable game with them.
         if available.get(EASYRPG):
             return EASYRPG, ("RM2k/2k3 without cutscenes" if not has_movies else
                              "RM2k/2k3 with cutscenes: EasyRPG skips "
@@ -50,32 +52,33 @@ def choose(engine, has_movies, override, available):
         return "", "no runner for RM2k/2k3"
     if engine in detect.RGSS_ENGINES:
         if available.get(MKXPZ):
-            return MKXPZ, "RGSS nativo via mkxp-z"
+            return MKXPZ, "RGSS native through mkxp-z"
         if available.get(WINE):
             return WINE, "mkxp-z missing, Wine fallback"
         return "", "no runner for RGSS"
     if engine in detect.NWJS_ENGINES:
         if engine == detect.RMMV:
-            # Medido em 2026-12-10 com Dearest Lucy (MV 1.6.1): o NW.js
-            # 0.120 do sistema aborta (SIGABRT) e o Wine trava em
-            # "Now Loading". The dedicated 0.29.4 runtime opens the game. MZ and more
-            # novo e segue no NW.js do sistema.
+            # Measured on 2026-12-10 with Dearest Lucy (MV
+            # 1.6.1): the system NW.js 0.120 aborts (SIGABRT) and
+            # Wine hangs on "Now Loading". The dedicated 0.29.4
+            # runtime opens the game. MZ is newer and stays on
+            # the system NW.js.
             if available.get(NWJS_MV):
-                return NWJS_MV, "MV no NW.js 0.29 dedicado"
+                return NWJS_MV, "MV on the dedicated NW.js 0.29"
             if available.get(NWJS):
                 return NWJS, ("MV NW.js missing: the system runtime may "
-                              "abortar em MV antigo")
+                              "abort on older MV builds")
             if available.get(WINE):
                 return WINE, "NW.js missing, Wine fallback"
             return "", "no runner for MV"
         if available.get(NWJS):
-            return NWJS, "MZ nativo via NW.js do sistema"
+            return NWJS, "MZ native through the system NW.js"
         if available.get(WINE):
             return WINE, "NW.js missing, Wine fallback"
         return "", "no runner for MZ"
     if available.get(WINE):
-        return WINE, "engine desconhecida, tentando Wine"
-    return "", "engine desconhecida e sem Wine"
+        return WINE, "unknown engine, trying Wine"
+    return "", "unknown engine and no Wine available"
 
 
 def plan_easyrpg(game, cfg, exe):
@@ -89,7 +92,7 @@ def plan_easyrpg(game, cfg, exe):
 
 
 def write_mkxp_json(mkxpz_exe, game, engine, cfg):
-    """Confirmado em teste manual (2026-12-09): este binario, compilado
+    """Confirmed by manual testing (2026-12-09): this binary, compiled
     without -DWORKDIR_CURRENT, reads mkxp.json next to itself, not in the
     game folder. Always rewrites it: the file is fully controlled by
     RPGLaunch; there is no user configuration to preserve here."""
@@ -117,12 +120,12 @@ def plan_mkxpz(game, engine, cfg, exe, dry=False):
     libdir = str(Path(exe).parent)
     prev = env.get("LD_LIBRARY_PATH", "")
     env["LD_LIBRARY_PATH"] = f"{libdir}:{prev}" if prev else libdir
-    # Medido em 2026-12-09: XWayland + NVIDIA falha o GLX com BadValue
+    # Measured on 2026-12-09: XWayland + NVIDIA fails GLX with BadValue
     # X_GLXCreateContext; with EGL forced, mkxp-z opens through Mesa/Intel.
     if cfg.get("mkxp", {}).get("force_egl", True):
         env.setdefault("SDL_VIDEO_X11_FORCE_EGL", "1")
     return Plan(MKXPZ, [str(exe)], env, str(game),
-                "mkxp-z (config gravada ao lado do binario)")
+                "mkxp-z (config written next to the binary)")
 
 
 def plan_nwjs(game, cfg, exe):
@@ -163,9 +166,10 @@ MV_FONTS_CONF = """<?xml version="1.0"?>
 
 
 def _mv_fontconfig():
-    """Fontconfig minimo para o Chromium 65 do NW.js 0.29: o fonts.conf
-    moderno do Arch faz InitDefaultFont() abortar (medido 2026-12-10).
-    DejaVu existe em qualquer instalacao Arch."""
+    """Minimal fontconfig for the Chromium 65 inside NW.js 0.29:
+    the modern Arch fonts.conf makes InitDefaultFont() abort
+    (measured on 2026-12-10). DejaVu is present on any Arch
+    installation."""
     conf_dir = config.DATA_DIR / "nwjs-mv"
     cache_dir = config.CACHE_DIR / "nwjs-mv-fonts"
     conf_dir.mkdir(parents=True, exist_ok=True)
@@ -178,9 +182,10 @@ def _mv_fontconfig():
 
 
 def plan_nwjs_mv(game, cfg, exe, gid="", dry=False):
-    """NW.js 0.29 dedicado a MV. Tres contornos medidos em 2026-12-10
-    com Dearest Lucy (MV 1.6.1) em glibc 2.44 / XWayland+NVIDIA:
-    execstack do libnode.so, fontconfig moderno e GLX quebrado."""
+    """Dedicated NW.js 0.29 for MV. Three workarounds measured on
+    2026-12-10 with Dearest Lucy (MV 1.6.1) on glibc 2.44 /
+    XWayland+NVIDIA: libnode.so execstack, modern fontconfig and
+    broken GLX."""
     pkg_dir = game
     if not (game / "package.json").exists() and \
             (game / "www" / "package.json").exists():
@@ -201,7 +206,7 @@ def plan_nwjs_mv(game, cfg, exe, gid="", dry=False):
     if not dry:
         _mv_fontconfig()
     return Plan(NWJS_MV, argv, env, str(game),
-                "nw 0.29 MV (egl, execstack off, fontconfig proprio)")
+                "nw 0.29 MV (egl, execstack off, dedicated fontconfig)")
 
 
 def plan_wine(game, engine, cfg, wine):
@@ -235,4 +240,4 @@ def build(game, engine, runner, cfg, available, dry=False, gid=""):
         return plan_nwjs_mv(game, cfg, exe, gid=gid, dry=dry)
     if runner == WINE:
         return plan_wine(game, engine, cfg, exe)
-    return Plan(runner, [], {}, str(game), "runner desconhecido")
+    return Plan(runner, [], {}, str(game), "unknown runner")

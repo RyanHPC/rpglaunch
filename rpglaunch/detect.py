@@ -1,4 +1,4 @@
-"""Deteccao de engine RPG Maker. Apenas stdlib, sem efeitos colaterais."""
+"""RPG Maker engine detection. Standard library only, no side effects."""
 import json
 import os
 import zipfile
@@ -11,7 +11,7 @@ RMVXACE, RMMV, RMMZ, UNKNOWN = "rmvxace", "rmmv", "rmmz", "unknown"
 ENGINE_LABEL = {
     RM2K: "RPG Maker 2000", RM2K3: "RPG Maker 2003", RMXP: "RPG Maker XP",
     RMVX: "RPG Maker VX", RMVXACE: "RPG Maker VX Ace",
-    RMMV: "RPG Maker MV", RMMZ: "RPG Maker MZ", UNKNOWN: "Desconhecida",
+    RMMV: "RPG Maker MV", RMMZ: "RPG Maker MZ", UNKNOWN: "Unknown",
 }
 ALL_ENGINES = (RM2K, RM2K3, RMXP, RMVX, RMVXACE, RMMV, RMMZ)
 RGSS_ENGINES = frozenset({RMXP, RMVX, RMVXACE})
@@ -38,7 +38,7 @@ class Detection:
 
     @property
     def label(self):
-        return ENGINE_LABEL.get(self.engine, "Desconhecida")
+        return ENGINE_LABEL.get(self.engine, "Unknown")
 
     def to_dict(self):
         return {"engine": self.engine, "confidence": self.confidence,

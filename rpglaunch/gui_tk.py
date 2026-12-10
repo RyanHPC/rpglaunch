@@ -1,4 +1,4 @@
-"""Fallback em Tkinter."""
+"""Tkinter fallback interface."""
 import threading
 import tkinter as tk
 from tkinter import ttk, messagebox
@@ -9,12 +9,12 @@ from . import launcher, library
 def main(cfg):
     games = library.load_index()
     root = tk.Tk()
-    root.title("RPGLaunch (modo simples)")
+    root.title("RPGLaunch (simple mode)")
     root.geometry("720x480")
     frame = ttk.Frame(root, padding=8)
     frame.pack(fill="both", expand=True)
     tree = ttk.Treeview(frame, columns=("n", "e", "m"), show="headings")
-    for col, text, w in (("n", "Jogo", 360), ("e", "Engine", 180),
+    for col, text, w in (("n", "Game", 360), ("e", "Engine", 180),
                          ("m", "Cutscenes", 90)):
         tree.heading(col, text=text)
         tree.column(col, width=w)
@@ -48,8 +48,8 @@ def main(cfg):
 
     bar = ttk.Frame(root, padding=(8, 0, 8, 8))
     bar.pack(fill="x")
-    ttk.Button(bar, text="Jogar", command=play).pack(side="left")
-    ttk.Button(bar, text="Escanear", command=rescan).pack(side="left", padx=6)
+    ttk.Button(bar, text="Play", command=play).pack(side="left")
+    ttk.Button(bar, text="Scan", command=rescan).pack(side="left", padx=6)
     tree.bind("<Double-1>", play)
     fill()
     root.mainloop()

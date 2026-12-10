@@ -2,7 +2,7 @@
 
 RPGLaunch is a Linux launcher for RPG Maker games. It detects the engine, chooses a runner, prepares the runtime environment, and lets the user override the runner per game when the automatic choice is not ideal.
 
-Current status: private development base, version 0.1.5.
+Current status: active public development, version 0.1.6.
 
 ## Supported engines
 
@@ -79,6 +79,17 @@ Force a runner for a single run. This does not change the saved preference:
     ./rpgl run /path/to/game --runner nwjs
     ./rpgl run /path/to/game --runner nwjs_mv
 
+Save a permanent runner override for an indexed game:
+
+    ./rpgl set-runner <game> wine
+
+Clear the saved override and return to automatic runner selection:
+
+    ./rpgl clear-runner <game>
+
+The human-readable list marks saved choices, for example `override=wine`.
+The JSON list preserves the `runner_override` field.
+
 Open the graphical interface:
 
     ./rpgl gui
@@ -87,7 +98,7 @@ Run tests:
 
     python -m unittest discover -s tests
 
-Current validated result: 60 tests, all passing.
+Current validated result: 80 tests, all passing.
 
 ## Documentation
 

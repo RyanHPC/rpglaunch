@@ -97,7 +97,7 @@ class Window(QMainWindow):
         if g is None or g.gid in self.running:
             return
         self.running.add(g.gid)
-        self.status.showMessage(f"Abrindo {g.name}...")
+        self.status.showMessage(f"Opening {g.name}...")
 
         def work():
             self.bus.finished.emit(g.gid, launcher.run(g, self.cfg))
@@ -119,9 +119,9 @@ class Window(QMainWindow):
             return
         g = self._game(item)
         menu = QMenu(self)
-        menu.addAction("Jogar").triggered.connect(lambda: self.launch_item(item))
+        menu.addAction("Play").triggered.connect(lambda: self.launch_item(item))
         sub = menu.addMenu("Force runner")
-        for key, label in (("", "Automatico"), ("easyrpg", "EasyRPG"),
+        for key, label in (("", "Automatic"), ("easyrpg", "EasyRPG"),
                            ("mkxpz", "mkxp-z"), ("nwjs", "NW.js"),
                            ("nwjs_mv", "NW.js MV"), ("wine", "Wine")):
             act = sub.addAction(label)
@@ -135,7 +135,7 @@ class Window(QMainWindow):
     def _override(self, g, key):
         g.runner_override = key
         library.save_index(self.games)
-        self.status.showMessage(f"{g.name}: runner = {key or 'automatico'}")
+        self.status.showMessage(f"{g.name}: runner = {key or 'automatic'}")
 
     def rescan(self):
         self.games = library.merge(self.games, library.scan(self.cfg))
