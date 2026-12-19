@@ -44,6 +44,7 @@ DEFAULTS = {
     "wine": {"enabled": True, "prefix": str(WINEPREFIX), "locale": "",
              "esync": True},
     "mkxp": {"smooth_scaling": False, "fixed_aspect_ratio": True,
+             "win32_compat": True, "fmod_fallback": True,
              "win_resizable": True, "fullscreen": False,
              "force_egl": True},
     "ui": {"cover_w": 180, "cover_h": 240, "theme": "dark"},

@@ -97,6 +97,7 @@ def run(game, cfg, wait=True):
             log(f"[{game.gid}] not launched: {plan.reason}")
             return -1
         log(f"[{game.gid}] exec cwd={plan.cwd} argv={plan.argv}")
+        offset = os.fstat(fh.fileno()).st_size if plan.runner == runners.MKXPZ else None
         try:
             proc = subprocess.Popen(plan.argv, cwd=plan.cwd, env=plan.env,
                                     stdout=fh, stderr=subprocess.STDOUT)
@@ -110,6 +111,9 @@ def run(game, cfg, wait=True):
             return 0
         code = proc.wait()
         game.last_exit_code = code
+        if offset is not None:
+            from .mkxp_errors import diagnose
+            diagnose(offset, game.gid, log)
         log(f"[{game.gid}] exited with code {code}")
         return code
     except (OSError, ValueError) as exc:

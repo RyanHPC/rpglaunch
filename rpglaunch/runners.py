@@ -122,6 +122,11 @@ def write_mkxp_json(mkxpz_exe, game, engine, cfg):
         "smoothScaling": bool(mk.get("smooth_scaling", False)),
         "RTP": rtp,
     }
+    if engine == detect.RMVXACE and mk.get("win32_compat", True):
+        preload = Path(__file__).resolve().with_name("vxace_compat.rb")
+        if not preload.is_file():
+            raise OSError(f"Missing RPGLaunch preload: {preload}")
+        data["preloadScript"] = [str(preload)]
     sf = soundfont(cfg)
     if sf:
         data["midiSoundFont"] = sf
@@ -136,6 +141,9 @@ def plan_mkxpz(game, engine, cfg, exe, dry=False):
     if not dry:
         write_mkxp_json(exe, game, engine, cfg)
     env = dict(os.environ)
+    mk = cfg.get("mkxp", {})
+    if engine == detect.RMVXACE and mk.get("win32_compat", True):
+        env["RPGL_FMOD_FALLBACK"] = "1" if mk.get("fmod_fallback", True) else "0"
     libdir = str(Path(exe).parent)
     prev = env.get("LD_LIBRARY_PATH", "")
     env["LD_LIBRARY_PATH"] = f"{libdir}:{prev}" if prev else libdir
