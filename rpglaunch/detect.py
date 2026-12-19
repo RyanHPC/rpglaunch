@@ -112,10 +112,9 @@ def _nwjs_flavor(root, d):
         sub = d.dir(cand)
         if sub and sub.is_dir():
             bases.append(sub)
-            break
     for base in bases:
-        jsdir = base / "js"
-        if not jsdir.is_dir():
+        jsdir = _Dir(base).dir("js")
+        if not jsdir:
             continue
         try:
             names = {p.name.lower() for p in jsdir.iterdir() if p.is_file()}
@@ -133,7 +132,7 @@ def _nwjs_flavor(root, d):
     for base in bases:
         if (base / "effects").is_dir():
             return RMMZ, ev + ["effects/ (tipico de MZ)"]
-    return RMMV, ev + ["package.json sem core identificavel, assumido MV"]
+    return UNKNOWN, []
 
 
 def _lcf_flavor(root, d):
@@ -162,6 +161,26 @@ def _exe_is_nwjs_package(path):
         return False
 
 
+def package_path(root):
+    d = _Dir(root)
+    www = d.dir("www")
+    return d.file("package.json") or (www and _Dir(www).file("package.json"))
+
+
+def package_issue(pkg):
+    if not pkg:
+        return "NW.js needs an unpacked package.json"
+    if pkg.name != "package.json":
+        return "NW.js needs the exact filename package.json"
+    try:
+        data = json.loads(pkg.read_text(encoding="utf-8-sig"))
+    except (ValueError, OSError):
+        return f"Unreadable or invalid JSON: {pkg}"
+    if not isinstance(data, dict) or not isinstance(data.get("main"), str) or not data["main"].strip():
+        return f"Missing NW.js main: {pkg}"
+    return ""
+
+
 def detect(root):
     root = Path(root)
     if not root.is_dir():
@@ -172,20 +191,16 @@ def detect(root):
                          evidence=[f"{OVERRIDE_FILE} forca {forced}"])
     d = _Dir(root)
 
-    if d.has_file("package.json"):
-        valid = False
-        try:
-            data = json.loads(d.file("package.json").read_text(
-                encoding="utf-8", errors="replace"))
-            valid = isinstance(data, dict) and (
-                "main" in data or "name" in data or "window" in data)
-        except (OSError, ValueError):
-            valid = True
-        if valid:
-            engine, ev = _nwjs_flavor(root, d)
-            return Detection(engine=engine, confidence="high",
-                             evidence=["package.json"] + ev,
-                             entry="package.json")
+    www = d.dir("www")
+    pkg = d.file("package.json") or (www and _Dir(www).file("package.json"))
+    if pkg:
+        engine, ev = _nwjs_flavor(root, d)
+        if engine != UNKNOWN:
+            entry = str(pkg.relative_to(root))
+            issue = package_issue(pkg)
+            return Detection(engine=engine, confidence="medium" if issue else "high",
+                             evidence=[entry] + ev, entry=entry,
+                             notes=[issue] if issue else [])
 
     data_dir = d.dir("Data")
     if data_dir is not None and data_dir.is_dir():

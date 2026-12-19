@@ -1,6 +1,8 @@
 """RM2000/2003 videos: transcode files that winegstreamer cannot play."""
 import json
 import shutil
+import tempfile
+from pathlib import Path
 import subprocess
 
 from . import detect, provision
@@ -17,7 +19,7 @@ MARKER = ".rpgl/movies-normalized"
 
 def _run(cmd, timeout):
     try:
-        return subprocess.run(cmd, capture_output=True, text=True,
+        return subprocess.run(cmd, capture_output=True, text=True, errors="replace",
                               timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         return None
@@ -40,7 +42,9 @@ def has_audio(ffprobe, video):
     r = _run([str(ffprobe), "-v", "error", "-select_streams", "a:0",
               "-show_entries", "stream=codec_name", "-of", "csv=p=0",
               str(video)], 30)
-    return bool(r and r.stdout.strip())
+    if r is None or r.returncode != 0:
+        return None
+    return bool(r.stdout.strip())
 
 
 def transcode(ffmpeg, src, dst, audio):
@@ -59,8 +63,7 @@ def normalize(game_root, cfg, log):
     s = {"checked": 0, "transcoded": 0, "kept": 0, "failed": 0,
          "skipped": False}
     mcfg = cfg.get("movies", {})
-    marker = game_root / MARKER
-    if not mcfg.get("normalize", True) or marker.exists():
+    if not mcfg.get("normalize", True):
         s["skipped"] = True
         return s
     ffmpeg = provision.which("ffmpeg", cfg)
@@ -77,29 +80,38 @@ def normalize(game_root, cfg, log):
                 log(f"movies: ffprobe could not read {video.name}, mantido")
             s["kept"] += 1
             continue
-        tmp = video.with_name(video.stem + ".rpgl-tmp.avi")
-        if not transcode(ffmpeg, video, tmp, has_audio(ffprobe, video)):
-            log(f"movies: falha ao transcodar {video.name} ({codec})")
-            tmp.unlink(missing_ok=True)
-            s["failed"] += 1
+        # Never put an AVI container behind another extension.
+        if video.suffix.lower() != ".avi" or video.is_symlink():
+            log(f"movies: unsupported target, keeping {video.name}")
+            s["kept"] += 1
             continue
+        audio = has_audio(ffprobe, video)
         try:
-            if mcfg.get("keep_originals", True):
-                backup.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(video), str(backup / video.name))
-            else:
-                video.unlink(missing_ok=True)
-        except OSError:
-            log(f"movies: could not move original {video.name}")
-            tmp.unlink(missing_ok=True)
+            if audio is None:
+                raise OSError("audio probe failed")
+            with tempfile.TemporaryDirectory(dir=video.parent) as work:
+                tmp = Path(work) / "output.avi"
+                if not transcode(ffmpeg, video, tmp, audio):
+                    raise OSError("conversion failed")
+                if probe_codec(ffprobe, tmp) != "mpeg4" or has_audio(ffprobe, tmp) != audio:
+                    raise OSError("output failed video/audio validation")
+                if mcfg.get("keep_originals", True):
+                    backup.mkdir(parents=True, exist_ok=True)
+                    original = backup / video.name
+                    with video.open("rb") as src, original.open("xb") as dst:
+                        try:
+                            shutil.copyfileobj(src, dst)
+                            dst.flush()
+                        except OSError:
+                            original.unlink(missing_ok=True)
+                            raise
+                tmp.replace(video)
+        except OSError as exc:
+            log(f"movies: {video.name} unchanged: {exc}")
             s["failed"] += 1
             continue
-        tmp.replace(video)
         log(f"movies: {video.name} {codec} -> mpeg4/DX50")
         s["transcoded"] += 1
-    if s["failed"] == 0:
-        marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text(json.dumps(s), encoding="utf-8")
     return s
 
 

@@ -82,7 +82,7 @@ class Window(QMainWindow):
             item.setData(ROLE, g.gid)
             tip = f"{g.label}\n{g.path}"
             if g.has_movies:
-                tip += f"\n{g.movie_count} cutscene(s): runs through Wine"
+                tip += f"\n{g.movie_count} cutscene(s): playback depends on runner"
             item.setToolTip(tip)
             self.grid.addItem(item)
             n += 1
@@ -100,7 +100,11 @@ class Window(QMainWindow):
         self.status.showMessage(f"Opening {g.name}...")
 
         def work():
-            self.bus.finished.emit(g.gid, launcher.run(g, self.cfg))
+            code = -1
+            try:
+                code = launcher.run(g, self.cfg)
+            finally:
+                self.bus.finished.emit(g.gid, code)
         threading.Thread(target=work, daemon=True).start()
 
     def _on_finished(self, gid, code):
@@ -138,6 +142,9 @@ class Window(QMainWindow):
         self.status.showMessage(f"{g.name}: runner = {key or 'automatic'}")
 
     def rescan(self):
+        if self.running:
+            self.status.showMessage("Close running games before scanning")
+            return
         self.games = library.merge(self.games, library.scan(self.cfg))
         library.save_index(self.games)
         self.refresh()

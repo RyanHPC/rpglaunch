@@ -1,5 +1,9 @@
 """Orquestra: preparar, lancar, registrar."""
 import subprocess
+import fcntl
+import os
+import tempfile
+import shutil
 import time
 from pathlib import Path
 
@@ -26,9 +30,10 @@ def available_runners(cfg):
             if cfg.get("wine", {}).get("enabled", True) else None}
 
 
-def prepare(game, cfg, log, dry=False):
+def prepare(game, cfg, log, dry=False, avail=None):
     root = Path(game.path)
-    avail = available_runners(cfg)
+    if avail is None:
+        avail = available_runners(cfg)
     runner, why = runners.choose(game.engine, game.has_movies,
                                  game.runner_override, avail)
     log(f"[{game.gid}] {game.name}: engine={game.engine} "
@@ -36,13 +41,21 @@ def prepare(game, cfg, log, dry=False):
     game.runner = runner
     if not runner:
         return runners.Plan("", [], {}, str(root), why)
+    if runner in (runners.NWJS, runners.NWJS_MV):
+        issue = detect.package_issue(detect.package_path(root))
+        if issue:
+            return runners.Plan(runner, [], {}, str(root), issue)
     if not dry:
         if (runner == runners.WINE and game.engine in detect.LCF_ENGINES
                 and game.has_movies):
             log(f"[{game.gid}] movies: {movies.normalize(root, cfg, log)}")
         if runner in (runners.NWJS, runners.NWJS_MV) and \
                 cfg.get("casefix", {}).get("nwjs", True):
-            n = casefix.apply(root, log)
+            try:
+                n = casefix.apply(root, log)
+            except OSError as exc:
+                log(f"casefix skipped: {exc}")
+                n = 0
             if n:
                 log(f"[{game.gid}] casefix: {n} symlinks")
     return runners.build(root, game.engine, runner, cfg, avail, dry,
@@ -51,14 +64,39 @@ def prepare(game, cfg, log, dry=False):
 
 def run(game, cfg, wait=True):
     log, fh = _logger()
+    guard = backup = target = None
     try:
-        plan = prepare(game, cfg, log)
+        # mkxp-z reads a single configuration beside its binary.
+        avail = available_runners(cfg)
+        selected, _ = runners.choose(game.engine, game.has_movies,
+                                     game.runner_override, avail)
+        if selected == runners.MKXPZ:
+            if not wait:
+                log("mkxp-z needs a supervised process")
+                return -1
+            guard = (config.STATE_DIR / "mkxp.lock").open("a")
+            try:
+                fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                log("mkxp-z busy: close the other game first")
+                return -1
+            target = Path(avail[selected]).parent / "mkxp.json"
+            if target.is_symlink():
+                raise OSError("Use a dedicated mkxp-z directory without a linked mkxp.json")
+            if target.exists():
+                with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as temp:
+                    saved = Path(temp.name)
+                try:
+                    shutil.copy2(target, saved)
+                except OSError:
+                    saved.unlink(missing_ok=True)
+                    raise
+                backup = saved
+        plan = prepare(game, cfg, log, avail=avail)
         if not plan.argv:
             log(f"[{game.gid}] not launched: {plan.reason}")
             return -1
         log(f"[{game.gid}] exec cwd={plan.cwd} argv={plan.argv}")
-        game.last_played = time.time()
-        game.play_count += 1
         try:
             proc = subprocess.Popen(plan.argv, cwd=plan.cwd, env=plan.env,
                                     stdout=fh, stderr=subprocess.STDOUT)
@@ -66,11 +104,24 @@ def run(game, cfg, wait=True):
             log(f"[{game.gid}] execution failed: {exc}")
             game.last_exit_code = -1
             return -1
+        game.last_played = time.time()
+        game.play_count += 1
         if not wait:
             return 0
         code = proc.wait()
         game.last_exit_code = code
         log(f"[{game.gid}] exited with code {code}")
         return code
+    except (OSError, ValueError) as exc:
+        log(f"[{game.gid}] launch error: {exc}")
+        game.last_exit_code = -1
+        return -1
     finally:
+        if backup is not None:
+            try:
+                os.replace(backup, target)
+            except OSError as exc:
+                log(f"Restore mkxp.json manually from {backup}: {exc}")
+        if guard is not None:
+            guard.close()
         fh.close()

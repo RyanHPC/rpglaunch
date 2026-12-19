@@ -1,6 +1,8 @@
 """Builds (argv, env, cwd) for each runner. Executes nothing."""
 import json
 import os
+import tempfile
+from xml.sax.saxutils import escape
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -81,14 +83,25 @@ def choose(engine, has_movies, override, available):
     return "", "unknown engine and no Wine available"
 
 
+def soundfont(cfg):
+    raw = cfg.get("soundfont")
+    if raw:
+        p = Path(raw).expanduser().resolve()
+        if p.suffix.lower() == ".sf2" and p.is_file() and os.access(p, os.R_OK):
+            return str(p)
+    return ""
+
+
 def plan_easyrpg(game, cfg, exe):
     env = dict(os.environ)
     rtp = provision.rtp_dirs()
     if rtp.get("rm2k"):
-        env["RPG2K_RTP_PATH"] = str(rtp["rm2k"])
+        env.setdefault("RPG2K_RTP_PATH", str(rtp["rm2k"]))
     if rtp.get("rm2k3"):
-        env["RPG2K3_RTP_PATH"] = str(rtp["rm2k3"])
-    return Plan(EASYRPG, [str(exe)], env, str(game), "easyrpg game cwd")
+        env.setdefault("RPG2K3_RTP_PATH", str(rtp["rm2k3"]))
+    sf = soundfont(cfg)
+    argv = [str(exe)] + (["--soundfont", sf] if sf else [])
+    return Plan(EASYRPG, argv, env, str(game), "easyrpg game cwd")
 
 
 def write_mkxp_json(mkxpz_exe, game, engine, cfg):
@@ -98,8 +111,8 @@ def write_mkxp_json(mkxpz_exe, game, engine, cfg):
     RPGLaunch; there is no user configuration to preserve here."""
     target = Path(mkxpz_exe).parent / "mkxp.json"
     mk = cfg.get("mkxp", {})
-    rtp = [str(p) for k, p in provision.rtp_dirs().items()
-           if p and k in ("xp", "vx", "vxace")]
+    selected = provision.rtp_dirs().get(engine.removeprefix("rm"))
+    rtp = [str(selected)] if selected else []
     data = {
         "rgssVersion": RGSS_VERSION.get(engine, 0),
         "gameFolder": str(Path(game).resolve()),
@@ -109,7 +122,13 @@ def write_mkxp_json(mkxpz_exe, game, engine, cfg):
         "smoothScaling": bool(mk.get("smooth_scaling", False)),
         "RTP": rtp,
     }
-    target.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    sf = soundfont(cfg)
+    if sf:
+        data["midiSoundFont"] = sf
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        stage = Path(tmp) / target.name
+        stage.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        stage.replace(target)
     return target
 
 
@@ -129,10 +148,8 @@ def plan_mkxpz(game, engine, cfg, exe, dry=False):
 
 
 def plan_nwjs(game, cfg, exe):
-    pkg_dir = game
-    if not (game / "package.json").exists() and \
-            (game / "www" / "package.json").exists():
-        pkg_dir = game / "www"
+    pkg = detect.package_path(game)
+    pkg_dir = pkg.parent if pkg else game
     env = dict(os.environ)
     return Plan(NWJS, [str(exe), str(pkg_dir)], env, str(game), "nw <game>")
 
@@ -176,7 +193,7 @@ def _mv_fontconfig():
     cache_dir.mkdir(parents=True, exist_ok=True)
     conf = conf_dir / "fonts.conf"
     if not conf.exists():
-        conf.write_text(MV_FONTS_CONF.format(cache=cache_dir),
+        conf.write_text(MV_FONTS_CONF.format(cache=escape(str(cache_dir))),
                         encoding="utf-8")
     return conf, conf_dir
 
@@ -186,10 +203,8 @@ def plan_nwjs_mv(game, cfg, exe, gid="", dry=False):
     2026-12-10 with Dearest Lucy (MV 1.6.1) on glibc 2.44 /
     XWayland+NVIDIA: libnode.so execstack, modern fontconfig and
     broken GLX."""
-    pkg_dir = game
-    if not (game / "package.json").exists() and \
-            (game / "www" / "package.json").exists():
-        pkg_dir = game / "www"
+    pkg = detect.package_path(game)
+    pkg_dir = pkg.parent if pkg else game
     env = dict(os.environ)
     tun = "glibc.rtld.execstack=2"
     cur = env.get("GLIBC_TUNABLES", "")
@@ -206,13 +221,13 @@ def plan_nwjs_mv(game, cfg, exe, gid="", dry=False):
     if not dry:
         _mv_fontconfig()
     return Plan(NWJS_MV, argv, env, str(game),
-                "nw 0.29 MV (egl, execstack off, dedicated fontconfig)")
+                "nw 0.29 MV (MV compatibility profile, dedicated fontconfig)")
 
 
 def plan_wine(game, engine, cfg, wine):
     w = cfg.get("wine", {})
     env = dict(os.environ)
-    env["WINEPREFIX"] = str(Path(w.get("prefix", config.WINEPREFIX)))
+    env["WINEPREFIX"] = str(Path(w.get("prefix", config.WINEPREFIX)).expanduser().resolve())
     env.setdefault("WINEDEBUG", "-all")
     if w.get("locale"):
         env["LANG"] = env["LC_ALL"] = w["locale"]
@@ -226,7 +241,11 @@ def plan_wine(game, engine, cfg, wine):
 
 
 def build(game, engine, runner, cfg, available, dry=False, gid=""):
-    game = Path(game)
+    game = Path(game).resolve()
+    if runner in (NWJS, NWJS_MV):
+        issue = detect.package_issue(detect.package_path(game))
+        if issue:
+            return Plan(runner, [], {}, str(game), issue)
     exe = available.get(runner)
     if exe is None:
         return Plan(runner, [], {}, str(game), "runner missing")

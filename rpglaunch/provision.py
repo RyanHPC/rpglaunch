@@ -58,11 +58,11 @@ def _scan_runner_dir(kind):
 def which(kind, cfg=None):
     manual = ((cfg or {}).get("runner_paths") or {}).get(kind, "")
     if manual:
-        p = Path(manual).expanduser()
-        if p.exists() and os.access(p, os.X_OK):
+        p = Path(manual).expanduser().absolute()
+        if p.is_file() and os.access(p, os.X_OK):
             return p
     for hint in BUNDLED.get(kind, []):
-        if hint.exists() and os.access(hint, os.X_OK):
+        if hint.is_file() and os.access(hint, os.X_OK):
             return hint
     found = _scan_runner_dir(kind)
     if found:

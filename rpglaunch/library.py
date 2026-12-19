@@ -56,7 +56,7 @@ def pretty_name(path):
 
 def scan_root(root, max_depth, min_bytes):
     found = []
-    root = Path(root).expanduser()
+    root = Path(root).expanduser().resolve()
     if not root.is_dir():
         return found
 
@@ -107,7 +107,14 @@ def load_index():
         raw = json.loads(config.LIBRARY_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    return [Game.from_dict(i) for i in raw.get("games", [])]
+    rows = raw.get("games") if isinstance(raw, dict) else None
+    games = []
+    if isinstance(rows, list):
+        for row in rows:
+            if isinstance(row, dict) and all(isinstance(row.get(k), str)
+                    for k in ("gid", "name", "path", "engine")):
+                games.append(Game.from_dict(row))
+    return games
 
 
 def save_index(games):

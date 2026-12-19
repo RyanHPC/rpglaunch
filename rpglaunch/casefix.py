@@ -8,12 +8,14 @@ ASSET_DIRS = ("img", "audio", "data", "fonts", "movies", "js")
 
 def _asset_roots(game_root):
     roots = []
-    for base in (game_root, game_root / "www"):
+    bases = [game_root] + [p for p in game_root.iterdir()
+                           if p.name.lower() == "www" and not p.is_symlink()]
+    for base in bases:
         if not base.is_dir():
             continue
         for name in ASSET_DIRS:
             hit = next((p for p in base.iterdir()
-                        if p.is_dir() and p.name.lower() == name), None)
+                        if not p.is_symlink() and p.is_dir() and p.name.lower() == name), None)
             if hit:
                 roots.append(hit)
     return roots
@@ -24,9 +26,11 @@ def apply(game_root, log):
     reg = game_root / REGISTRY
     made = []
     for root in _asset_roots(game_root):
-        for dirpath, _dirs, files in os.walk(root):
+        for dirpath, dirs, files in os.walk(root, topdown=False):
             folder = Path(dirpath)
-            for name in files:
+            for name in sorted(files + dirs):
+                if (folder / name).is_symlink():
+                    continue
                 low = name.lower()
                 if low == name:
                     continue
@@ -38,6 +42,13 @@ def apply(game_root, log):
                     made.append(str(link.relative_to(game_root)))
                 except OSError as exc:
                     log(f"casefix: {link}: {exc}")
+        alias = root.with_name(root.name.lower())
+        if not alias.exists() and not alias.is_symlink():
+            try:
+                alias.symlink_to(root.name)
+                made.append(str(alias.relative_to(game_root)))
+            except OSError as exc:
+                log(f"casefix: {alias}: {exc}")
     if made:
         reg.parent.mkdir(parents=True, exist_ok=True)
         with reg.open("a", encoding="utf-8") as fh:
@@ -52,8 +63,10 @@ def undo(game_root):
         return 0
     n = 0
     for line in reg.read_text(encoding="utf-8").splitlines():
-        link = game_root / line.strip()
-        if line.strip() and link.is_symlink():
+        link = game_root / line
+        if not link.parent.resolve().is_relative_to(game_root.resolve()):
+            continue
+        if line and link.is_symlink():
             try:
                 link.unlink()
                 n += 1

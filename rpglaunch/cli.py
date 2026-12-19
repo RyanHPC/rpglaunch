@@ -154,9 +154,8 @@ def cmd_run(args, cfg):
                 movie_count=len(mv),
             )
     else:
-        game = library.find(games, args.target)
+        game = _select_indexed_game(games, args.target)
         if game is None:
-            print("game not found:", args.target)
             return 1
 
     # --runner is a temporary choice for this run only. Permanent
@@ -178,7 +177,7 @@ def cmd_run(args, cfg):
             "env": plan.env_diff(),
         }, indent=2))
         game.runner_override = saved_override
-        return 0
+        return 0 if plan.argv else 1
 
     try:
         code = launcher.run(game, cfg, wait=True)

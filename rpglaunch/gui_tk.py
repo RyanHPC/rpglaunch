@@ -26,22 +26,35 @@ def main(cfg):
             tree.insert("", "end", iid=g.gid, values=(
                 g.name, g.label, g.movie_count if g.has_movies else "-"))
 
+    running = set()
+
     def play(_e=None):
         sel = tree.selection()
         g = next((x for x in games if sel and x.gid == sel[0]), None)
-        if g is None:
+        if g is None or g.gid in running:
             return
 
-        def work():
-            code = launcher.run(g, cfg)
+        running.add(g.gid)
+
+        def finished(code):
+            running.discard(g.gid)
             library.save_index(games)
             if code == -1:
                 root.after(0, lambda: messagebox.showwarning(
                     "RPGLaunch", f"{g.name} did not open. Check the log."))
+        def work():
+            code = -1
+            try:
+                code = launcher.run(g, cfg)
+            finally:
+                root.after(0, finished, code)
         threading.Thread(target=work, daemon=True).start()
 
     def rescan():
         nonlocal games
+        if running:
+            messagebox.showinfo("RPGLaunch", "Close running games before scanning")
+            return
         games = library.merge(games, library.scan(cfg))
         library.save_index(games)
         fill()

@@ -32,9 +32,10 @@ MKXPZ_URLS = [
 ]
 
 DEFAULTS = {
+    "soundfont": "",
     "library_paths": [str(Path.home() / "Games" / "RPG")],
     "scan_max_depth": 4,
-    "runner_paths": {"easyrpg": "", "mkxpz": "", "nwjs": "", "wine": "",
+    "runner_paths": {"easyrpg": "", "mkxpz": "", "nwjs": "", "nwjs_mv": "", "wine": "",
                      "ffmpeg": "", "ffprobe": ""},
     "mkxpz_urls": MKXPZ_URLS,
     "nwjs_version": "0.120.0",
@@ -78,6 +79,11 @@ def load():
         user = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return _copy(DEFAULTS)
+    if not isinstance(user, dict):
+        return _copy(DEFAULTS)
+    for key, default in DEFAULTS.items():
+        if key in user and not isinstance(user[key], type(default)):
+            user.pop(key)
     return _deep_merge(DEFAULTS, user)
 
 
