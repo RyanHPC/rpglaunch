@@ -7,7 +7,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import casefix, config, detect, movies, provision, runners
+from . import audio, casefix, config, detect, movies, provision, runners
 
 
 def _logger():
@@ -64,7 +64,7 @@ def prepare(game, cfg, log, dry=False, avail=None):
 
 def run(game, cfg, wait=True):
     log, fh = _logger()
-    guard = backup = target = None
+    session = guard = backup = target = None
     try:
         # mkxp-z reads a single configuration beside its binary.
         avail = available_runners(cfg)
@@ -92,6 +92,16 @@ def run(game, cfg, wait=True):
                     saved.unlink(missing_ok=True)
                     raise
                 backup = saved
+        if selected in (runners.MKXPZ, runners.EASYRPG) and wait:
+            try:
+                session = tempfile.TemporaryDirectory(dir=config.CACHE_DIR, prefix="session-")
+                overlay = audio.scan(game.path, game.engine, selected, cfg, log, Path(session.name))
+                cfg = {**cfg, **overlay}
+            except (OSError, ValueError) as exc:
+                log(f"audio: usando originais: {exc}")
+        if selected == runners.MKXPZ:
+            mk = cfg.get("mkxp", {})
+            log(f"mkxp: preload={runners.compat(game.engine, mk)}; opções={mk!r}")
         plan = prepare(game, cfg, log, avail=avail)
         if not plan.argv:
             log(f"[{game.gid}] not launched: {plan.reason}")
@@ -128,4 +138,9 @@ def run(game, cfg, wait=True):
                 log(f"Restore mkxp.json manually from {backup}: {exc}")
         if guard is not None:
             guard.close()
+        if session:
+            try:
+                session.cleanup()
+            except OSError as exc:
+                log(f"audio: falha ao limpar sessão: {exc}")
         fh.close()

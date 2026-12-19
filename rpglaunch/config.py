@@ -33,6 +33,8 @@ MKXPZ_URLS = [
 
 DEFAULTS = {
     "soundfont": "",
+    "audio": {"auto_soundfont": True, "convert": True, "force": []},
+    "easyrpg": {"encoding": ""},
     "library_paths": [str(Path.home() / "Games" / "RPG")],
     "scan_max_depth": 4,
     "runner_paths": {"easyrpg": "", "mkxpz": "", "nwjs": "", "nwjs_mv": "", "wine": "",
@@ -44,7 +46,8 @@ DEFAULTS = {
     "wine": {"enabled": True, "prefix": str(WINEPREFIX), "locale": "",
              "esync": True},
     "mkxp": {"smooth_scaling": False, "fixed_aspect_ratio": True,
-             "win32_compat": True, "fmod_fallback": True,
+             "win32_compat": True, "legacy_rgss": True,
+             "zeus": True, "appdata": False, "font_sub": [], "fmod_fallback": True,
              "win_resizable": True, "fullscreen": False,
              "force_egl": True},
     "ui": {"cover_w": 180, "cover_h": 240, "theme": "dark"},

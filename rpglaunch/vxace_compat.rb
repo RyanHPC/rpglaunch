@@ -1,4 +1,4 @@
-# VX Ace only. mkxp-z inflates the script pack before preload.
+# XP, VX and VX Ace. mkxp-z inflates the script pack before preload.
 module RPGLaunchCompat
   def self.log(text)
     STDERR.puts('[rpgl] ' + text)
@@ -17,15 +17,15 @@ class << Graphics
     alias rpgl_update update
     def update
       rpgl_update
-      toggle_fullscreen if Input.trigger?(:F5)
-      toggle_ratio if Input.trigger?(:F6) && !fullscreen
+      toggle_fullscreen if Input.trigger?(defined?(Input::F5) ? Input::F5 : :F5)
+      toggle_ratio if Input.trigger?(defined?(Input::F6) ? Input::F6 : :F6) && !fullscreen
     end
   end
 end
 RPG_END
 
   def self.inspect_pack(pack)
-    log('preload VX Ace')
+    log('preload RGSS Win32 compatibility')
     return log('no decoded scripts') unless pack.is_a?(Array)
     fmod = false
     pack.each_with_index do |row, i|
@@ -37,8 +37,8 @@ RPG_END
       src.scan(/Win32API\s*\.\s*new\s*\(?\s*['"]([\w. -]+)['"]\s*,\s*['"]([\w@]+)['"]/).uniq.each do |dll, fn|
         log("#{label}: #{dll}!#{fn}")
       end
-      next if src =~ /^\s*(?:rgss_main\b|class\s+Scene_Title\b|module\s+DataManager\b)/
-      if src =~ /zeus_fullscreen_update/i && src.include?('CreateWindowEx') &&
+      next if src =~ /^\s*(?:rgss_main\b|class\s+(?:Scene_|Game_)|module\s+DataManager\b|\$scene\s*=)/
+      if ENV['RPGL_ZEUS'] != '0' && src =~ /zeus_fullscreen_update/i && src.include?('CreateWindowEx') &&
          src.include?('Graphics.load_fullscreen_settings') &&
          src =~ /Graphics\.load_fullscreen_settings\s*\z/ &&
          Graphics.respond_to?(:fullscreen=) && Graphics.respond_to?(:scale=)
@@ -70,6 +70,8 @@ RPG_END
     def initialize(fn); @fn = fn; end
     def call(*a)
       case @fn
+      when 'gettickcount', 'timegettime'
+        Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) & 0xffffffff
       when 'getasynckeystate', 'getkeystate'
         Input.pressex?(a[0]) ? -32768 : 0
       when 'getkeyboardstate'
@@ -77,9 +79,9 @@ RPG_END
         256.times { |k| a[0].setbyte(k, Input.pressex?(k) ? 128 : 0) }
         1
       when 'getsystemmetrics'
-        return Graphics.display_width if a[0] == 0
-        return Graphics.display_height if a[0] == 1
-        raise 'Unsupported user32!GetSystemMetrics index; try Wine'
+        return Graphics.display_width if a[0] == 0 && Graphics.respond_to?(:display_width)
+        return Graphics.display_height if a[0] == 1 && Graphics.respond_to?(:display_height)
+        raise 'Unsupported user32!GetSystemMetrics index or missing display dimensions'
       when 'getclientrect'
         return 0 unless a[1].is_a?(String) && a[1].bytesize >= 16
         bytes = [0, 0, Graphics.width, Graphics.height].pack('l<4')
@@ -92,25 +94,35 @@ RPG_END
     alias Call call
   end
 
+  SYSTEM = %w[kernel32 user32 gdi32 winmm shell32 advapi32 ole32 comdlg32
+              ws2_32 shlwapi ntdll imm32 wininet].freeze
+  SAFE = {
+    'user32' => %w[getasynckeystate getkeystate getkeyboardstate getsystemmetrics
+                   getclientrect findwindow findwindowa],
+    'kernel32' => %w[gettickcount], 'winmm' => %w[timegettime]
+  }.freeze
+
   module Factory
     def new(*args, &block)
-      begin
-        return super(*args, &block)
-      rescue RuntimeError => e
-        raise unless e.message =~ /Failed loading/i
-        dll, fn = args.first(2).map { |arg| arg.to_s.downcase }
-        allowed = %w[getasynckeystate getkeystate getkeyboardstate getsystemmetrics getclientrect findwindow findwindowa]
-        unless ['user32', 'user32.dll'].include?(dll) && allowed.include?(fn)
-          RPGLaunchCompat.log("unsupported #{dll}!#{fn}; try Wine")
-          raise
-        end
-        obj = RPGLaunchCompat::Function.new(fn)
-        block ? block.call(obj) : obj
+      dll, fn = args.first(2).map { |arg| arg.to_s.downcase }
+      base = dll.tr(92.chr, '/').split('/').last.to_s.sub(/\.dll\z/, '')
+      unless SYSTEM.include?(base) || dll.end_with?('.dll') || base =~ /\Afmod(?:ex)?(?:64)?\z/
+        return super(*args, &block) if defined?(super) && !RPGLaunchCompat::MISSING
       end
+      unless SAFE.fetch(base, []).include?(fn)
+        reason = base == 'advapi32' && fn.start_with?('reg') ? 'Windows registry' : 'no safe RGSS equivalent'
+        RPGLaunchCompat.log("unsupported #{dll}!#{fn}: #{reason}")
+        raise RuntimeError, "Failed loading #{dll}!#{fn}: #{reason}"
+      end
+      RPGLaunchCompat.log("#{dll}!#{fn} -> RGSS")
+      obj = Function.new(fn)
+      block ? block.call(obj) : obj
     end
   end
+  MISSING = !defined?(::Win32API)
 end
 RPGLaunchCompat.inspect_pack($RGSS_SCRIPTS)
-if defined?(Win32API) && !Win32API.singleton_class.ancestors.include?(RPGLaunchCompat::Factory)
+Win32API = Class.new if RPGLaunchCompat::MISSING
+unless Win32API.singleton_class.ancestors.include?(RPGLaunchCompat::Factory)
   Win32API.singleton_class.prepend(RPGLaunchCompat::Factory)
 end

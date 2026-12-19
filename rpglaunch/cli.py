@@ -161,6 +161,19 @@ def cmd_run(args, cfg):
     # --runner is a temporary choice for this run only. Permanent
     # overrides are written explicitly by set-runner,
     # clear-runner or the GUI.
+    if getattr(args, "cmd", "") == "audio-check":
+        from . import audio, runners
+        runner, why = runners.choose(game.engine, game.has_movies,
+                                     args.runner or game.runner_override,
+                                     launcher.available_runners(cfg))
+        print(f"{game.engine}: {why}")
+        try:
+            audio.scan(game.path, game.engine, runner or "unknown", cfg, print)
+        except (ValueError, OSError) as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        return 0
+
     saved_override = game.runner_override
     if args.runner:
         game.runner_override = args.runner
@@ -376,6 +389,9 @@ def main(argv=None):
     s.add_argument("target")
     s.add_argument("--runner", choices=RUNNER_CHOICES)
     s.add_argument("--dry-run", action="store_true")
+    s = sub.add_parser("audio-check", help="inspect loose audio without launching or converting")
+    s.add_argument("target", help="game id, name or directory")
+    s.add_argument("--runner", choices=RUNNER_CHOICES)
     s = sub.add_parser("set-runner",
                        help="save a permanent runner override for a game")
     s.add_argument("target", help="game id, id prefix, or name")
@@ -394,7 +410,7 @@ def main(argv=None):
     sub.add_parser("gui", help="open the graphical interface")
     args = p.parse_args(argv)
     handlers = {"scan": cmd_scan, "list": cmd_list, "detect": cmd_detect,
-                "run": cmd_run, "set-runner": cmd_set_runner,
+                "run": cmd_run, "audio-check": cmd_run, "set-runner": cmd_set_runner,
                 "clear-runner": cmd_clear_runner, "doctor": cmd_doctor,
                 "casefix": cmd_casefix, "movies": cmd_movies,
                 "gui": cmd_gui, None: cmd_gui}

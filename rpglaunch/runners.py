@@ -83,13 +83,31 @@ def choose(engine, has_movies, override, available):
     return "", "unknown engine and no Wine available"
 
 
-def soundfont(cfg):
+SF_DIRS = (Path.home() / ".local/share/soundfonts", Path("/usr/share/soundfonts"),
+           Path("/usr/share/sounds/sf2"))
+
+
+def soundfont(cfg, game=None):
     raw = cfg.get("soundfont")
     if raw:
         p = Path(raw).expanduser().resolve()
         if p.suffix.lower() == ".sf2" and p.is_file() and os.access(p, os.R_OK):
             return str(p)
+    elif cfg.get("audio", {}).get("auto_soundfont"):
+        if game and ((Path(game) / "easyrpg.soundfont").is_file() or os.getenv("SDL_SOUNDFONTS")):
+            return ""
+        for folder in SF_DIRS:
+            for item in sorted(folder.glob("**/*"), key=lambda f: (
+                    f.name.lower() != "default.sf2", "fluidr3_gm" not in f.name.lower(),
+                    "generaluser" not in f.name.lower(), str(f))):
+                if item.suffix.lower() == ".sf2" and item.is_file() and os.access(item, os.R_OK):
+                    return str(item)
     return ""
+
+
+def compat(engine, mk):
+    return mk.get("win32_compat", True) and (engine == detect.RMVXACE or
+        (engine in (detect.RMXP, detect.RMVX) and mk.get("legacy_rgss", False)))
 
 
 def plan_easyrpg(game, cfg, exe):
@@ -99,8 +117,13 @@ def plan_easyrpg(game, cfg, exe):
         env.setdefault("RPG2K_RTP_PATH", str(rtp["rm2k"]))
     if rtp.get("rm2k3"):
         env.setdefault("RPG2K3_RTP_PATH", str(rtp["rm2k3"]))
-    sf = soundfont(cfg)
+    sf = soundfont(cfg, game)
     argv = [str(exe)] + (["--soundfont", sf] if sf else [])
+    encoding = str(cfg.get("easyrpg", {}).get("encoding", ""))
+    if encoding.isdecimal():
+        argv.extend(["--encoding", encoding])
+    if cfg.get("_project"):
+        argv.extend(["--project-path", str(cfg["_project"]), "--save-path", str(game)])
     return Plan(EASYRPG, argv, env, str(game), "easyrpg game cwd")
 
 
@@ -122,11 +145,16 @@ def write_mkxp_json(mkxpz_exe, game, engine, cfg):
         "smoothScaling": bool(mk.get("smooth_scaling", False)),
         "RTP": rtp,
     }
-    if engine == detect.RMVXACE and mk.get("win32_compat", True):
+    if compat(engine, mk):
         preload = Path(__file__).resolve().with_name("vxace_compat.rb")
         if not preload.is_file():
             raise OSError(f"Missing RPGLaunch preload: {preload}")
         data["preloadScript"] = [str(preload)]
+    if mk.get("font_sub"):
+        data["fontSub"] = mk["font_sub"]
+    if cfg.get("_audio_root"):
+        rtp.insert(0, str(cfg["_audio_root"]))
+        data.setdefault("preloadScript", []).append(str(Path(__file__).with_name("audio_map.rb").resolve()))
     sf = soundfont(cfg)
     if sf:
         data["midiSoundFont"] = sf
@@ -142,8 +170,17 @@ def plan_mkxpz(game, engine, cfg, exe, dry=False):
         write_mkxp_json(exe, game, engine, cfg)
     env = dict(os.environ)
     mk = cfg.get("mkxp", {})
-    if engine == detect.RMVXACE and mk.get("win32_compat", True):
+    if compat(engine, mk):
         env["RPGL_FMOD_FALLBACK"] = "1" if mk.get("fmod_fallback", True) else "0"
+        env["RPGL_ZEUS"] = "1" if mk.get("zeus", True) else "0"
+    if cfg.get("_audio_root"):
+        env["RPGL_AUDIO_MAP"] = str(cfg["_audio_root"] / "map.tsv")
+    if mk.get("appdata"):
+        from .library import make_gid
+        saves = config.DATA_DIR / "appdata" / make_gid(Path(game))
+        if not dry:
+            saves.mkdir(parents=True, exist_ok=True)
+        env["APPDATA"] = str(saves)
     libdir = str(Path(exe).parent)
     prev = env.get("LD_LIBRARY_PATH", "")
     env["LD_LIBRARY_PATH"] = f"{libdir}:{prev}" if prev else libdir
