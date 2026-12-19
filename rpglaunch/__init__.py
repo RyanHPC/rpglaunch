@@ -1,2 +1,2 @@
 """RPGLaunch - RPG Maker launcher for Linux. MIT License."""
-__version__ = "0.1.6"
+__version__ = "0.1.7"
