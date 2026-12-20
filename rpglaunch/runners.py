@@ -6,7 +6,7 @@ from xml.sax.saxutils import escape
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import config, detect, provision
+from . import config, detect, provision, easy_backend
 
 EASYRPG, MKXPZ, NWJS, NWJS_MV, WINE = ("easyrpg", "mkxpz", "nwjs",
                                         "nwjs_mv", "wine")
@@ -113,6 +113,12 @@ def compat(engine, mk):
 def plan_easyrpg(game, cfg, exe):
     env = dict(os.environ)
     rtp = provision.rtp_dirs()
+    if isinstance(exe, easy_backend.Flatpak):
+        # Host /usr is not the runtime /usr. Prefer the user RTP, including links.
+        for key, folder in [('rm2k', '2000'), ('rm2k3', '2003')]:
+            user = config.RTP_DIR / folder
+            if user.is_dir():
+                rtp[key] = user
     if rtp.get("rm2k"):
         env.setdefault("RPG2K_RTP_PATH", str(rtp["rm2k"]))
     if rtp.get("rm2k3"):
@@ -120,6 +126,12 @@ def plan_easyrpg(game, cfg, exe):
     sf = soundfont(cfg, game)
     argv = [str(exe)] + (["--soundfont", sf] if sf else [])
     encoding = str(cfg.get("easyrpg", {}).get("encoding", ""))
+    if isinstance(exe, easy_backend.Flatpak):
+        try:
+            argv, reason = easy_backend.sandbox(exe, game, cfg, env, sf, encoding)
+        except (ValueError, OSError, RuntimeError) as exc:
+            return Plan(EASYRPG, [], env, str(game), str(exc))
+        return Plan(EASYRPG, argv, env, str(game), reason)
     if encoding.isdecimal():
         argv.extend(["--encoding", encoding])
     if cfg.get("_project"):

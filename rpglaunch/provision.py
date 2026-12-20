@@ -6,7 +6,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import config
+from . import config, easy_backend
 
 SEARCH = {
     "easyrpg": ["easyrpg-player", "easyrpg_player"],
@@ -80,7 +80,9 @@ def which(kind, cfg=None):
 
 
 def report(cfg):
-    return {k: which(k, cfg) for k in SEARCH}
+    result = {k: which(k, cfg) for k in SEARCH}
+    result['easyrpg'] = easy_backend.select(result['easyrpg'], cfg)
+    return result
 
 
 def _download(url, dest):

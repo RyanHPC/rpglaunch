@@ -319,6 +319,10 @@ def _doctor_download_missing(rep, cfg):
 def cmd_doctor(args, cfg):
     rep = provision.report(cfg)
 
+    from . import easy_backend
+    print("EasyRPG:", easy_backend.describe(rep.get('easyrpg'), cfg))
+    if not rep.get('easyrpg'):
+        print("  Flatpak: flatpak install flathub org.easyrpg.player (backend auto ou flatpak)")
     print("Runners:")
     for kind, runner_path in rep.items():
         print(f"  {kind:<8} {runner_path or 'missing'}")

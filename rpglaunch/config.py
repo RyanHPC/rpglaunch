@@ -34,7 +34,7 @@ MKXPZ_URLS = [
 DEFAULTS = {
     "soundfont": "",
     "audio": {"auto_soundfont": True, "convert": True, "force": []},
-    "easyrpg": {"encoding": ""},
+    "easyrpg": {"encoding": "", "backend": "auto", "warn_formats": True},
     "library_paths": [str(Path.home() / "Games" / "RPG")],
     "scan_max_depth": 4,
     "runner_paths": {"easyrpg": "", "mkxpz": "", "nwjs": "", "nwjs_mv": "", "wine": "",

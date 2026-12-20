@@ -7,6 +7,7 @@ import shutil
 import time
 from pathlib import Path
 
+from . import easy_backend
 from . import audio, casefix, config, detect, movies, provision, runners
 
 
@@ -34,6 +35,12 @@ def prepare(game, cfg, log, dry=False, avail=None):
     root = Path(game.path)
     if avail is None:
         avail = available_runners(cfg)
+    if (game.engine in detect.LCF_ENGINES and not avail.get(runners.EASYRPG)
+            and easy_backend.mode(cfg) != 'auto'
+            and game.runner_override in ('', None, runners.EASYRPG)):
+        why = easy_backend.describe(None, cfg)
+        log(why)
+        return runners.Plan(runners.EASYRPG, [], {}, str(root), why)
     runner, why = runners.choose(game.engine, game.has_movies,
                                  game.runner_override, avail)
     log(f"[{game.gid}] {game.name}: engine={game.engine} "
@@ -107,10 +114,16 @@ def run(game, cfg, wait=True):
             log(f"[{game.gid}] not launched: {plan.reason}")
             return -1
         log(f"[{game.gid}] exec cwd={plan.cwd} argv={plan.argv}")
+        if plan.runner == runners.EASYRPG:
+            log(plan.reason)
+        watch = (wait and plan.runner == runners.EASYRPG
+                 and not isinstance(avail.get(runners.EASYRPG), easy_backend.Flatpak)
+                 and cfg.get('easyrpg', {}).get('warn_formats', True))
         offset = os.fstat(fh.fileno()).st_size if plan.runner == runners.MKXPZ else None
         try:
             proc = subprocess.Popen(plan.argv, cwd=plan.cwd, env=plan.env,
-                                    stdout=fh, stderr=subprocess.STDOUT)
+                                    stdout=subprocess.PIPE if watch else fh,
+                                    stderr=subprocess.STDOUT)
         except OSError as exc:
             log(f"[{game.gid}] execution failed: {exc}")
             game.last_exit_code = -1
@@ -119,6 +132,8 @@ def run(game, cfg, wait=True):
         game.play_count += 1
         if not wait:
             return 0
+        if watch:
+            easy_backend.monitor(proc, fh, game.gid, log)
         code = proc.wait()
         game.last_exit_code = code
         if offset is not None:
