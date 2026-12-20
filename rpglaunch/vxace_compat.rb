@@ -1,4 +1,5 @@
 # XP, VX and VX Ace. mkxp-z inflates the script pack before preload.
+unless defined?(RPGLaunchCompat::PRELOAD_LOADED)
 
 module RPGLaunchCompat
   @ruby_seen ||= {}
@@ -499,4 +500,6 @@ RPGLaunchCompat.inspect_pack($RGSS_SCRIPTS)
 Win32API = Class.new if RPGLaunchCompat::MISSING
 unless Win32API.singleton_class.ancestors.include?(RPGLaunchCompat::Factory)
   Win32API.singleton_class.prepend(RPGLaunchCompat::Factory)
+end
+RPGLaunchCompat.const_set(:PRELOAD_LOADED, true)
 end

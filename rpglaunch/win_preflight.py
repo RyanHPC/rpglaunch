@@ -60,7 +60,7 @@ original.each_with_index do |src,i|
                 else
                   'AVISO (DLL externa)'
                 end
-      partial = true if verdict =~ /DINÂMICO|CONDICIONAL|AVISO/
+      partial = true unless ['TROCADO', 'ACEITO (shim)'].include?(verdict)
       puts "##{i} #{pack[i][1].dump}:#{line}:#{col+1} #{dll.inspect}!#{fn.inspect} #{verdict}"
     end
   rescue SyntaxError, StandardError, SystemStackError => e

@@ -1,6 +1,6 @@
 # Ruby legado no RPGLaunch
 
-## Pré-teste Win32API (base 4b53fe3)
+## Pré-teste Win32API
 
     python3 -B -m rpglaunch.win_preflight /biblioteca /outro/Data/Scripts.rxdata
 
@@ -12,11 +12,11 @@ Linker auto. Não usa perfis pessoais. Índice desde zero; linha e coluna em byt
 desde um. TROCADO estima remoção pelo texto após o preload. ACEITO consulta SAFE,
 não testa a chamada; RECUSADO é previsão para DLL de sistema fora da lista padrão.
 Mouse depende da configuração. DLL externa, argumentos dinâmicos e falha de parse
-exigem revisão. Saída 2: parcial; zero não significa que o jogo abre. Não resolve
+exigem revisão. Saída 2 quando houver RECUSADO, itens a revisar, PARCIAL ou pacote não lido; zero só indica ACEITO/TROCADO nos Win32API literais avaliados no perfil simulado e não prova que o jogo abre. Não resolve
 aliases, send, eventos, fluxo ou redefinições. Não executa texto do pack.
 
-Proposta para revisao-mkxp, base 3e2d6a572a21c35524952ecd1281208d6b9e2f67.
-Não executada nem exaustiva. Evidência documental não valida um binário ou jogo.
+Nota iniciada como proposta na revisao-mkxp (base histórica 3e2d6a572a21c35524952ecd1281208d6b9e2f67) e agora implementada no código.
+Não é exaustiva: evidência documental não valida um binário nem um jogo real.
 
 ## Diagnóstico offline (patch 01)
 
@@ -68,7 +68,7 @@ marcos documentados, não necessariamente a primeira versão de desenvolvimento.
 | File.exists?, Dir.exists? | File depreciado 2.1; Dir citado em 1.9.1; removidos 3.2 | shim para exist? | X, E, N |
 | Array/Hash#indexes, indices | 1.8 → remoção registrada 1.9.1 | revisar seleção por índice/chave; testar intervalos e defaults antes de usar values_at | A, N |
 | Object#id | 1.8.7 obsoleto; remoção NV | object_id só para identidade Ruby; pode ser ID de jogo | I |
-| Object#type, Kernel#to_a | depreciação em N; remoção NV | conferir class ou encapsular explicitamente; não mexer em Object | N |
+| Kernel#to_a | depreciação em N | revisar conversão explícita; sem shim global (Object#type já tem shim próprio acima) | N |
 | String#each, to_a | deixou de ser Enumerable em 1.9.1 | each_line ou lines se a intenção era linhas | N |
 | Enumerable#enum_with_index, enum_slice, enum_cons | 1.8.7; remoção NV | conferir each_with_index, each_slice, each_cons sem bloco | D |
 | Fixnum e Bignum | removidos em 3.2 | revisar Integer; não simular distinção de classes | X |
@@ -94,7 +94,7 @@ marcos documentados, não necessariamente a primeira versão de desenvolvimento.
 
     python -m unittest discover -s tests
 
-Verifique skips e compare com a base. Não houve execução aqui. O scanner é um
+Rode a suíte local e confira os skips (Ruby para shims; mutagen+ffmpeg para o teste Vorbis). O scanner é um
 comando separado, não altera o lançamento. Sem Scripts.rxdata não há resultados
 de Fiora. Não há harness RGSS: carregar seções executaria inicializadores do jogo,
 e stubs não reproduziriam estado de batalha, gráficos, áudio e ordem dos eventos.

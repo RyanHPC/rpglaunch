@@ -67,3 +67,12 @@ games/
 # Smoke/output folders
 smoke-output/
 reports/
+
+# RPG Maker script and package data (never commit)
+*.rxdata
+*.rvdata
+*.rvdata2
+*.rgssad
+*.rgss2a
+*.rgss3a
+*.lcf

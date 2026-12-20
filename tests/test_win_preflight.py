@@ -22,3 +22,12 @@ Win32API.new(dll, fn)
         for label in ('ACEITO', 'RECUSADO', 'DINÂMICO'):
             self.assertIn(label, p.stdout)
         self.assertNotIn('"x"!"y"', p.stdout)
+        for snippet, expected in (
+                ("Win32API.new('kernel32.dll', 'LoadLibrary')", 2),
+                ("Win32API.new('user32', 'GetAsyncKeyState')", 0)):
+            q = subprocess.run(
+                ['ruby', '-e', DRIVER, 'rpglaunch/vxace_compat.rb'],
+                cwd=Path(__file__).resolve().parents[1], text=True,
+                input=json.dumps([[0, 'Probe', snippet]]),
+                capture_output=True, timeout=20)
+            self.assertEqual(q.returncode, expected, q.stdout + q.stderr)

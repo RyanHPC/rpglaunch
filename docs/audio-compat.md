@@ -15,7 +15,7 @@ a política atômica anterior. Consulte o log por índice antes de atribuir a ca
 Referências de variantes: https://pastebin.com/ichhXdG0 e
 https://gameface101.forumotion.com/t487-fmod-rmxp . Não são o pack do jogo.
 
-Base [revisao-mkxp a647448](https://github.com/RyanHPC/rpglaunch/tree/a647448781347c8376771ba64ef5bfe339427f3f). Linhas do launcher se referem a essa base, antes dos patches. Caminhos C++ e JSON são relativos à árvore [mkxp-z a8f9d9e](https://github.com/mkxp-z/mkxp-z/tree/a8f9d9ee331034b7778d0f6c3a5603de8b87388f). Inspeção de fonte, não teste do binário do usuário. Nenhum arquivo do Fiora foi disponibilizado.
+Base [revisao-mkxp a647448](https://github.com/RyanHPC/rpglaunch/tree/a647448781347c8376771ba64ef5bfe339427f3f). As referências a linhas do preload na matriz inicial citam essa base histórica, não o HEAD atual. Caminhos C++ e JSON são relativos à árvore [mkxp-z a8f9d9e](https://github.com/mkxp-z/mkxp-z/tree/a8f9d9ee331034b7778d0f6c3a5603de8b87388f). Inspeção de fonte, não teste do binário do usuário. Nenhum arquivo do Fiora foi disponibilizado.
 
 ## Decisão e limites
 
