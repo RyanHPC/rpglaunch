@@ -1,6 +1,14 @@
-# Atlas de Bolso · RPGLaunch
+# Noctis · RPGLaunch
 
-Atlas treats each game as a place. Ink and paper separate the shelf from the active selection. The orange sword marks the application; the accent identifies the main action. System UI font, 11/13/14/15/21/27 px, 5 or 8 px card gutters, 6 px control corners, no shadows. Details fade in for 140 ms unless reduced motion is on. System theme samples the app palette when building the window.
+Tema escuro, claro, sistema ou alto contraste. Lavanda (valor legado `amber`) ou menta. Fontes: Inter → Noto Sans → DejaVu Sans → sans-serif do sistema, conforme disponibilidade e glifo. Instalação opcional no Arch: `sudo pacman -S inter-font`. Efeito do painel: 140 ms, opcional.
+
+## Atalhos e compatibilidade
+
+Ctrl+1 grade, Ctrl+2 lista, Ctrl+3 painel. Alt+1/2/3 coleção, favoritos e recentes; Ctrl+↑/↓ item anterior/seguinte. Em Configurações → Atalhos, foque um campo e pressione uma combinação. Esc sai, Backspace/Delete limpa; confirme a troca se já houver um dono. Setas simples e Tab continuam nativos. Teclas de jogo permanecem seletores restritos pelo contrato de cheats (F6–F11 ou Tab; menu também automático); valide no seu runner. Não foram alterados scripts de jogo. Os novos campos são mesclados em memória, sem mudar library.json. O primeiro salvamento de uma configuração existente cria config.pre-noctis.json ao lado de config.json (não sobrescreve o backup).
+
+## Miniaturas
+
+Worker Qt decodifica e recorta covers por resolução física. Cache em `$XDG_CACHE_HOME/rpglaunch/thumbs-v1` (normalmente `~/.cache/rpglaunch/thumbs-v1`), por caminho, mtime em ns, bytes e dimensões. Escrita atômica PNG. O LRU por janela retém até 128 entradas ou cerca de 122 MiB a 32 bpp. Alterações externas podem exigir reinício. Para liberar espaço, com o launcher fechado, remova só `thumbs-v1`; não há expiração automática. A primeira pintura pode incluir marcadores. `QT_QPA_PLATFORM=offscreen python3 tools/bench_ui.py` mede lotes com processEvents, não latência do compositor, com imagens JPEG sintéticas e janela de 1280×820. O segundo cenário reaproveita os primeiros 22 arquivos.
 
 ## Usar
 

@@ -4,9 +4,9 @@
 
 F6 toggles a hidden toolbar, Insert changes mode, Delete switches focus in floating mode, F10 opens cheats, F7 cycles speed and F8 holds turbo (mkxp-z and standard NW projects). Opt in via Ctrl+K → Cheats. Back up first. Use the arrows and Enter to navigate native windows. Double-tap an arrow to auto-scroll. EasyRPG uses native controls (Properties → EasyRPG controls). See [engine support and limitations](docs/CHEATS.md).
 
-## Atlas desktop (unreleased)
+## Noctis desktop (unreleased)
 
-Run `./rpgl gui` with PySide6. Use Ctrl+K for commands, Ctrl+, for settings, F1 for editable bindings. See [Atlas](docs/ATLAS.md) for profiles, removal, recovery and offscreen checks. Tk remains a reduced fallback.
+Run `./rpgl gui` with PySide6. Use Ctrl+K for commands, Ctrl+, for settings, F1 to inspect current bindings. Ctrl+1/2 toggles grid/list, Ctrl+3 toggles the inspector. Use Settings → Shortcuts to change bindings. See [Noctis](docs/ATLAS.md) for profiles, removal, recovery and offscreen checks. Tk remains a reduced fallback.
 
 RPGLaunch is a Linux launcher for RPG Maker games (2000, 2003, XP, VX, VX Ace, MV, MZ). It detects the engine, chooses a native runner first, prepares runtime and audio settings, and lets you override the runner per game.
 

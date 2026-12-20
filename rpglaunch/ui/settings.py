@@ -209,8 +209,6 @@ class Settings(Sheet):
     def field(self, section, path, k):
         if path == "shortcuts":
             from ..shortcuts import DEFAULTS
-            from PySide6.QtWidgets import QKeySequenceEdit
-            from PySide6.QtGui import QKeySequence
 
             d = self.draft["ui"]["shortcuts"]
             default = DEFAULTS[k]
@@ -282,6 +280,8 @@ class Settings(Sheet):
         self.editors[path, k] = ed
         ed.setMinimumWidth(60 if type(default) is bool else 168)
         row.addWidget(ed)
+        if path=='cheats' and k in config.cheats.HOTKEYS:
+            ed.setToolTip(self.T('In game · F6–F11 or Tab only'))
 
         def update():
             d[k] = get()

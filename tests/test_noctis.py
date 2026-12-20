@@ -68,3 +68,13 @@ class Noctis(unittest.TestCase):
         self.assertEqual(ed.keySequence().toString(),'Ctrl+F')
         s.reject()
         w.close()
+
+    def test_backup(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(config,'ensure_dirs'), patch.object(config,'CONFIG_FILE',Path(tmp)/'config.json'):
+            config.CONFIG_FILE.write_text('{}')
+            cfg=config.load()
+            cfg['ui']['theme']='contrast'
+            config.save(cfg)
+            config.save(config.load())
+            self.assertEqual(config.load()['ui']['theme'],'contrast')
+            self.assertEqual((Path(tmp)/'config.pre-noctis.json').read_text(),'{}')

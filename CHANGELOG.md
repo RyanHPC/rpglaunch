@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased] — Noctis
+
+- Qt: async thumbnail jobs, two-tier cache, uniform painted cards, generated mountain covers and a direct play target. No changes to game scripts or runners.
+- Lavender replaces amber without breaking old keys. Added high contrast, category headings and theme preview in Preferences.
+- Expanded keyboard registry, conflict exchange and view navigation. Updated brittle 13-editor assertion to check the registry. The ellipsis on unstarred covers was decorative and is removed; right-click and Commands remain.
+- Offscreen benchmark and tests. See docs/ATLAS.md for limits.
+
 ## [Unreleased] — Atlas
 
 - Experimental native command, inventory, shop and message windows for RGSS and NW.js. Seven toolbar actions, repeat and automatic scrolling. Tested with stubs, not real games. See docs/CHEATS.md for removed legacy actions and limitations.

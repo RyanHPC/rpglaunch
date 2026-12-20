@@ -87,7 +87,7 @@ def ensure_dirs():
 PROBLEMS = []
 LIMITS = {'cover_w': (110, 320), 'cover_h': (140, 420), 'scan_max_depth': (0, 64),
           'min_bytes': (0, 2147483647)}
-OPTIONS = {'theme': ['dark', 'light', 'system'], 'language': ['en', 'pt-BR'],
+OPTIONS = {'theme': ['dark', 'light', 'system', 'contrast'], 'language': ['en', 'pt-BR'],
            'view': ['grid', 'list'], 'order': ['name', 'recent', 'plays', 'engine', 'added'],
            'accent': ['amber', 'mint'], 'density': ['normal', 'compact'],
            'remove': ['ignore', 'once'], 'backend': ['auto', 'system', 'flatpak']}
@@ -172,4 +172,8 @@ def atomic(path, data):
 
 def save(cfg):
     ensure_dirs()
+    backup = CONFIG_FILE.with_suffix('.pre-noctis.json')
+    if CONFIG_FILE.exists() and not backup.exists():
+        original = CONFIG_FILE.read_bytes()
+        atomic(backup,original)
     atomic(CONFIG_FILE, json.dumps(cfg, indent=2, ensure_ascii=False).encode())

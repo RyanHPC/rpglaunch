@@ -58,6 +58,9 @@ class Window(QMainWindow):
             lambda n: self.statusBar().showMessage(f'{self.T("Folders")}  /  {n}')
         )
         self.setAcceptDrops(True)
+        font = QFont()
+        font.setFamilies(['Inter','Noto Sans','DejaVu Sans','sans-serif'])
+        self.setFont(font)
         self.setWindowTitle("RPGLaunch")
         self.resize(1280, 820)
         self.build()
@@ -298,8 +301,10 @@ class Window(QMainWindow):
         self.count.setText(str(len(rows)))
         self.grid.blockSignals(True)
         self.grid.clear()
+        self.coverRows = {}
         selected = 0
         for i, g in enumerate(rows):
+            self.coverRows.setdefault(g.cover,[]).append(i)
             item = QListWidgetItem(g.title)
             item.setData(ROLE, g.gid)
             item.setToolTip(g.label + "\n" + g.path)
@@ -329,8 +334,11 @@ class Window(QMainWindow):
         return self.lookup.get(item.data(ROLE)) if item else None
 
     def thumbnail(self, path):
-        self.grid.viewport().update()
-        if self.current() and self.current().cover == path and not self.info.parentWidget().isHidden():
+        for row in self.coverRows.get(path,[]):
+            self.grid.update(self.grid.model().index(row,0))
+        if len(self.thumbs.pending)<3:
+            self.grid.viewport().update()
+        if self.current() and (self.current().cover == path or not self.thumbs.pending) and not self.info.parentWidget().isHidden():
             self.details()
 
     def details(self):
@@ -349,7 +357,7 @@ class Window(QMainWindow):
             if g.cover and g.cover != "-"
             else icon("sword", self.theme.accent, 64).pixmap(64, 64)
         )
-        if pix.isNull():
+        if pix is None or pix.isNull():
             pix = icon("sword", self.theme.accent, 64).pixmap(64, 64)
         cover = label("")
         if pix.width() > 128:

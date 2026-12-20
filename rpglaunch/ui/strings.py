@@ -13,6 +13,8 @@ PT = dict(
 
 
 def translate(cfg, key):
+    if key == "amber" and cfg["ui"]["language"] != "pt-BR":
+        return "Lavender"
     return PT.get(key, key) if cfg["ui"]["language"] == "pt-BR" else key
 
 
@@ -43,7 +45,7 @@ PT.update(
         "dark": "Escuro",
         "light": "Claro",
         "system": "Sistema",
-        "amber": "Âmbar",
+        "amber": "Lavanda",
         "mint": "Menta",
         "normal": "Normal",
         "compact": "Compacta",

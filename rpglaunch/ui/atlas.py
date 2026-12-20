@@ -1,7 +1,7 @@
 """Noctis: dusk, starlight and lavender."""
 
 from PySide6.QtCore import Qt, QSize, QRect, QPoint
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygon, QLinearGradient, QPainterPath, QFont
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygon, QLinearGradient, QPainterPath
 from PySide6.QtWidgets import QApplication, QPushButton, QStyledItemDelegate, QStyle
 from functools import lru_cache
 
@@ -90,6 +90,9 @@ class Theme:
             if light
             else ("#10111b", "#161724", "#303144", "#f7f7ff", "#a6a8bf", "#242638")
         )
+        if ui['theme']=='contrast':
+            self.bg,self.panel,self.line,self.ink,self.dim,self.tint=(
+                '#000000','#090909','#aaaaaa','#ffffff','#eeeeee','#28243b')
         mint = ui["accent"] == "mint"
         self.accent = (
             ("#126555" if mint else "#6041bd")
@@ -101,7 +104,7 @@ class Theme:
 
     def css(self):
         return """
-        QWidget {font-family:"Inter","Noto Sans","DejaVu Sans",sans-serif; background:%(bg)s; color:%(ink)s; font-size:14px; selection-background-color:%(accent)s; selection-color:%(on)s}
+        QWidget {background:%(bg)s; color:%(ink)s; font-size:14px; selection-background-color:%(accent)s; selection-color:%(on)s}
         #panel, #panel QLabel, QMenu, QStatusBar {background:%(panel)s}
         #panel {border:none}
         #setting {background:%(panel)s;border-radius:10px}
@@ -183,15 +186,19 @@ class Cards(QStyledItemDelegate):
             if row or sel:
                 p.setBrush(QColor(t.tint if sel else t.panel))
                 p.drawRoundedRect(r.adjusted(-5,-5,5,5),10,10)
-            clip = QPainterPath()
-            clip.addRoundedRect(box,9,9)
-            p.save()
-            p.setClipPath(clip)
             scale = w.grid.devicePixelRatioF()
             ui = w.cfg['ui']
             width, height = (48, 64) if row else (ui['cover_w'], ui['cover_h'])
             pix = w.thumbs.get(g.cover, round(width*scale), round(height*scale))
-            if pix.isNull():
+            if pix is None:
+                p.fillRect(box,QColor(t.tint))
+                p.setPen(QColor(t.dim))
+                p.drawText(box,Qt.AlignCenter,'· · ·')
+            elif pix.isNull():
+                clip = QPainterPath()
+                clip.addRoundedRect(box,9,9)
+                p.save()
+                p.setClipPath(clip)
                 from zlib import crc32
                 seed = crc32((g.title+g.engine).encode())
                 hue = 170 + seed % 151
@@ -213,9 +220,10 @@ class Cards(QStyledItemDelegate):
                 if not row:
                     p.setPen(QColor('#ffffff'))
                     p.drawText(box.adjusted(6,8,-6,-18), Qt.AlignBottom|Qt.AlignHCenter|Qt.TextWordWrap,g.title)
+                p.restore()
             else:
+                p.setRenderHint(QPainter.Antialiasing,False)
                 p.drawPixmap(box, pix, pix.rect())
-            p.restore()
             if sel or opt.state & QStyle.State_MouseOver:
                 p.setBrush(Qt.NoBrush)
                 p.setPen(QPen(QColor(t.accent if sel else t.dim), 2))
