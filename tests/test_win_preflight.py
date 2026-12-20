@@ -1,0 +1,24 @@
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+from rpglaunch.win_preflight import DRIVER
+
+
+@unittest.skipUnless(shutil.which('ruby'), 'requires ruby')
+class Preflight(unittest.TestCase):
+    def test_no_execution(self):
+        import json
+        code = """raise 'not executable'
+# Win32API.new('x','y')
+Win32API.new('user32', 'GetAsyncKeyState')
+Win32API.new 'kernel32.dll', 'LoadLibrary'
+Win32API.new(dll, fn)
+"""
+        p = subprocess.run(['ruby', '-e', DRIVER, 'rpglaunch/vxace_compat.rb'],
+                           cwd=Path(__file__).resolve().parents[1], text=True,
+                           input=json.dumps([[0, 'Probe', code]]), capture_output=True, timeout=20)
+        self.assertEqual(p.returncode, 2, p.stderr)
+        for label in ('ACEITO', 'RECUSADO', 'DINÂMICO'):
+            self.assertIn(label, p.stdout)
+        self.assertNotIn('"x"!"y"', p.stdout)

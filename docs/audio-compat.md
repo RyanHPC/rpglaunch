@@ -1,5 +1,20 @@
 # Áudio e extensões RGSS — revisão de compatibilidade
 
+## Adendo FMOD avulso (base 4b53fe3)
+
+O caminho adicional usa limites de módulos de nível superior da AST MRI,
+não o título da seção. Reconhece FModEx com LoadLibrary literal, fmodex.dll
+e System_Create; considera FMod e Audio.bgm_play associados no mesmo pack.
+Substitui os trechos em memória por espaços mantendo linhas; preserva classes
+irmãs independentes. Não habilita DLL nem implementa a API FMOD. Não garante
+loops, posição, threads ou extensões de Game_System. Dependências residuais,
+guardas globais, construção dinâmica, sintaxe antiga ou AST ausente podem impedir
+a troca. A identificação interna é heurística, não prova semântica. Linker segue
+a política atômica anterior. Consulte o log por índice antes de atribuir a causa.
+
+Referências de variantes: https://pastebin.com/ichhXdG0 e
+https://gameface101.forumotion.com/t487-fmod-rmxp . Não são o pack do jogo.
+
 Base [revisao-mkxp a647448](https://github.com/RyanHPC/rpglaunch/tree/a647448781347c8376771ba64ef5bfe339427f3f). Linhas do launcher se referem a essa base, antes dos patches. Caminhos C++ e JSON são relativos à árvore [mkxp-z a8f9d9e](https://github.com/mkxp-z/mkxp-z/tree/a8f9d9ee331034b7778d0f6c3a5603de8b87388f). Inspeção de fonte, não teste do binário do usuário. Nenhum arquivo do Fiora foi disponibilizado.
 
 ## Decisão e limites

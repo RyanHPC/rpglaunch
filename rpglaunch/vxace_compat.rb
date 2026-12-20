@@ -189,6 +189,93 @@ RPG_END
     log("##{index} LOOP_TABLE: leitura inconclusiva (#{e.class})")
   end
 
+  # Only whole top-level nodes. MRI offsets are byte columns, not characters.
+  def self.audio_nodes(text)
+    root = RubyVM::AbstractSyntaxTree.parse(text).children.last
+    return [] unless root
+    root.type == :BLOCK ? root.children : [root]
+  end
+
+  def self.audio_ranges(text)
+    offsets = [0]
+    text.each_line { |line| offsets << offsets.last + line.bytesize }
+    audio_nodes(text).filter_map do |node|
+      next unless node.type == :MODULE
+      first = offsets.fetch(node.first_lineno - 1) + node.first_column
+      last = offsets.fetch(node.last_lineno - 1) + node.last_column
+      block = text.byteslice(first...last)
+      next unless block.match?(/\Amodule\s+(?:::)?(FModEx|FMod|Audio)\b(?!\s*::)/i)
+      name = block[/\Amodule\s+(?:::)?(\w+)/, 1].downcase
+      code = section([nil, nil, nil, block])
+      kind = case name
+             when 'fmodex'
+               :library if code =~ /Win32API\s*\.\s*new\s*\(?\s*['"]kernel32(?:\.dll)?['"]\s*,\s*['"]LoadLibrary[AW]?['"]/i &&
+                           code =~ /['"]fmodex(?:64)?\.dll['"]/i && code =~ /\b(?:FMOD_)?System_Create\b/i
+             when 'fmod'
+               :bridge if code =~ /\bFModEx\b/i
+             when 'audio'
+               :wrapper if code =~ /\bFMod(?:Ex)?\b/i && code =~ /\bbgm_play\b/
+             end
+      next unless kind
+      raise ArgumentError, 'conteúdo misto dentro do módulo' if code =~ /\b(?:Game_|Scene_|DataManager|rgss_main|require|eval|load_module)|\$game_|\bFile\s*\.\s*(?:write|delete)\b/
+      [kind, first...last, code]
+    end
+  end
+
+  def self.plan_audio(pack, linked)
+    @audio_notes = {}
+    rows = pack.each_index.select { |i| section(pack[i]) =~ /\bfmodex(?:64)?\.dll\b/i && section(pack[i]) =~ /LoadLibrary/i }
+    return if rows.empty? || linked
+    if ENV['RPGL_FMOD_FALLBACK'] != '1' || !defined?(Audio) || !Audio.respond_to?(:bgm_play)
+      return log('FMOD: verificar RPGL_FMOD_FALLBACK=1 e Audio.bgm_play')
+    end
+    # Leave established, unmixed layouts on the original path.
+    candidates = pack.each_index.select do |i|
+      s = section(pack[i])
+      rows.include?(i) || (s =~ /\bFMod(?:Ex)?\b/i && s =~ /\bmodule\s+(?:::)?(?:Audio|FMod)\b/i)
+    end
+    return if candidates.all? do |i|
+      s = section(pack[i])
+      name = pack[i][1].to_s.b.strip
+      !mixed?(s, true) && (rows.include?(i) ? fmod_library?(name, s) : name =~ FMOD_AUDIO)
+    end
+    pending = {}
+    kinds = []
+    candidates.each do |i|
+      original = pack[i][3]
+      text = original.b
+      ranges = audio_ranges(original)
+      ranges.each do |kind, range, code|
+        kinds << kind
+        text[range] = text[range].gsub(/[^\r\n]/, ' ')
+      end
+      raise ArgumentError, "##{i}: limites ou dependência FMOD" if ranges.empty? || section([0, '', nil, text]) =~ /\bFMod(?:Ex)?\b|\bAudio\s*\.\s*update\b/i
+      text.force_encoding(original.encoding)
+      audio_nodes(text)
+      pending[i] = [text, ranges]
+    end
+    raise ArgumentError, 'assinatura da biblioteca ambígua' unless kinds.count(:library) == 1
+    pack.each_with_index do |row, i|
+      next if pending.key?(i)
+      raise ArgumentError, "consumidor em ##{i}" if section(row) =~ /\bFMod(?:Ex)?\b/i
+    end
+    pending.each do |i, (text, ranges)|
+      ranges.each { |_, _, code| report_loops(code, i) }
+      pack[i][3] = text
+      log("##{i} #{pack[i][1].to_s.dump}: FMOD -> Audio nativo; #{ranges.map(&:first).join(', ')}; restante preservado")
+    end
+    pending.keys
+  rescue StandardError, SyntaxError, SystemStackError => e
+    why = e.is_a?(ArgumentError) ? e.message.dump : e.class.to_s
+    rows.each do |i|
+      line = pack[i][3].b.lines.find_index { |s| s =~ /LoadLibrary/i }
+      @audio_notes[i] = "FMOD ##{i} #{pack[i][1].to_s.dump}:#{line.to_i + 1}: #{why}; revisar módulos e consumidores; usar cópia solta para diagnóstico"
+      log(@audio_notes[i])
+    end
+    # A refusal keeps the previous behaviour: the original path still handles what it handled before.
+    []
+  end
+
   def self.linker(pack)
     @linker_error = nil
     return unless ENV['RPGL_FMOD_FALLBACK'] == '1' && defined?(Audio) && Audio.respond_to?(:bgm_play)
@@ -247,6 +334,11 @@ RPG_END
   end
 
   def self.failure(dll, fn, reason, place)
+    if fn.to_s.downcase.start_with?('loadlibrary') && @audio_notes
+      index = place.to_s[/\b(\d+):/, 1]
+      note = @audio_notes[index.to_i] if index
+      reason = "#{reason}; #{note}" if note
+    end
     hint = @linker_error if dll.include?('linker') || fn.include?('privateprofilestring')
     detail = "Failed loading #{dll}!#{fn} at #{place}: #{hint || reason + '; ' + ENV.fetch('RPGL_DIAG', './rpgl diagnose')}"
     log('unsupported ' + detail)
@@ -264,8 +356,10 @@ RPG_END
     log('preload RGSS Win32 compatibility')
     return log('no decoded scripts') unless pack.is_a?(Array)
     linked = linker(pack) == :linked
+    planned = plan_audio(pack, linked) || []
     fmod = nil
     pack.each_with_index do |row, i|
+      next if planned.include?(i)
       next unless row.is_a?(Array) && row[3].is_a?(String)
       src = row[3].dup.force_encoding('ASCII-8BIT')
       name = row[1].to_s.dup.force_encoding('ASCII-8BIT').strip

@@ -1,5 +1,20 @@
 # Ruby legado no RPGLaunch
 
+## Pré-teste Win32API (base 4b53fe3)
+
+    python3 -B -m rpglaunch.win_preflight /biblioteca /outro/Data/Scripts.rxdata
+
+Usa script_pack.sections e MRI 3.x com RubyVM::AbstractSyntaxTree. Percorre
+nomes padrão recursivamente, não resolve Game.ini personalizado. Informe esses
+packs diretamente. Não inicia jogos nem abre Game.rgssad/rgss2a/rgss3a.
+Simula inspect_pack com Audio e Graphics disponíveis, Zeus e FMOD ativos,
+Linker auto. Não usa perfis pessoais. Índice desde zero; linha e coluna em bytes
+desde um. TROCADO estima remoção pelo texto após o preload. ACEITO consulta SAFE,
+não testa a chamada; RECUSADO é previsão para DLL de sistema fora da lista padrão.
+Mouse depende da configuração. DLL externa, argumentos dinâmicos e falha de parse
+exigem revisão. Saída 2: parcial; zero não significa que o jogo abre. Não resolve
+aliases, send, eventos, fluxo ou redefinições. Não executa texto do pack.
+
 Proposta para revisao-mkxp, base 3e2d6a572a21c35524952ecd1281208d6b9e2f67.
 Não executada nem exaustiva. Evidência documental não valida um binário ou jogo.
 
