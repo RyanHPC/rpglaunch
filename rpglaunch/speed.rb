@@ -1,3 +1,4 @@
+require File.expand_path("../native_windows.rb", __FILE__)
 require File.expand_path('../native_input.rb', __FILE__)
 require File.expand_path('../navigation.rb', __FILE__)
 # Loaded before the game's scripts. No scene replacement, files or threads.
@@ -259,9 +260,6 @@ module RPGLaunchSpeed
     paint
   end
 
-  def render_window
-    false
-  end
   def generic(b)
     log('generic window') unless @generic
     @generic = true
