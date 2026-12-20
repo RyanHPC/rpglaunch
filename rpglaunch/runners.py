@@ -1,5 +1,7 @@
 """Builds (argv, env, cwd) for each runner. Executes nothing."""
 import json
+import re
+import shlex
 import os
 import tempfile
 from xml.sax.saxutils import escape
@@ -149,6 +151,7 @@ def write_mkxp_json(mkxpz_exe, game, engine, cfg):
     selected = provision.rtp_dirs().get(engine.removeprefix("rm"))
     rtp = [str(selected)] if selected else []
     data = {
+        "useScriptNames": True,
         "rgssVersion": RGSS_VERSION.get(engine, 0),
         "gameFolder": str(Path(game).resolve()),
         "fullscreen": bool(mk.get("fullscreen", False)),
@@ -183,6 +186,27 @@ def plan_mkxpz(game, engine, cfg, exe, dry=False):
     env = dict(os.environ)
     mk = cfg.get("mkxp", {})
     if compat(engine, mk):
+        env['RPGL_DIAG'] = './rpgl diagnose ' + shlex.quote(str(Path(game).resolve()))
+        env['RPGL_MOUSE'] = 'client' if mk.get('mouse') == 'client' else 'off'
+        mode = mk.get('linker', 'auto')
+        if isinstance(mode, list) and 2 <= len(mode) <= 3 and all(type(i) is int and 0 <= i < 20000 for i in mode):
+            mode = ','.join(map(str, sorted(mode)))
+        elif mode not in ('off', 'auto'):
+            raise ValueError('mkxp.linker: auto, off ou lista de 2/3 índices revisados')
+        env['RPGL_LINKER'] = mode
+        rules = mk.get('functions', {})
+        if not isinstance(rules, dict) or len(rules) > 128:
+            raise ValueError('mkxp.functions: objeto com até 128 entradas')
+        lines = []
+        for name, value in rules.items():
+            if not re.fullmatch(r'[a-zA-Z0-9_ .-]{1,90}![a-zA-Z0-9_@]{1,90}', name):
+                raise ValueError('mkxp.functions: use DLL!Função')
+            if value == 'stub':
+                value = 0
+            if value != 'fail' and not (type(value) is int and -(2**31) <= value < 2**31):
+                raise ValueError('mkxp.functions: fail, stub ou inteiro de 32 bits')
+            lines.append(name.lower().replace('.dll!', '!') + '=' + str(value))
+        env['RPGL_RULES'] = '\n'.join(lines)
         env["RPGL_FMOD_FALLBACK"] = "1" if mk.get("fmod_fallback", True) else "0"
         env["RPGL_ZEUS"] = "1" if mk.get("zeus", True) else "0"
     if cfg.get("_audio_root"):

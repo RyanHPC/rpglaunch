@@ -6,7 +6,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from . import config, detect, movies, provision, runners
+from . import trackers, config, detect, movies, provision, runners
 
 EXT = set('wav wave mp3 ogg oga opus flac wma aac m4a mid midi mod it s3m xm rpgmvo rpgmvm ogg_ m4a_'.split())
 FORMATS = 'wav,mp3,ogg,flac,asf,aac,mov,mp4,m4a,3gp,3g2,mj2'
@@ -139,6 +139,8 @@ def scan(root, engine, runner, cfg, log, session=None):
     if not checking:
         cache.mkdir(parents=True, exist_ok=True)
     replacements = {}
+    mode = opts.get('trackers', 'auto')
+    tools = None
     for path in paths:
         rel = str(path.relative_to(root))
         ext = path.suffix[1:].lower()
@@ -148,13 +150,34 @@ def scan(root, engine, runner, cfg, log, session=None):
         if stems[str(path.with_suffix('')).casefold()] > 1:
             log(f'audio: referências sem extensão ambíguas; preservado: {rel}')
             continue
-        if ext in ('mid', 'midi', 'mod', 'xm', 'it', 's3m', 'ogg_', 'm4a_', 'rpgmvo', 'rpgmvm'):
+        tracker = ext in trackers.EXT
+        if tracker:
+            if runner != runners.MKXPZ or mode == 'native' or not opts.get('convert', True):
+                log(f'{rel}: tracker; suporte nativo depende do build')
+                continue
+            if tools is None:
+                tools = trackers.available(tool)
+                if mode != 'auto':
+                    tools = {k: v for k, v in tools.items() if k == mode}
+                log(f'trackers: {list(tools) or "sem decoder; sudo pacman -S --needed ffmpeg libopenmpt"}; '
+                    'primeira execução pode demorar; WAV repete desde o início, sem loop interno')
             if checking:
-                log(f'{rel}: MIDI/SF2' if ext in ('mid', 'midi') else f'{rel}: módulo ou mídia protegida; não convertido')
+                log(f'{rel}: tracker; conversão configurada: {mode}')
+                continue
+        if ext in ('mid', 'midi', 'ogg_', 'm4a_', 'rpgmvo', 'rpgmvm'):
+            if checking:
+                log(f'{rel}: MIDI/SF2' if ext in ('mid', 'midi') else f'{rel}: mídia protegida; não convertido')
             continue
         try:
             stat = path.stat()
             key = hashlib.sha256(os.fsencode(path) + f':{stat.st_size}:{stat.st_mtime_ns}:{stat.st_ctime_ns}'.encode()).hexdigest()
+            if tracker:
+                out = trackers.render(path, cache, mode + '_' + key, tools, log) if mode in ('auto', 'ffmpeg', 'openmpt123', 'xmp') else None
+                if out:
+                    replacements[path] = out
+                elif mode not in ('auto', 'ffmpeg', 'openmpt123', 'xmp'):
+                    log(f'audio.trackers inválido: {mode!r}; use auto ou native')
+                continue
             record = cache / (key + '.codec')
             if not checking and record.is_file():
                 codec = record.read_text()

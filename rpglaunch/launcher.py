@@ -70,6 +70,8 @@ def prepare(game, cfg, log, dry=False, avail=None):
 
 
 def run(game, cfg, wait=True):
+    from . import profiles
+    cfg = profiles.apply(cfg, game.gid)
     log, fh = _logger()
     session = guard = backup = target = None
     try:

@@ -24,9 +24,70 @@ class << Graphics
 end
 RPG_END
 
+  # Match the decoded sections, not DLLs left over in the project directory.
+  def self.linker(pack)
+    return unless ENV['RPGL_FMOD_FALLBACK'] == '1' && defined?(Audio) && Audio.respond_to?(:bgm_play)
+    mode = ENV.fetch('RPGL_LINKER', 'auto')
+    return if mode == 'off'
+    src = pack.map { |r| r.is_a?(Array) && r[3].is_a?(String) ? r[3].b.gsub(/^[ \t]*#.*$/, '') : '' }
+    links = src.each_index.select { |i| src[i] =~ /RGSSLinker_Initialize/i }
+    return if links.empty?
+    uses = src.each_index.select { |i| src[i] =~ /\bInit_FmodEx\b/i }
+    wrappers = src.each_index.select { |i| src[i] =~ /\bmodule\s+(?:::)?Audio\b/ && src[i] =~ /\bFmodEx\b/i && src[i].include?('bgm_play') }
+    group = (links + uses + wrappers).uniq.sort
+    reason = 'estrutura não reconhecida'
+    ok = links.one? && uses.one? && wrappers.one? && links.first < uses.first && !wrappers.include?(links.first)
+    if ok
+      l, f = src[links.first], src[uses.first]
+      ok &&= l =~ /RGSS Linker\.dll/i && l.include?('Win32API') && f =~ /RGSS FmodEx\.dll/i
+      if mode == 'auto'
+        ok &&= l =~ /module\s+Kernel\b/ && l.include?('GetPrivateProfileString') && l =~ /def\s+(?:self\.)?load_module\b/
+        ok &&= f =~ /Kernel\s*\.\s*load_module\s*\(?\s*['"]RGSS FmodEx\.dll['"]\s*,\s*['"]Init_FmodEx['"]/i
+        ok &&= f =~ /FmodEx\s*\.\s*init\s*\(\s*32\s*\)/i && uses == wrappers
+        ok &&= pack[links.first][1].to_s.b.strip =~ /\ARGSS[ _-]*Linker\z/i
+        ok &&= pack[uses.first][1].to_s.b.strip =~ /\A(?:RGSS[ _-]*)?(?:Audio|FmodEx)(?:[ ()_-]+(?:FmodEx|Audio)\)?)?\z/i
+      else
+        ok &&= mode == group.join(',')
+      end
+    end
+    src.each_with_index do |s, i|
+      mixed = s =~ /^\s*(?:class\s+(?!<<)|module\s+(?!(?:::)?(?:Audio|Kernel|FmodEx)\b)|rgss_main\b|\$scene\s*=|require\b|eval\b)/
+      mixed ||= s =~ /(?:\b(?:Scene_|Game_|DataManager|Graphics\.update|load_data\b|save_data\b)|\$game_|\$scene|\bFile\.(?:open|write|delete))/
+      extra = s =~ /\b(?:FmodEx|RGSS_Linker|load_module)\b/i
+      if group.include?(i) ? (mixed || s.scan(/\bload_module\s*\(?\s*['"]/).size > (uses.include?(i) ? 1 : 0)) : extra
+        ok = false
+        reason = "seção mista ou referência adicional em ##{i} #{pack[i][1].inspect}"
+        break
+      end
+    end
+    unless ok
+      @linker_error = "#{reason}; revisar mkxp.linker e #{ENV['RPGL_DIAG']} --show #{group.join(' ')}"
+      return log(@linker_error)
+    end
+    group.each do |i|
+      log("##{i} #{pack[i][1].inspect} Linker/FmodEx -> Audio nativo; sem API FMOD")
+      pack[i][3] = ''
+    end
+  end
+
+  def self.failure(dll, fn, reason, place)
+    hint = @linker_error if dll.include?('linker') || fn.include?('privateprofilestring')
+    detail = "Failed loading #{dll}!#{fn} at #{place}: #{hint || reason + '; ' + ENV.fetch('RPGL_DIAG', './rpgl diagnose')}"
+    log('unsupported ' + detail)
+    raise RuntimeError, detail
+  end
+
+  RULES = ENV.fetch('RPGL_RULES', '').lines.map { |x| x.chomp.split('=', 2) }.to_h
+  class Constant
+    def initialize(value); @value = value; end
+    def call(*); @value; end
+    alias Call call
+  end
+
   def self.inspect_pack(pack)
     log('preload RGSS Win32 compatibility')
     return log('no decoded scripts') unless pack.is_a?(Array)
+    linker(pack)
     fmod = false
     pack.each_with_index do |row, i|
       next unless row.is_a?(Array) && row[3].is_a?(String)
@@ -82,6 +143,14 @@ RPG_END
         return Graphics.display_width if a[0] == 0 && Graphics.respond_to?(:display_width)
         return Graphics.display_height if a[0] == 1 && Graphics.respond_to?(:display_height)
         raise 'Unsupported user32!GetSystemMetrics index or missing display dimensions'
+      when 'getcursorpos', 'screentoclient'
+        # Opt-in for scripts that immediately translate screen to client coordinates.
+        point = a.last
+        return 0 unless point.is_a?(String) && !point.frozen? && point.bytesize >= 8
+        return 1 if @fn == 'screentoclient'
+        xy = [Input.mouse_x, Input.mouse_y].pack('l<2')
+        8.times { |i| point.setbyte(i, xy.getbyte(i)) }
+        1
       when 'getclientrect'
         return 0 unless a[1].is_a?(String) && a[1].bytesize >= 16
         bytes = [0, 0, Graphics.width, Graphics.height].pack('l<4')
@@ -106,13 +175,26 @@ RPG_END
     def new(*args, &block)
       dll, fn = args.first(2).map { |arg| arg.to_s.downcase }
       base = dll.tr(92.chr, '/').split('/').last.to_s.sub(/\.dll\z/, '')
-      unless SYSTEM.include?(base) || dll.end_with?('.dll') || base =~ /\Afmod(?:ex)?(?:64)?\z/
+      rule = RULES[base + '!' + fn]
+      if rule && rule != 'fail' && !SYSTEM.include?(base) && !%w[rgss linker fmodex].any? { |w| base.include?(w) }
+        RPGLaunchCompat.log("stub explícito #{base}!#{fn}=#{rule} em #{caller(1, 1).first}")
+        obj = Constant.new(Integer(rule))
+        return block ? block.call(obj) : obj
+      end
+      unless rule || SYSTEM.include?(base) || dll.end_with?('.dll') || base =~ /\Afmod(?:ex)?(?:64)?\z/
         return super(*args, &block) if defined?(super) && !RPGLaunchCompat::MISSING
       end
-      unless SAFE.fetch(base, []).include?(fn)
+      mouse = base == 'user32' && ENV['RPGL_MOUSE'] == 'client' &&
+              %w[getcursorpos screentoclient].include?(fn) && defined?(Input) &&
+              Input.respond_to?(:mouse_x) && Input.respond_to?(:mouse_y)
+      if rule || !(mouse || SAFE.fetch(base, []).include?(fn))
         reason = base == 'advapi32' && fn.start_with?('reg') ? 'Windows registry' : 'no safe RGSS equivalent'
-        RPGLaunchCompat.log("unsupported #{dll}!#{fn}: #{reason}")
-        raise RuntimeError, "Failed loading #{dll}!#{fn}: #{reason}"
+        reason = 'regra mkxp.functions' if rule
+        reason = 'acesso à memória do processo Windows não emulado' if fn.include?('processmemory')
+        reason = 'coordenadas globais não disponíveis; avaliar mkxp.mouse=client' if %w[getcursorpos screentoclient].include?(fn)
+        reason = 'vídeo ou MCI: verifique codec e Graphics.play_movie' if fn.start_with?('mcisend')
+        place = caller(1, 24).find { |line| line =~ /\A\d{3,}:.+:\d+/ } || caller(1, 1).first
+        RPGLaunchCompat.failure(dll, fn, reason, place)
       end
       RPGLaunchCompat.log("#{dll}!#{fn} -> RGSS")
       obj = Function.new(fn)

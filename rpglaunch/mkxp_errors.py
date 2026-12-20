@@ -33,9 +33,9 @@ def diagnose(start, gid, log):
     match = ERROR.search(data)
     if not match:
         return
-    detail = data[match.start():].splitlines()[0][:160].decode('utf8', 'replace')
+    detail = data[match.start():].splitlines()[0][:768].decode('utf8', 'replace')
     message = (f'[{gid}] mkxp-z: possível dependência Windows: {detail!r}. '
-               f'Somente se a dependência for indispensável: rpgl run {gid} --runner wine')
+               f'Confira ./rpgl diagnose {gid} (se indexado). Somente se a dependência for indispensável: rpgl run {gid} --runner wine')
     log(message)
     if sys.stderr is not None:
         try:

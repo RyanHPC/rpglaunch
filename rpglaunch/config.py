@@ -32,6 +32,7 @@ MKXPZ_URLS = [
 ]
 
 DEFAULTS = {
+    "profiles": {},
     "soundfont": "",
     "audio": {"auto_soundfont": True, "convert": True, "force": []},
     "easyrpg": {"encoding": "", "backend": "auto", "warn_formats": True},
