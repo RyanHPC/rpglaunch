@@ -29,6 +29,15 @@ class Array
   end unless method_defined?(:choice) || private_method_defined?(:choice)
 end
 
+class Object
+  # Ruby 1.8 returned the class (removed in 1.9). Scripts such as Equipment Multislots
+  # still call it; keep the old result instead of raising NoMethodError.
+  def type
+    RPGLaunchCompat.used('Object#type')
+    self.class
+  end unless method_defined?(:type) || private_method_defined?(:type)
+end
+
 class Hash
   # Value-to-key lookup (Hash#index was removed in Ruby 3.0; Array#index is untouched).
   def index(value)

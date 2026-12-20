@@ -14,7 +14,7 @@ module Audio
 end
 ENV['RPGL_ZEUS'] = '0'
 preload = 'rpglaunch/vxace_compat.rb'
-targets = [[Array, :choice], [Array, :nitems], [Hash, :index],
+targets = [[Array, :choice], [Array, :nitems], [Hash, :index], [Object, :type],
            [File.singleton_class, :exists?], [Dir.singleton_class, :exists?]]
 ''' + body, capture_output=True, text=True, timeout=20)
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -30,6 +30,7 @@ STDERR.puts 'loaded'
   raise unless [nil, 0, false].nitems == 2
   raise unless {a: false, b: false}.index(false) == :a && {}.index(3).nil?
   raise unless [3].index(3) == 0 && 'ab'.index('b') == 1
+  raise unless 1.type == Integer && nil.type == NilClass && Class.new { def type; :own; end }.new.type == :own
   raise unless File.exists?(preload) && Dir.exists?('.') && !Dir.exists?(preload)
   raise if File.exists?(preload + '/missing')
 end
@@ -37,7 +38,7 @@ end
         hits = [line for line in lines if 'Ruby shim:' in line]
         self.assertFalse(any('Ruby shim:' in s for s in lines[:lines.index('loaded')]))
         self.assertCountEqual(hits, ['[rpgl] Ruby shim: ' + name for name in
-                                    ('Array#choice', 'Array#nitems', 'Hash#index',
+                                    ('Array#choice', 'Array#nitems', 'Hash#index', 'Object#type',
                                      'File.exists?', 'Dir.exists?')])
 
     def test_existing_implementations(self):

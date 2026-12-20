@@ -48,6 +48,7 @@ marcos documentados, não necessariamente a primeira versão de desenvolvimento.
 |---|---|---|---|
 | Array#nitems | 1.8.7 → removido em 1.9.1 | shim existente, conta não nil | N, A |
 | Hash#index | legado; depreciado 1.9.1; 3.0 segundo preload (data independente NV) | shim existente key, nunca Array/String#index | N, P |
+| Object#type | 1.8 → removido em 1.9 | shim existente, devolve self.class (como no 1.8); método próprio da classe tem prioridade | N, A |
 | Array#choice | 1.8.7 e 1.9.0 → 1.9.1 | shim sample sem argumentos; vazio nil | C, N |
 | File.exists?, Dir.exists? | File depreciado 2.1; Dir citado em 1.9.1; removidos 3.2 | shim para exist? | X, E, N |
 | Array/Hash#indexes, indices | 1.8 → remoção registrada 1.9.1 | revisar seleção por índice/chave; testar intervalos e defaults antes de usar values_at | A, N |
