@@ -22,6 +22,7 @@ SVG = {
 }
 
 
+@lru_cache(maxsize=128)
 def icon(name, color, size=20):
     from PySide6.QtSvg import QSvgRenderer
 
@@ -125,15 +126,6 @@ class Theme:
         """ % vars(self)
 
 
-@lru_cache(maxsize=96)
-def image(path, w, h):
-    reader = QImageReader(path)
-    if not reader.canRead():
-        return QPixmap()
-    reader.setScaledSize(reader.size().scaled(w, h, Qt.KeepAspectRatioByExpanding))
-    return QPixmap.fromImage(reader.read())
-
-
 class Cards(QStyledItemDelegate):
     def __init__(self, window):
         super().__init__(window.grid)
@@ -159,27 +151,17 @@ class Cards(QStyledItemDelegate):
             )
             if row:
                 p.fillRect(r, QColor(t.tint if sel else t.panel))
-            pix = (
-                image(g.cover, box.width(), box.height())
-                if g.cover and g.cover != "-"
-                else QPixmap()
-            )
+            scale = w.grid.devicePixelRatioF()
+            ui = w.cfg['ui']
+            width, height = (48, 64) if row else (ui['cover_w'], ui['cover_h'])
+            pix = w.thumbs.get(g.cover, round(width*scale), round(height*scale))
             if pix.isNull():
                 p.fillRect(box, QColor(t.tint))
                 icon("sword", t.dim, 32).paint(
                     p, box.center().x() - 16, box.center().y() - 16, 32, 32
                 )
             else:
-                p.drawPixmap(
-                    box,
-                    pix,
-                    QRect(
-                        (pix.width() - box.width()) // 2,
-                        (pix.height() - box.height()) // 2,
-                        box.width(),
-                        box.height(),
-                    ),
-                )
+                p.drawPixmap(box, pix, pix.rect())
             if sel or opt.state & QStyle.State_MouseOver:
                 p.setPen(QPen(QColor(t.accent if sel else t.dim), 2))
                 p.drawRect((r if row else box).adjusted(-2, -2, 2, 2))

@@ -23,7 +23,8 @@ from PySide6.QtWidgets import (
     QInputDialog,
 )
 from . import config, covers, launcher, library, catalog, detect
-from .ui.atlas import Theme, Cards, ROLE, button, icon, image
+from .ui.atlas import Theme, Cards, ROLE, button, icon
+from .ui.thumbs import Thumbs
 from .ui.dialogs import Entries, label
 from .ui.strings import translate
 
@@ -45,6 +46,8 @@ class Window(QMainWindow):
     def __init__(self, cfg):
         super().__init__()
         self.cfg = cfg
+        self.thumbs = Thumbs(self)
+        self.thumbs.changed.connect(self.thumbnail)
         self.games = library.load_index()
         self.shelf, self.engine = "all", ""
         self.running = None
@@ -236,7 +239,7 @@ class Window(QMainWindow):
         else:
             self.tiles = key == "grid"
             self.set_view()
-            self.refresh()
+            self.grid.doItemsLayout()
             QTimer.singleShot(0, self.fit)
 
     def resizeEvent(self, event):
@@ -248,7 +251,8 @@ class Window(QMainWindow):
             width = self.grid.width() - 18
             count = max(1, width // self.base_cell.width())
             self.cell = QSize(max(90, width // count), self.base_cell.height())
-            self.grid.setGridSize(self.cell)
+            if self.grid.gridSize() != self.cell:
+                self.grid.setGridSize(self.cell)
 
     def set_view(self):
         g = self.grid
@@ -316,6 +320,11 @@ class Window(QMainWindow):
         item = self.grid.currentItem()
         return self.lookup.get(item.data(ROLE)) if item else None
 
+    def thumbnail(self, path):
+        self.grid.viewport().update()
+        if self.current() and self.current().cover == path and not self.info.parentWidget().isHidden():
+            self.details()
+
     def details(self):
         if self.info.parentWidget().isHidden():
             return
@@ -328,7 +337,7 @@ class Window(QMainWindow):
             self.info.addWidget(label(self.T("Select game")))
             return
         pix = (
-            image(g.cover, 235, 295)
+            self.thumbs.get(g.cover, round(246*self.devicePixelRatioF()), round(300*self.devicePixelRatioF()))
             if g.cover and g.cover != "-"
             else icon("sword", self.theme.accent, 64).pixmap(64, 64)
         )
@@ -436,7 +445,7 @@ class Window(QMainWindow):
         elif mode == "regen":
             path = str(covers.extract(Path(g.path), g.engine, g.gid, True))
         g.cover = path
-        image.cache_clear()
+        self.thumbs.clear()
         self.persist()
 
     def remove(self, rows=None):
