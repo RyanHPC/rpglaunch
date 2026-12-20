@@ -173,6 +173,8 @@ def write_mkxp_json(mkxpz_exe, game, engine, cfg):
         rtp.insert(0, str(cfg["_audio_root"]))
         data.setdefault("preloadScript", []).append(str(Path(__file__).with_name("audio_map.rb").resolve()))
     if cheats.contract(cfg):
+        if cfg['cheats'].get('integer_scaling'):
+            data.update(integerScaling=True, smoothScaling=False)
         data.update(fixedFramerate=0, syncToRefreshrate=False, vsync=False, frameSkip=False)
         script = Path(__file__).with_name('speed.rb').resolve()
         if not script.is_file():

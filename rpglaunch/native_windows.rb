@@ -85,13 +85,16 @@ module RPGLaunchSpeed
   end
 
   def render_window
-    token = [@page,@list.object_id,@digits.dup]
+    long = [:switches,:variables].include?(@page)
+    offset = long ? @row/10*10 : 0
+    token = [@page,@list.object_id,@digits.dup,offset]
     if @token != token
       close_native
       return false unless @page
       width = Graphics.width*47/100
       @window = case @page
       when :message then message_window
+      when :switches,:variables then command_window(@list.slice(offset,10),Graphics.width*3/4)
       when :number then shop_window(width,Graphics.height/3)
       when :custom then command_window([@digits+'|'],width)
       when :items,:weapons,:armors
@@ -108,7 +111,7 @@ module RPGLaunchSpeed
       @window.instance_variable_set(:@number,@amount)
       @window.refresh
     elsif @page != :message
-      @window.index = @row
+      @window.index = @row-offset
       @window.send(:update_cursor) if @window.respond_to?(:update_cursor,true)
       @window.send(:update_cursor_rect) if @window.respond_to?(:update_cursor_rect,true)
     end

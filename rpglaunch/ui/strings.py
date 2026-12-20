@@ -211,3 +211,12 @@ HELP.update({
                         'Desligada: sem seta. Use o atalho da barra.'),
     'toast_seconds': ('Temporary speed notification: 1–10 s.', 'Aviso de velocidade: 1–10 s.'),
 })
+PT.update({'Auto scroll': 'Rolagem automática', 'Scroll delay': 'Intervalo da rolagem',
+           'Keep menu': 'Manter menu aberto', 'Integer scaling': 'Escala inteira',
+           'double': 'duplo toque', 'single': 'toque simples'})
+HELP.update({
+    'auto_scroll': ('Double tap, single tap or off.', 'Duplo toque, toque simples ou desligado.'),
+    'scroll_delay': ('Milliseconds between automatic steps.', 'Milissegundos entre passos automáticos.'),
+    'keep_menu': ('Extra: return to list after confirmation.', 'Extra: voltar à lista após confirmar.'),
+    'integer_scaling': ('mkxp-z only. Disable smooth scaling.', 'Apenas mkxp-z. Desativa suavização.'),
+})

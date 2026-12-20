@@ -93,6 +93,8 @@ OPTIONS = {'theme': ['dark', 'light', 'system'], 'language': ['en', 'pt-BR'],
            'remove': ['ignore', 'once'], 'backend': ['auto', 'system', 'flatpak']}
 
 
+OPTIONS['auto_scroll'] = ('double','single','off')
+LIMITS['scroll_delay'] = (35, 500)
 LIMITS['toast_seconds'] = (1, 10)
 OPTIONS.update(toolbar_key=cheats.KEYS, menu_key=('auto',) + cheats.KEYS,
                speed_indicator=('toolbar', 'toast', 'both', 'off'), cycle_speed=cheats.KEYS, hold_turbo=cheats.KEYS,

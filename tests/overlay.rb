@@ -76,3 +76,10 @@ tap(:RETURN,:RETURN); raise unless hero.level == 13
 tap(:RETURN,:F10,:DOWN,:RETURN,:DOWN,:RETURN); raise unless $game_party.gold == 2250
 tap(:RETURN,:F10,:DOWN,:RETURN,:ESCAPE,:DOWN,:RETURN,:END,:RETURN,:UP,:UP,:RETURN)
 raise unless $game_party.item == [80,17]
+
+tap(:RETURN,:F10,:DOWN,:RETURN,:END,:UP,:RETURN,:NUMBER_1,:NUMBER_2,:NUMBER_3,:RETURN)
+raise unless $game_party.gold == 2373
+tap(:RETURN,:F6,:LEFT,:RETURN,:END,:UP,:RETURN,:LEFT)
+raise unless $game_variables[1] == 7
+tap(:ESCAPE,:UP,:RETURN,:RETURN)
+raise unless $game_switches[1]

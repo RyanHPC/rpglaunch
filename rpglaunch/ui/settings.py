@@ -467,9 +467,13 @@ class Properties(Sheet):
         if runner != 'wine' and g.engine in detect.LCF_ENGINES:
             def guide():
                 dlg = Sheet(w, 'EasyRPG controls', 500, 260)
+                controls = QListWidget()
+                controls.setStyleSheet('QListWidget{border:3px double #ced4df;background:#15192a;color:white;padding:6px} QListWidget::item:selected{background:#454e6e;color:white}')
                 for line in ('F1 settings  /  F and G speed', 'TestPlay: F9 debug, Ctrl walk through.',
                              'Native controls depend on Player version.', 'Experimental. Back up your saves first.'):
-                    dlg.body.addWidget(label(self.T(line)))
+                    controls.addItem(self.T(line))
+                controls.setCurrentRow(0)
+                dlg.body.addWidget(controls)
                 dlg.body.addWidget(button(self.T('Close'), dlg.accept))
                 dlg.exec()
             self.body.addWidget(button(self.T('EasyRPG controls'), guide))

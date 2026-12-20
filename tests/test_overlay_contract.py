@@ -11,3 +11,11 @@ class Contract(unittest.TestCase):
         self.assertIsNone(cheats.contract({'cheats': {'floating_menu': True}}))
         with self.assertRaises(ValueError):
             config.validate({'cheats': {'floating_menu': 'yes'}})
+
+    def test_scroll_options(self):
+        cfg = config.validate({'cheats': {'enable_cheats': True, 'auto_scroll': 'single',
+                                          'scroll_delay': 65, 'keep_menu': True}})
+        self.assertTrue(cheats.contract(cfg).endswith(':0:en:single:65:1'))
+        for bad in ({'auto_scroll':'always'}, {'scroll_delay':0}, {'keep_menu':1}):
+            with self.assertRaises(ValueError):
+                config.validate({'cheats': bad})

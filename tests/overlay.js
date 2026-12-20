@@ -2,6 +2,7 @@ const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const script=fs.readFileSync(require.resolve('../rpglaunch/speed.js'),'utf8');
 for(const version of ['MV','MZ']) {
     const h={}, nodes=[], calls=[];
+    let flag=false, val=8;
     let active, count=0, gold=0, amount=0;
     function el(){return {children:[],style:{},appendChild(n){this.children.push(n)}};}
     const document={createElement:el,body:el()};
@@ -18,7 +19,7 @@ for(const version of ['MV','MZ']) {
     }
     class Rectangle{}
     const hero={level:1,name(){return 'Player'},changeLevel(n){this.level=n}};
-    const window={Input:{},Utils:{RPGMAKER_NAME:version},Rectangle,Graphics:{boxWidth:816,boxHeight:624},
+    const window={$gameSwitches:{value(){return flag},setValue(i,x){flag=x}},$gameVariables:{value(){return val},setValue(i,x){val=x}},$dataSystem:{switches:[null,'Door'],variables:[null,'Count']},Input:{},Utils:{RPGMAKER_NAME:version},Rectangle,Graphics:{boxWidth:816,boxHeight:624},
         innerWidth:816,innerHeight:624, addEventListener(k,f){h[k]=f;},
         SceneManager:{updateScene(){count++;},_scene:{addChild(w){active=w;},removeChild(){active=null;},calcWindowHeight(n){return n*36+24;}}},
         Window_Command:class extends Base {addCommand(s){this.rows.push(s);}},Window_ItemList:class extends Base {},
@@ -40,4 +41,6 @@ for(const version of ['MV','MZ']) {
     tap('ArrowDown','ArrowDown');assert.equal(active._number,1);
     tap('ArrowUp','ArrowUp','Enter');assert.equal(active.text,'Potion 80 x17 obtained');
     tap('Enter');window.SceneManager.updateScene();assert.equal(count,1);
+    tap('F6','ArrowLeft','Enter','End','ArrowUp','Enter','ArrowLeft');assert.equal(val,7);
+    tap('Escape','ArrowUp','Enter','Enter');assert(flag);
 }

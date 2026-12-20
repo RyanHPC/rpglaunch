@@ -4,11 +4,11 @@
     var p = spec.split(':'), locked = 1, held = false, rate = 1, down = {}, failed = false;
     var toggle = p[5] || 'F6', wand = p[6] || 'F10', visible = false;
     var mode = p[4] === '1' ? p[8] || 'toolbar' : 'off';
-    var floating = p[10] === '1', game = floating, lang = p[11] === 'pt-BR' ? 1 : 0;
-    var page, row = 0, toolIndex = 0, bar, shade, toastBox, generic, timer, toastTimer, toast;
+    var floating = p[10] === '1', game = floating;
+    var page, row = 0, toolIndex = 0, bar, shade, toastBox, generic, toastTimer, toast;
     var autoMode = p[12] || 'double', delay = Number(p[13] || 100), keep = p[14] === '1';
     var parent, saved, amount, cap, item, message, digits, focusKey, repeat, auto, last, at, started;
-    var win, owner, token, fallback, opacity = 0.78, volume = 100, edit, list = [];
+    var win, owner, token, fallback, opacity = 0.78, volume = 100, list = [];
     var pages = ['level','gold','items','weapons','armors'];
     var main = ['Level Up','Gain Gold','Get Items','Get Weapons','Get Armors','Cancel'];
     var levels = ['1 Level','5 Level','10 Level','100 Level','Level Down','Custom','Cancel'];
@@ -46,12 +46,17 @@
         if (page) game = false;
         var data = {items:window.$dataItems,weapons:window.$dataWeapons,armors:window.$dataArmors}[page];
         list = data ? data.filter(function (v) { return v && v.name; }) : ({
-            main:main, level:levels, gold:gold, quit:['Quit game?', 'Cancel'],
+            main:main, level:levels, gold:gold, quit:[p[11]==='pt-BR'?'Sair do jogo?':'Quit game?', 'Cancel'],
             help:[toggle+' Toolbar',wand+' Menu',p[1]+' Speed',p[2]+' Turbo','Insert / Delete','Cancel'],
             volume:['Volume +','Volume -','Cancel'],
             settings:['Speed '+locked+'x','Volume '+volume+'%', 'Opacity '+Math.round(opacity*100)+'%',
-                'Scroll '+autoMode, 'Delay '+delay+' ms','Keep '+keep,'Cancel']
+                'Scroll '+autoMode, 'Delay '+delay+' ms','Keep '+keep,'Switches','Variables','Cancel']
         }[page] || []);
+        if (page==='switches' || page==='variables') {
+            var values = page==='switches' ? window.$gameSwitches : window.$gameVariables;
+            if (values && window.$dataSystem) list = window.$dataSystem[page].slice(1).map(function(s,i){return (i+1)+' '+s+'  '+values.value(i+1);});
+            if (!list.length) list=['Cancel'];
+        }
         if (!list.length && pages.indexOf(page)>=2) list = ['Cancel'];
     }
     function show(on, panel) {
@@ -59,6 +64,7 @@
     }
     function back() {
         if (page === 'message') return confirm();
+        if (page==='switches'||page==='variables') return go('settings',page==='switches'?6:7);
         if (page === 'number' || page === 'custom') return go(parent,saved);
         if (pages.indexOf(page) >= 0) return go('main',pages.indexOf(page));
         show(!!page);
@@ -91,7 +97,13 @@
             if (row === 3) autoMode = {double:'single',single:'off',off:'double'}[autoMode];
             if (row === 4) delay = delay>=200 ? 50 : delay+50;
             if (row === 5) keep = !keep;
+            if (row === 6) return go('switches');
+            if (row === 7) return go('variables');
             return go(page,row);
+        case 'switches':
+            window.$gameSwitches.setValue(row+1,!window.$gameSwitches.value(row+1));return go(page,row);
+        case 'variables':
+            window.$gameVariables.setValue(row+1,Number(window.$gameVariables.value(row+1))+1);return go(page,row);
         case 'main': return go(pages[row]);
         case 'message': return keep ? go(parent,saved) : show(false);
         case 'items': case 'weapons': case 'armors':
@@ -137,6 +149,9 @@
         if (!page) {
             toolIndex = (toolIndex+7+(k==='ArrowLeft'?-1:k==='ArrowRight'?1:0))%7; return;
         }
+        if (page==='variables' && list[row]!=='Cancel' && (k==='ArrowLeft'||k==='ArrowRight')) {
+            window.$gameVariables.setValue(row+1,Number(window.$gameVariables.value(row+1))+(k==='ArrowLeft'?-1:1));return go(page,row);
+        }
         if (page==='custom') {
             if (/^\d$/.test(k) && digits.length<7) digits+=k;
             if (k==='Backspace') digits=digits.slice(0,-1);
@@ -164,10 +179,11 @@
         if (!scene || !g) return false;
         var mz = window.Utils && window.Utils.RPGMAKER_NAME==='MZ';
         var width = g.boxWidth, height = g.boxHeight, w = Math.round(width*0.47), h = Math.floor(height/3);
-        var key = page+digits;
+        var offset = (page==='switches'||page==='variables') ? Math.floor(row/10)*10 : 0;
+        var key = page+digits+':'+offset;
         if (token!==key || owner!==scene) {
             removeWindow();
-            var labels = page==='custom' ? [digits+'|'] : list;
+            var labels = page==='custom' ? [digits+'|'] : list.slice(offset,offset+10);
             var rect = function(x,y,w,h){return new window.Rectangle(x,y,w,h);};
             if (page==='number') {
                 var Shop = window.Window_ShopNumber;
@@ -195,7 +211,7 @@
                 var Command = window.Window_Command;
                 function Menu(){this.initialize.apply(this,arguments);}
                 Menu.prototype = Object.create(Command.prototype);
-                w = Math.max(Math.floor(width/4),Math.max.apply(null,labels.map(function(s){return s.length;}))*14+42);
+                w = Math.min(width,Math.max(Math.floor(width/4),Math.max.apply(null,labels.map(function(s){return s.length;}))*14+42));
                 Menu.prototype.windowWidth = function(){return w;};
                 Menu.prototype.makeCommandList = function(){var self=this;labels.forEach(function(s){self.addCommand(s,'rpgl');});};
                 win = mz ? new Menu(rect(0,0,w,scene.calcWindowHeight(labels.length,true))) : new Menu(0,0);
@@ -204,7 +220,7 @@
         }
         if (page==='number') { win._number=amount; win.refresh(); }
         else if (page!=='message') {
-            if (win.forceSelect) win.forceSelect(row); else win.select(row);
+            if (win.forceSelect) win.forceSelect(row-offset); else win.select(row-offset);
             if (win.updateArrows) win.updateArrows();
         }
         return true;
@@ -241,13 +257,47 @@
         if (!shade._layer && page!=='message') shade.style.display='block';
         var lower = page==='message'||page==='number';
         generic.style.cssText = 'position:fixed;z-index:2147483645;color:white;background:#12182b;border:3px double white;font: '+Math.floor(width/35)+'px/1.35 monospace;padding:8px;box-sizing:border-box;left:'+left+'px;top:'+(lower?top+height*0.68:top)+'px;width:'+width*(page==='message'?1:0.47)+'px;';
+        if (page==='main'||page==='level'||page==='gold') {
+            generic.style.width=width*0.25+'px';
+            generic.style.fontSize=width/39+'px';
+        }
         generic.textContent='';
+        // Read only already-loaded assets. The top-right quadrant is the frame.
+        var skin;
+        try { skin = window.ImageManager && window.ImageManager.loadSystem('Window'); }
+        catch (err) { log('skin: '+err.message); }
+        if (skin && skin.isReady() && skin.width === 192) {
+            var url = 'url("img/system/Window.png")';
+            generic.style.imageRendering='pixelated';
+            generic.style.fontFamily=mzFont();
+            generic.style.border='none';
+            generic.style.padding='16px';
+            var slice = function(parent,x,y,size,pad){
+                var step=size-2*pad;
+                for(var j=0;j<3;j++)for(var i=0;i<3;i++){
+                    if(size===96 && i===1 && j===1)continue;
+                    var tile=document.createElement('div');
+                    var a=i===1?step:pad,b=j===1?step:pad;
+                    tile.style.cssText='position:absolute;pointer-events:none;'+(i===2?'right:0':'left:'+i*pad+'px')+';'+(j===2?'bottom:0':'top:'+j*pad+'px')+';width:'+(i===1?'calc(100% - '+2*pad+'px)':pad+'px')+';height:'+(j===1?'calc(100% - '+2*pad+'px)':pad+'px');
+                    tile.style.backgroundImage=url;
+                    tile.style.backgroundSize=(19200/a)+'% '+(19200/b)+'%';
+                    tile.style.backgroundPosition=(100*(x+[0,pad,pad+step][i])/(192-a))+'% '+(100*(y+[0,pad,pad+step][j])/(192-b))+'%';
+                    parent.appendChild(tile);
+                }
+            };
+            slice(generic,96,0,96,16);
+        }
+        function mzFont(){return window.$gameSystem && window.$gameSystem.mainFontFace ? window.$gameSystem.mainFontFace() : 'GameFont, monospace';}
         var rows = page==='message'?[message]:page==='number'?[item.name+' × '+amount,'0 G']:page==='custom'?[digits+'|']:list;
         var first = Math.max(row-9,0);
         rows.slice(first,first+10).forEach(function(v,i){
             var line=document.createElement('div');
             line.textContent = typeof v==='string'?v:v.name+'  '+window.$gameParty.numItems(v);
-            if (!lower && i+first===row) line.style.background='#485671';
+            if (!lower && i+first===row) {
+                line.style.position='relative';
+                if (typeof slice==='function') slice(line,96,96,48,4);
+                else line.style.background='#485671';
+            }
             generic.appendChild(line);
         });
     }
@@ -283,8 +333,8 @@
             if (k === p[1]) cycle();
             else if (k === toggle) show(!visible);
             else if (k === wand) show(true,'main');
-            else if (k === 'Insert' && !page) { floating = !floating; game = floating; edit = null; stop(); }
-            else if (k === 'Delete' && !page) { if (floating) game = !game; edit = null; stop(); }
+            else if (k === 'Insert' && !page) { floating = !floating; game = floating; stop(); }
+            else if (k === 'Delete' && !page) { if (floating) game = !game; stop(); }
             else if (!game) navigate(k.length === 1 ? k.toLowerCase() : k);
         } catch (err) { log(err.message); show(false); }
         paint();

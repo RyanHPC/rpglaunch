@@ -3,7 +3,9 @@ KEYS = ('F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'Tab')
 DEFAULTS = {'enable_cheats': False, 'backup_saves': False, 'cycle_speed': 'F7', 'hold_turbo': 'F8',
             'turbo_factor': '4x', 'speed_hud': True, 'test_play': False,
             'toolbar_key': 'F6', 'menu_key': 'auto', 'toolbar_visible': False, 'floating_menu': False,
-            'speed_indicator': 'toolbar', 'toast_seconds': 2}
+            'speed_indicator': 'toolbar', 'toast_seconds': 2,
+            'auto_scroll': 'double', 'scroll_delay': 100, 'keep_menu': False,
+            'integer_scaling': False}
 HOTKEYS = ('cycle_speed', 'hold_turbo', 'toolbar_key', 'menu_key')
 
 
@@ -26,9 +28,12 @@ def contract(cfg):
         hud=int(opts['speed_hud']), **{k: opts[k] for k in DEFAULTS})
     extra = (opts['toolbar_key'], opts['menu_key'], str(int(opts['toolbar_visible'])),
              opts['speed_indicator'], str(opts['toast_seconds']))
-    if opts['floating_menu'] or cfg.get('ui', {}).get('language') == 'pt-BR':
+    tuned = any(opts[k] != DEFAULTS[k] for k in ('auto_scroll','scroll_delay','keep_menu'))
+    if tuned or opts['floating_menu'] or cfg.get('ui', {}).get('language') == 'pt-BR':
         lang = 'pt-BR' if cfg.get('ui', {}).get('language') == 'pt-BR' else 'en'
         extra += (str(int(opts['floating_menu'])), lang)
+    if tuned:
+        extra += (opts['auto_scroll'], str(opts['scroll_delay']), str(int(opts['keep_menu'])))
     if extra == ('F6', 'F10', '0', 'toolbar', '2'):
         return spec
     return spec + ':' + ':'.join(extra)
