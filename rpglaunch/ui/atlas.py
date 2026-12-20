@@ -131,6 +131,11 @@ class Theme:
         QPushButton#primary {background:%(accent)s;color:%(on)s;font-weight:bold;}
         QPushButton:disabled {color:%(dim)s;background:%(panel)s}
         QPushButton:hover,QPushButton#nav:hover,QPushButton#flat:hover,QPushButton:focus,QLineEdit:focus,QComboBox:focus,QAbstractItemView:focus {border:1px solid %(accent)s}
+        QMenu {padding:6px;border:1px solid %(line)s}
+        QMenu::item {border-radius:6px}
+        QDialog {border:1px solid %(line)s}
+        QDialog QLineEdit {min-height:24px}
+        QToolTip {color:%(ink)s;background:%(panel)s;border:1px solid %(line)s;padding:6px}
         QMenu::item, QListWidget::item {padding:9px 15px;}
         QMenu::item:selected,QListWidget::item:selected {background:%(tint)s;color:%(accent)s}
         QAbstractItemView,QScrollArea {border:1px solid transparent;outline:none}

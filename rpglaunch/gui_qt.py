@@ -180,6 +180,9 @@ class Window(QMainWindow):
         center.addWidget(g, 1)
         self.empty = panel(center, False, "", 22)
         self.empty.addStretch()
+        insignia=label('')
+        insignia.setPixmap(icon('sword',t.accent,64).pixmap(64,64))
+        self.empty.addWidget(insignia,0,Qt.AlignCenter)
         self.emptyTitle = label("", "title")
         self.emptyTitle.setAlignment(Qt.AlignCenter)
         self.empty.addWidget(self.emptyTitle)
@@ -236,7 +239,11 @@ class Window(QMainWindow):
                 self.fade.setDuration(140)
                 self.fade.setStartValue(0.3)
                 self.fade.setEndValue(1.0)
-                self.fade.start()
+                from PySide6.QtCore import QEasingCurve
+                self.fade.setEasingCurve(QEasingCurve.OutCubic)
+                pane = self.info.parentWidget()
+                self.fade.finished.connect(lambda: pane.setGraphicsEffect(None))
+                self.fade.start(QPropertyAnimation.DeleteWhenStopped)
         else:
             self.tiles = key == "grid"
             self.set_view()
@@ -374,7 +381,8 @@ class Window(QMainWindow):
             self.grid.setCurrentItem(self.grid.itemAt(pos))
         menu = QMenu(self)
         for k, slot in self.actions().items():
-            menu.addAction(self.T(k), lambda checked=False, fn=slot: fn())
+            seq = self.cfg['ui']['shortcuts'].get(k,'')
+            menu.addAction(self.T(k)+'\t'+seq, lambda checked=False, fn=slot: fn())
             if k == "Remove":
                 break
         menu.exec(self.grid.viewport().mapToGlobal(pos))

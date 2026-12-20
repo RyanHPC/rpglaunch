@@ -16,12 +16,13 @@ class Sheet(QDialog):
         self.resize(width, height)
         self.body = QVBoxLayout(self)
         self.body.setContentsMargins(24, 24, 24, 24)
-        self.body.setSpacing(14)
+        self.body.setSpacing(18)
         self.body.addWidget(label(w.T(title), "title"))
 
     def footer(self, action, slot):
         row = QHBoxLayout()
         self.body.addLayout(row)
+        row.setSpacing(10)
         row.addStretch()
         row.addWidget(button(self.T("Cancel"), self.reject))
         row.addWidget(button(self.T(action), slot, "primary"))
