@@ -14,7 +14,7 @@ module Input
     def scroll_v; y = wheel; self.wheel = 0; y; end
   end
 end
-Color = Struct.new(:r,:g,:b)
+Color = Struct.new(:r,:g,:b,:a)
 class Sprite
   attr_accessor :z,:x,:bitmap,:visible
   def disposed?; false; end
@@ -31,6 +31,8 @@ class Party
   attr_accessor :members,:gold,:item
   def gain_gold(n); self.gold += n; end
   def gain_item(obj,n); self.item = [obj.id,n]; end
+  def item_number(obj); item && item.first == obj.id ? item.last : 0; end
+  def max_item_number(obj); 17; end
 end
 $game_party = Party.new
 $game_party.gold = 1250
@@ -50,35 +52,19 @@ def tap(*keys)
     Graphics.update
   end
 end
-ui = RPGLaunchSpeed
-raise unless RPGLaunchNav.interval(2) < RPGLaunchNav.interval(0)
-raise unless RPGLaunchNav.advance(0,15,50,5).between?(1,319)
-tap(nil)
-raise if $paint
-tap(:F10)
-puts JSON.generate($paint) if ENV['CAPTURE']
-raise unless ui.safe(hero.name) == 'U+52C7U+8005'
-tap(:DOWN,:LEFT,:S,:RIGHT)
-raise unless hero.level == 21
-raise unless ui.uses_key?(:F6) && !ui.uses_key?(:F11)
-tap(:DOWN,:D)
-Input.chunk = '1234'
-tap(:RETURN,:RIGHT)
-raise unless $game_party.gold == 2484 && !Input.text_input
-tap(:DOWN,:RETURN,:RETURN,:END)
-Input.wheel = 1
-tap(nil,:RETURN)
-raise unless $game_party.item == [79,10]
-tap(:F)
-Input.chunk = 'potion 62'
-tap(:RETURN,:RETURN)
-raise unless $game_party.item == [62,10]
-ui.go(:stats)
-tap(:LEFT)
-raise unless hero.maxhp == 190
-ui.go(:switches)
-tap(:RETURN)
-raise unless $game_switches[1]
-ui.go(:variables)
-tap(:LEFT)
-raise unless $game_variables[1] == -2
+nav = RPGLaunchNav
+raise unless nav.interval(2) < nav.interval(0)
+raise unless %i[RIGHT LEFT UP DOWN].map { |k| nav.quantity(12,k,99) } == [13,11,22,2]
+raise unless nav.quantity(11,:UP,17) == 17 && nav.quantity(1,:DOWN,99) == 1
+raise unless nav.move(0,-1,9,true) == 8 && nav.move(8,1,9,true) == 0 && nav.move(8,1,9,false) == 8
+r = nav::Repeat.new
+r.poll(:DOWN,true,0,true); r.poll(:DOWN,true,0.2,true)
+raise unless r.poll(nil,false,0.4,true) == :DOWN
+r.poll(:X,true,0.5,true); raise if r.auto
+tap(nil); raise if $paint
+tap(:F10); raise unless RPGLaunchSpeed.uses_key?(:F6)
+puts JSON.generate(RPGLaunchSpeed::MAIN) if ENV['CAPTURE']
+tap(:RETURN,:RETURN); raise unless hero.level == 13
+tap(:RETURN,:F10,:DOWN,:RETURN,:DOWN,:RETURN); raise unless $game_party.gold == 2250
+tap(:RETURN,:F10,:DOWN,:RETURN,:ESCAPE,:DOWN,:RETURN,:END,:RETURN,:UP,:UP,:RETURN)
+raise unless $game_party.item == [80,17]

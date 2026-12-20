@@ -62,10 +62,10 @@ ENV['RPGL_SPEED'] = "v1:F7:F8:#{[2,rate].max}x:1"
 require_relative 'rpglaunch/speed'
 (base*rate).times { Graphics.update }
 raise unless Graphics.renders == base && Graphics.frame_count == base*rate && Graphics.frame_rate == base
-[:F10,nil,:DOWN,nil,:DOWN,nil,:RETURN,nil,:F6].each { |k| $keys = [k]; Graphics.update }
+[:F10,nil,:DOWN,nil,:RETURN,nil,:DOWN,nil,:RETURN,nil,:F6].each { |k| $keys = [k]; Graphics.update }
 raise unless $game_party.gold == 1000
 $game_player = Struct.new(:through).new(false)
-[:F10,nil,:RIGHT,nil,:DOWN,nil,:RETURN,nil,:NUMBER_3,nil,:NUMBER_6].each do |k|
+[:F10,nil,:NUMBER_6].each do |k|
   $keys = [k]; Graphics.update
 end
 raise unless $game_player.through
