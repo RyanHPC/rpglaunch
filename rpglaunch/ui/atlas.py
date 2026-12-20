@@ -1,7 +1,7 @@
-"""Atlas: crisp map symbols, paper and ink."""
+"""Noctis: dusk, starlight and lavender."""
 
 from PySide6.QtCore import Qt, QSize, QRect, QPoint
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygon, QImageReader
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygon, QLinearGradient, QPainterPath, QFont
 from PySide6.QtWidgets import QApplication, QPushButton, QStyledItemDelegate, QStyle
 from functools import lru_cache
 
@@ -65,6 +65,7 @@ def icon(name, color, size=20):
         svg = f'<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="{SVG[name]}" fill="none" stroke="{color}" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/></svg>'
         QSvgRenderer(svg.encode()).render(p)
     p.end()
+    pix.setDevicePixelRatio(2)
     return QIcon(pix)
 
 
@@ -85,33 +86,41 @@ class Theme:
             and QApplication.palette().window().color().lightness() > 127
         )
         self.bg, self.panel, self.line, self.ink, self.dim, self.tint = (
-            ("#f7f3e7", "#fffdf5", "#cdcabb", "#132e2b", "#526660", "#e3e6d6")
+            ("#f4f5fb", "#ffffff", "#d4d4e2", "#191a28", "#53546a", "#eae8f9")
             if light
-            else ("#101c1d", "#162627", "#2b3e3e", "#f7f4e9", "#adbfbb", "#273939")
+            else ("#10111b", "#161724", "#303144", "#f7f7ff", "#a6a8bf", "#242638")
         )
         mint = ui["accent"] == "mint"
         self.accent = (
-            ("#126555" if mint else "#a43b0a")
+            ("#126555" if mint else "#6041bd")
             if light
-            else ("#76dfbb" if mint else "#ff9051")
+            else ("#76dfbb" if mint else "#b69aff")
         )
-        self.on = "#ffffff" if light else "#101c1d"
-        self.pad = 5 if ui["density"] == "compact" else 8
+        self.on = "#ffffff" if light else "#10111b"
+        self.pad = 5 if ui["density"] == "compact" else 10
 
     def css(self):
         return """
-        QWidget {background:%(bg)s; color:%(ink)s; font-size:14px; selection-background-color:%(accent)s; selection-color:%(on)s}
+        QWidget {font-family:"Inter","Noto Sans","DejaVu Sans",sans-serif; background:%(bg)s; color:%(ink)s; font-size:14px; selection-background-color:%(accent)s; selection-color:%(on)s}
         #panel, #panel QLabel, QMenu, QStatusBar {background:%(panel)s}
-        #panel {border:1px solid %(line)s}
+        #panel {border:none}
+        #rail {background:%(panel)s;border-right:1px solid %(line)s}
+        #rail QLabel {background:transparent}
+        #rail QPushButton {color:%(dim)s}
+        #rail QPushButton:checked {color:%(accent)s;background:%(tint)s}
+        QLabel#number {background:%(tint)s;color:%(accent)s;padding:4px 10px;border-radius:10px;font-weight:bold}
+        QStatusBar {padding:4px 15px}
+        QPushButton#flat:checked {background:%(tint)s;border:1px solid %(line)s}
+        QPushButton#primary:hover {background:%(ink)s;color:%(bg)s}
         QLabel#title {font-size:27px;font-weight:700;}
         QLabel#brand {font-size:21px;font-weight:700;}
         QLabel#hint, QStatusBar {color:%(dim)s;font-size:13px;}
         QLabel#cap {color:%(dim)s;font-size:11px;letter-spacing:2px;font-weight:bold}
-        QPushButton,QLineEdit,QComboBox,QSpinBox,QKeySequenceEdit {background:%(tint)s;border:1px solid transparent;padding:%(pad)spx 11px;border-radius:6px;min-height:20px}
+        QPushButton,QLineEdit,QComboBox,QSpinBox,QKeySequenceEdit {background:%(tint)s;border:1px solid transparent;padding:%(pad)spx 11px;border-radius:9px;min-height:20px}
         QCheckBox::indicator {width:18px;height:18px;background:%(bg)s;border:2px solid %(dim)s;border-radius:4px}
         QCheckBox::indicator:checked {background:%(accent)s;border:4px solid %(tint)s;width:14px;height:14px}
         QCheckBox:focus {border:1px solid %(accent)s}
-        QPushButton#nav {text-align:left;padding:10px 12px;background:transparent}
+        QPushButton#nav {text-align:left;padding:9px 12px;background:transparent}
         QPushButton#flat {background:transparent}
         QPushButton#nav:checked,QPushButton#flat:checked {background:%(tint)s;color:%(accent)s;font-weight:bold}
         QPushButton#primary {background:%(accent)s;color:%(on)s;font-weight:bold;}
@@ -131,6 +140,16 @@ class Cards(QStyledItemDelegate):
         super().__init__(window.grid)
         self.w = window
 
+    def editorEvent(self,event,model,option,index):
+        if (self.w.tiles and event.type()==event.Type.MouseButtonRelease
+                and event.button()==Qt.LeftButton):
+            r=option.rect.adjusted(0,0,-self.w.theme.pad,-54-self.w.theme.pad)
+            if QRect(r.right()-45,r.bottom()-45,36,36).contains(event.position().toPoint()):
+                self.w.grid.setCurrentIndex(index)
+                self.w.play()
+                return True
+        return super().editorEvent(event,model,option,index)
+
     def sizeHint(self, option, index):
         return self.w.cell if self.w.tiles else QSize(300, 78)
 
@@ -149,22 +168,55 @@ class Cards(QStyledItemDelegate):
                 48 if row else r.width(),
                 r.height() if row else r.height() - 54,
             )
-            if row:
-                p.fillRect(r, QColor(t.tint if sel else t.panel))
+            p.setRenderHint(QPainter.Antialiasing)
+            p.setPen(Qt.NoPen)
+            if row or sel:
+                p.setBrush(QColor(t.tint if sel else t.panel))
+                p.drawRoundedRect(r.adjusted(-5,-5,5,5),10,10)
+            clip = QPainterPath()
+            clip.addRoundedRect(box,9,9)
+            p.save()
+            p.setClipPath(clip)
             scale = w.grid.devicePixelRatioF()
             ui = w.cfg['ui']
             width, height = (48, 64) if row else (ui['cover_w'], ui['cover_h'])
             pix = w.thumbs.get(g.cover, round(width*scale), round(height*scale))
             if pix.isNull():
-                p.fillRect(box, QColor(t.tint))
-                icon("sword", t.dim, 32).paint(
-                    p, box.center().x() - 16, box.center().y() - 16, 32, 32
-                )
+                from zlib import crc32
+                seed = crc32((g.title+g.engine).encode())
+                hue = 170 + seed % 151
+                gradient = QLinearGradient(box.topLeft(), box.bottomRight())
+                gradient.setColorAt(0,QColor.fromHsv(hue,155,144))
+                gradient.setColorAt(1,QColor('#141329'))
+                p.fillRect(box,gradient)
+                p.setBrush(QColor('#eadfff'))
+                c = box.center()
+                p.drawEllipse(c,box.width()//6,box.width()//6)
+                for i in range(27):
+                    p.drawRect(box.x()+((seed>>i)*31)%box.width(), box.y()+((seed>>i)*17)%box.height(),2,2)
+                for i in range(2):
+                    p.setBrush(QColor('#443768' if not i else '#211c39'))
+                    points = [box.bottomLeft()]
+                    for j in range(12):
+                        points.append(QPoint(box.x()+j*box.width()//10, c.y()+box.height()*(15+i*17-(seed>>j)%24)//100))
+                    p.drawPolygon(QPolygon(points+[box.bottomRight()]))
+                if not row:
+                    p.setPen(QColor('#ffffff'))
+                    p.drawText(box.adjusted(6,8,-6,-18), Qt.AlignBottom|Qt.AlignHCenter|Qt.TextWordWrap,g.title)
             else:
                 p.drawPixmap(box, pix, pix.rect())
+            p.restore()
             if sel or opt.state & QStyle.State_MouseOver:
+                p.setBrush(Qt.NoBrush)
                 p.setPen(QPen(QColor(t.accent if sel else t.dim), 2))
-                p.drawRect((r if row else box).adjusted(-2, -2, 2, 2))
+                p.drawRoundedRect((r if row else box).adjusted(-2,-2,2,2),10,10)
+                if not row:
+                    b = QRect(box.right()-45,box.bottom()-45,36,36)
+                    p.setPen(Qt.NoPen)
+                    p.setBrush(QColor(t.accent))
+                    p.drawEllipse(b)
+                    p.setBrush(QColor(t.on))
+                    p.drawPolygon(QPolygon([b.center()+QPoint(x,y) for x,y in [(-4,-7),(7,0),(-4,7)]]))
             x, y = (r.x() + 64, r.y() + 8) if row else (r.x(), box.bottom() + 10)
             f = p.font()
             f.setBold(True)
@@ -177,7 +229,7 @@ class Cards(QStyledItemDelegate):
                 p.fontMetrics().elidedText(g.title, Qt.ElideRight, r.right() - x - 22),
             )
             p.setPen(QColor(t.accent if g.favorite else t.dim))
-            p.drawText(r.right() - 18, y + 14, "★" if g.favorite else "⋯")
+            p.drawText(r.right() - 18, y + 14, "★" if g.favorite else "")
             f.setBold(False)
             f.setPixelSize(12)
             p.setFont(f)

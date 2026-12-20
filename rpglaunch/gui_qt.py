@@ -93,7 +93,7 @@ class Window(QMainWindow):
         logo.setPixmap(icon("sword", t.accent, 34).pixmap(34, 34))
         header.addWidget(logo)
         header.addWidget(label("RPGLaunch", "brand"))
-        header.addSpacing(55)
+        header.addSpacing(68)
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
         self.search.setPlaceholderText(self.T("Search games…"))
@@ -109,8 +109,8 @@ class Window(QMainWindow):
         header.addWidget(self.btn("", self.menu, "more", "flat", "Commands"))
         main = panel(root, True, "", 0)
         main.setSpacing(0)
-        side = panel(main, pad=14)
-        side.parentWidget().setFixedWidth(215)
+        side = panel(main, name="rail", pad=14)
+        side.parentWidget().setFixedWidth(236)
         side.setSpacing(5)
         side.addSpacing(10)
         side.addWidget(label("   " + self.T("COLLECTION"), "cap"))
@@ -146,7 +146,7 @@ class Window(QMainWindow):
         self.heading = label("", "title")
         bar.addSpacing(8)
         bar.addWidget(self.heading)
-        self.count = label("", "hint")
+        self.count = label("", "number")
         bar.addWidget(self.count)
         bar.addStretch()
         self.sort = QComboBox()
@@ -166,6 +166,7 @@ class Window(QMainWindow):
             self.views.append(b)
             bar.addWidget(b)
         self.grid = g = QListWidget()
+        g.setObjectName('shelf')
         g.setMouseTracking(True)
         g.setUniformItemSizes(True)
         g.setResizeMode(g.ResizeMode.Adjust)
@@ -201,7 +202,7 @@ class Window(QMainWindow):
             slot,
             style,
             symbol,
-            self.theme.on if style == "primary" else self.theme.ink,
+            self.theme.on if style == "primary" else self.theme.dim if style == "nav" else self.theme.ink,
         )
         b.setToolTip(self.T(tip or key))
         b.setAccessibleName(b.toolTip())
@@ -287,7 +288,7 @@ class Window(QMainWindow):
                 }[self.shelf]
             )
         )
-        self.count.setText("  /  " + str(len(rows)))
+        self.count.setText(str(len(rows)))
         self.grid.blockSignals(True)
         self.grid.clear()
         selected = 0
@@ -344,9 +345,9 @@ class Window(QMainWindow):
         if pix.isNull():
             pix = icon("sword", self.theme.accent, 64).pixmap(64, 64)
         cover = label("")
-        cover.setPixmap(
-            pix.scaled(246, 300, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-        )
+        if pix.width() > 128:
+            pix.setDevicePixelRatio(self.devicePixelRatioF())
+        cover.setPixmap(pix)
         self.info.addWidget(cover, 0, Qt.AlignCenter)
         title = label(g.title, "brand")
         title.setWordWrap(True)
