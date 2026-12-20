@@ -17,7 +17,14 @@ class Sheet(QDialog):
         self.body = QVBoxLayout(self)
         self.body.setContentsMargins(24, 24, 24, 24)
         self.body.setSpacing(18)
-        self.body.addWidget(label(w.T(title), "title"))
+        heading = QHBoxLayout()
+        heading.addWidget(label('◆', 'brand'))
+        heading.addWidget(label(w.T(title), 'title'), 1)
+        close = button('×', self.reject, 'flat')
+        close.setAccessibleName(self.T('Close'))
+        close.setAutoDefault(False)
+        heading.addWidget(close)
+        self.body.addLayout(heading)
 
     def footer(self, action, slot):
         row = QHBoxLayout()
@@ -39,6 +46,7 @@ class Entries(Sheet):
                     "hint",
                 )
             )
+        self.body.addWidget(label(f"{len(games)}   /   {self.T('games')}", 'cap'))
         self.items = QListWidget()
         self.items.setSelectionMode(
             QListWidget.SelectionMode.ExtendedSelection
@@ -47,7 +55,7 @@ class Entries(Sheet):
         )
         self.body.addWidget(self.items)
         for g in games:
-            self.items.addItem(g.title + "   /   " + g.path)
+            self.items.addItem(g.title + "\n" + g.path)
         if not games:
             self.body.addWidget(label(w.T("No ignored games")))
         self.footer("Restore" if restore else "Remove from library", self.accept)

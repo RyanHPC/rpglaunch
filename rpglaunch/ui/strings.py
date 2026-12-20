@@ -241,3 +241,7 @@ HELP.update({
 
 PT.update({'Speed & scrolling': 'Ritmo e rolagem', 'Toolbar': 'Barra de jogo',
            'Preferred': 'Por engine', 'Casefix': 'Grafia de arquivos'})
+
+PT.update({'Game': 'Jogo', 'All': 'Tudo', 'System': 'Sistema',
+           'Operation failed': 'Falha na operação', 'Scanning…': 'Buscando jogos…',
+           'Try another collection or engine.': 'Tente outra coleção ou engine.'})

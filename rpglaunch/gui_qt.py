@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 from . import config, covers, launcher, library, catalog, detect
 from .ui.atlas import Theme, Cards, ROLE, button, icon
 from .ui.thumbs import Thumbs
-from .ui.dialogs import Entries, label
+from .ui.dialogs import Entries, Sheet, label
 from .ui.strings import translate
 
 
@@ -76,7 +76,14 @@ class Window(QMainWindow):
                 print("Atlas:", exc, file=log)
         except OSError:
             pass
-        QMessageBox.warning(self, "RPGLaunch", f"{exc}\n\nLog: {config.LOG_FILE}")
+        from PySide6.QtWidgets import QPlainTextEdit
+        dialog = Sheet(self, 'Operation failed', 600, 320)
+        message = QPlainTextEdit(str(exc))
+        message.setReadOnly(True)
+        dialog.body.addWidget(message)
+        dialog.body.addWidget(label(str(config.LOG_FILE), 'hint'))
+        dialog.body.addWidget(self.btn('Close', dialog.accept, '', 'primary'))
+        dialog.exec()
 
     def build(self):
         ui = self.cfg["ui"]
@@ -210,7 +217,11 @@ class Window(QMainWindow):
         self.empty.addWidget(self.hint)
         self.start = self.btn("", self.reset_filter, "plus", "primary")
         self.empty.addWidget(self.start, 0, Qt.AlignCenter)
+        self.empty.addWidget(self.btn('Settings', self.settings, 'settings', 'flat'), 0, Qt.AlignCenter)
         self.empty.addStretch()
+        self.busy = label(self.T('Scanning…'), 'number')
+        self.busy.setVisible(bool(self.task and not self.running))
+        root.addWidget(self.busy)
         self.set_view()
         self.refresh()
         self.bindings()
@@ -253,7 +264,7 @@ class Window(QMainWindow):
                 effect = QGraphicsOpacityEffect(self)
                 self.info.parentWidget().setGraphicsEffect(effect)
                 self.fade = QPropertyAnimation(effect, b"opacity", self)
-                self.fade.setDuration(140)
+                self.fade.setDuration(160)
                 self.fade.setStartValue(0.3)
                 self.fade.setEndValue(1.0)
                 from PySide6.QtCore import QEasingCurve
@@ -332,7 +343,7 @@ class Window(QMainWindow):
             self.T("No matches" if self.games else "Nothing here yet")
         )
         self.hint.setText(
-            "" if self.games else self.T("Drop a game folder here to begin.")
+            self.T("Try another collection or engine.") if self.games else self.T("Drop a game folder here to begin.")
         )
         self.start.setText(self.T("Clear filters" if self.games else "Add folder"))
         self.details()
@@ -385,12 +396,16 @@ class Window(QMainWindow):
         self.stats.setToolTip(g.memo)
 
     def context(self, pos):
+        if pos.x() < 0 and self.grid.currentItem():
+            pos = self.grid.visualItemRect(self.grid.currentItem()).center()
         if not self.grid.itemAt(pos):
             return
         if not self.grid.itemAt(pos).isSelected():
             self.grid.setCurrentItem(self.grid.itemAt(pos))
         menu = QMenu(self)
         for k, slot in self.actions().items():
+            if k in ('Rename', 'Change cover', 'Remove'):
+                menu.addSeparator()
             seq = self.cfg['ui']['shortcuts'].get(k,'')
             menu.addAction(self.T(k)+'\t'+seq, lambda checked=False, fn=slot: fn())
             if k == "Remove":
@@ -520,6 +535,7 @@ class Window(QMainWindow):
 
     def finish(self, value, err):
         callback, self.task = self.task, None
+        self.busy.hide()
         self.scan.setText("")
         self.running = None
         if err is not None:
@@ -554,6 +570,7 @@ class Window(QMainWindow):
                 self.stop.set()
             return
         self.stop.clear()
+        self.busy.show()
         self.scan.setText(self.T("Cancel"))
         cfg = copy.deepcopy(self.cfg)
         n = 0

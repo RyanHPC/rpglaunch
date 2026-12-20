@@ -1,7 +1,8 @@
 from PySide6.QtWidgets import QLineEdit, QListWidget, QListWidgetItem
 from PySide6.QtCore import Qt
 from .dialogs import Sheet
-from .atlas import ROLE, icon
+from .atlas import ROLE, icon, button
+from PySide6.QtWidgets import QHBoxLayout, QButtonGroup
 from .dialogs import label
 from PySide6.QtWidgets import QStyledItemDelegate, QStyle
 from PySide6.QtCore import QSize
@@ -42,6 +43,15 @@ class Palette(Sheet):
         self.search.setPlaceholderText(w.T("Search") + "…")
         self.search.addAction(icon('search',w.theme.dim),QLineEdit.LeadingPosition)
         self.body.addWidget(self.search)
+        filters = QHBoxLayout()
+        self.body.addLayout(filters)
+        self.groups = QButtonGroup(self)
+        for i, name in enumerate(('All', 'Game', 'Library', 'System')):
+            b = button(self.T(name), self.refresh, 'flat')
+            self.groups.addButton(b, i)
+            b.setCheckable(True)
+            b.setChecked(i == 0)
+            filters.addWidget(b)
         self.items = QListWidget()
         self.items.setItemDelegate(CommandRow(self))
         self.items.setMouseTracking(True)
@@ -62,6 +72,13 @@ class Palette(Sheet):
         self.items.clear()
         for key in self.keys if self.help_only else self.actions:
             if key not in self.actions:
+                continue
+            group = (1 if key in ('Play', 'Favorite', 'Properties', 'Rename', 'Open folder',
+                                  'Change cover', 'Clear cover', 'Regenerate cover', 'Remove') else
+                     2 if key in ('Search', 'Scan', 'Add folder', 'Ignored games', 'Clean missing entries',
+                                  'Grid', 'List', 'Details', 'All games', 'Favorites', 'Recently played',
+                                  'Next game', 'Previous game') else 3)
+            if self.groups.checkedId() not in (0, group):
                 continue
             text = self.T(key) + "     " + self.keys.get(key, "")
             if self.search.text().casefold() in text.casefold():
