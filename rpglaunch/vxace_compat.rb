@@ -24,19 +24,83 @@ class << Graphics
 end
 RPG_END
 
+  FMOD_POSITIONS = <<'RPG_END'
+module FMod
+  def self.bgm_position
+    Audio.bgm_pos.to_f
+  rescue
+    0.0
+  end
+  def self.bgs_position
+    Audio.bgs_pos.to_f
+  rescue
+    0.0
+  end
+end
+RPG_END
+
+  FMOD_NAME = /\Afmod(?:\s*ex)?(?:\s+(?:library|audio))?\z/i
+  FMOD_AUDIO = /\A(?:fmod(?:\s*ex)?\s+audio|audio\s+fmod(?:\s*ex)?)\z/i
+
+  def self.section(row)
+    return '' unless row.is_a?(Array) && row[3].is_a?(String)
+    row[3].b.gsub(/^=begin(?=\s).*?^=end(?=\s|\z)[^\n]*/m, '')
+            .gsub(/^[ \t]*#.*$/, '')
+  end
+
+  def self.fmod_library?(name, s)
+    name =~ FMOD_NAME && s.include?('Win32API') &&
+      s =~ /fmodex(?:64)?\.dll/i && s =~ /LoadLibrary/i && s =~ /(?:FMOD_)?System_Create/i
+  end
+
+  def self.mixed?(s, fmod)
+    if fmod
+      return true if s =~ /\bmodule\s+(?!(?:::)?(?:Audio|Kernel|(?i:FMod(?:Ex)?))\b(?!\s*::))/
+      return true if s =~ /^class\s+(?!\s*<<)|\b(?:rgss_main|require|require_relative|eval|load_module)\b/
+      return true if s =~ /\bFile\s*\.\s*(?:open|write|delete)\b/
+    else
+      return true if s =~ /^\s*(?:class\s+(?!<<)|module\s+(?!(?:::)?(?:Audio|Kernel|FmodEx)\b)|rgss_main\b|\$scene\s*=|require\b|eval\b)/
+    end
+    s =~ /(?:\b(?:Scene_|Game_|DataManager|Graphics\.update|load_data\b|save_data\b)|\$game_|\$scene|\bFile\.(?:open|write|delete))/
+  end
+
+  # Check consumers only after all replaced sections are empty.
+  def self.restore_positions(pack, index)
+    return unless index
+    needed = pack.any? do |row|
+      section(row).each_line.any? do |line|
+        line.gsub(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|#.*/) do |token|
+          token.start_with?('#') ? '' : token
+        end =~ /\bFMod\b/
+      end
+    end
+    return unless needed
+    pack[index][3] = FMOD_POSITIONS.dup
+    log("##{index} FMod positions -> Audio.bgm_pos/bgs_pos")
+  end
+
   # Match the decoded sections, not DLLs left over in the project directory.
   def self.linker(pack)
+    @linker_error = nil
     return unless ENV['RPGL_FMOD_FALLBACK'] == '1' && defined?(Audio) && Audio.respond_to?(:bgm_play)
     mode = ENV.fetch('RPGL_LINKER', 'auto')
-    return if mode == 'off'
-    src = pack.map { |r| r.is_a?(Array) && r[3].is_a?(String) ? r[3].b.gsub(/^[ \t]*#.*$/, '') : '' }
+    src = pack.map { |row| section(row) }
     links = src.each_index.select { |i| src[i] =~ /RGSSLinker_Initialize/i }
     return if links.empty?
+    # A linked pack is handled atomically, even on refusal or opt-out.
+    return :linked if mode == 'off'
     uses = src.each_index.select { |i| src[i] =~ /\bInit_FmodEx\b/i }
-    wrappers = src.each_index.select { |i| src[i] =~ /\bmodule\s+(?:::)?Audio\b/ && src[i] =~ /\bFmodEx\b/i && src[i].include?('bgm_play') }
-    group = (links + uses + wrappers).uniq.sort
+    audio = src.each_index.select { |i| src[i] =~ /\bmodule\s+(?:::)?Audio\b/ && src[i] =~ /\bFmodEx\b/i && src[i].include?('bgm_play') }
+    libraries = (audio - links - uses).select do |i|
+      name = pack[i][1].to_s.b.strip
+      name =~ FMOD_AUDIO && fmod_library?(name, src[i]) &&
+        src[i] =~ /\bmodule\s+(?:::)?FModEx\b/i && src[i] =~ /\bmodule\s+(?:::)?FMod\b/i
+    end
+    wrappers = audio - libraries
+    group = (links + uses + audio).uniq.sort
     reason = 'estrutura não reconhecida'
     ok = links.one? && uses.one? && wrappers.one? && links.first < uses.first && !wrappers.include?(links.first)
+    ok &&= libraries.empty? || (libraries.one? && uses == wrappers)
     if ok
       l, f = src[links.first], src[uses.first]
       ok &&= l =~ /RGSS Linker\.dll/i && l.include?('Win32API') && f =~ /RGSS FmodEx\.dll/i
@@ -51,8 +115,7 @@ RPG_END
       end
     end
     src.each_with_index do |s, i|
-      mixed = s =~ /^\s*(?:class\s+(?!<<)|module\s+(?!(?:::)?(?:Audio|Kernel|FmodEx)\b)|rgss_main\b|\$scene\s*=|require\b|eval\b)/
-      mixed ||= s =~ /(?:\b(?:Scene_|Game_|DataManager|Graphics\.update|load_data\b|save_data\b)|\$game_|\$scene|\bFile\.(?:open|write|delete))/
+      mixed = mixed?(s, libraries.include?(i))
       extra = s =~ /\b(?:FmodEx|RGSS_Linker|load_module)\b/i
       if group.include?(i) ? (mixed || s.scan(/\bload_module\s*\(?\s*['"]/).size > (uses.include?(i) ? 1 : 0)) : extra
         ok = false
@@ -62,12 +125,15 @@ RPG_END
     end
     unless ok
       @linker_error = "#{reason}; revisar mkxp.linker e #{ENV['RPGL_DIAG']} --show #{group.join(' ')}"
-      return log(@linker_error)
+      log(@linker_error)
+      return :linked
     end
     group.each do |i|
       log("##{i} #{pack[i][1].inspect} Linker/FmodEx -> Audio nativo; sem API FMOD")
       pack[i][3] = ''
     end
+    restore_positions(pack, libraries.first)
+    :linked
   end
 
   def self.failure(dll, fn, reason, place)
@@ -87,8 +153,8 @@ RPG_END
   def self.inspect_pack(pack)
     log('preload RGSS Win32 compatibility')
     return log('no decoded scripts') unless pack.is_a?(Array)
-    linker(pack)
-    fmod = false
+    linked = linker(pack) == :linked
+    fmod = nil
     pack.each_with_index do |row, i|
       next unless row.is_a?(Array) && row[3].is_a?(String)
       src = row[3].dup.force_encoding('ASCII-8BIT')
@@ -98,19 +164,18 @@ RPG_END
       src.scan(/Win32API\s*\.\s*new\s*\(?\s*['"]([\w. -]+)['"]\s*,\s*['"]([\w@]+)['"]/).uniq.each do |dll, fn|
         log("#{label}: #{dll}!#{fn}")
       end
-      next if src =~ /^\s*(?:rgss_main\b|class\s+(?:Scene_|Game_)|module\s+DataManager\b|\$scene\s*=)/
+      code = section(row)
+      next if code =~ /^\s*(?:rgss_main\b|class\s+(?:Scene_|Game_)|module\s+DataManager\b|\$scene\s*=)/
       if ENV['RPGL_ZEUS'] != '0' && src =~ /zeus_fullscreen_update/i && src.include?('CreateWindowEx') &&
          src.include?('Graphics.load_fullscreen_settings') &&
          src =~ /Graphics\.load_fullscreen_settings\s*\z/ &&
          Graphics.respond_to?(:fullscreen=) && Graphics.respond_to?(:scale=)
         row[3] = FULLSCREEN.dup
         log("#{label}: Zeus -> Graphics (F5/F6)")
-      elsif ENV['RPGL_FMOD_FALLBACK'] == '1' &&
-            name =~ /\Afmod(?:ex)?(?:\s+(?:library|audio))?\z/i &&
-            src =~ /fmodex(?:64)?\.dll/i && src =~ /LoadLibrary/i &&
-            src =~ /(?:FMOD_)?System_Create/i && Audio.respond_to?(:bgm_play)
+      elsif !linked && ENV['RPGL_FMOD_FALLBACK'] == '1' && defined?(Audio) &&
+            Audio.respond_to?(:bgm_play) && fmod_library?(name, code) && !mixed?(code, true)
         row[3] = ''
-        fmod = true
+        fmod ||= i
         log("#{label}: FMOD -> RGSS Audio; extended features unavailable")
       end
     end
@@ -118,13 +183,14 @@ RPG_END
     # Some distributions put the Audio override in a separate section.
     pack.each do |row|
       next unless row.is_a?(Array) && row[3].is_a?(String)
-      next unless row[1].to_s.b.strip =~ /\A(?:fmod(?:ex)? audio|audio fmod(?:ex)?)\z/i
-      s = row[3].b
+      next unless row[1].to_s.b.strip =~ FMOD_AUDIO
+      s = section(row)
       next unless s =~ /module\s+Audio\b/ && s =~ /\bFMod(?:Ex)?\b/i && s.include?('bgm_play')
-      next if s =~ /rgss_main|class\s+(?:Scene_|Game_)|module\s+DataManager/
+      next if mixed?(s, true)
       row[3] = ''
       log('FMOD Audio override -> RGSS Audio')
     end
+    restore_positions(pack, fmod)
   end
 
   class Function
