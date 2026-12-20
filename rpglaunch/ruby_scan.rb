@@ -99,7 +99,46 @@ class Scan
     0
   end
 
+  def literal_arg(node)
+    return '?' unless Array === node && node.first == :string_literal
+    content = node[1]
+    return '?' unless content.size == 2 && content[1].first == :@tstring_content
+    content[1][1]
+  end
+
+  def rgss_visit(n)
+    if n[0] == :const_path_ref && constant(n[1]) == 'Input'
+      key = n[2][1]
+      if key.match?(/\A[A-Z]\z/) && !%w[A B C X Y Z L R].include?(key)
+        hit(n[2][2][0], 'AVISO', "Input::#{key}", 'verificar extensão de teclado')
+      end
+      return
+    end
+    case n[0]
+    when :method_add_arg
+      node, args = n[1], n[2]
+      return unless node.first == :call
+      args = args[1] if args && args.first == :arg_paren
+    when :command_call, :call
+      node, args = n, n[4]
+    else return
+    end
+    owner = constant(node[1])
+    token = node[3]
+    return unless owner && Array === token
+    name = "#{owner}.#{token[1]}"
+    line = token[2][0]
+    if name == 'Win32API.new' && args
+      list = args.first == :args_add_block ? args[1] : []
+      pair = [literal_arg(list[0]), literal_arg(list[1])].join('!')
+      hit(line, 'DLL', pair, 'referência estática; conferir preload, assinatura e uso')
+    elsif n[0] != :method_add_arg && %w[Audio.update Movie.play Kernel.load_module].include?(name)
+      hit(line, 'AVISO', name, 'verificar definição no jogo ou extensão')
+    end
+  end
+
   def visit(n)
+    return rgss_visit(n) if ARGV.include?('--rgss-only')
     case n[0]
     when :call, :command_call then call(n[1], n[3])
     when :vcall, :fcall, :command

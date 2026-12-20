@@ -133,6 +133,53 @@ RPG_END
   end
 
   # Match the decoded sections, not DLLs left over in the project directory.
+  # Advisory only: the embedded Ruby may not ship Ripper. Never eval game text.
+  LOOP_ASSIGN = /^[ \t]*(?:Audio::)?LOOP_TABLE[ \t]*=(?!=|>)/
+  LOOP_SPACE = /\G(?:\s|#[^\n]*)*/
+  LOOP_ENTRY = /\G(["'])([^"'\\#\x00-\x1f]+)\1\s*=>\s*\[\s*(-?\d{1,12})\s*,\s*(-?\d{1,12})\s*\]/
+
+  def self.loop_entries(source, offset)
+    pos = LOOP_SPACE.match(source, offset).end(0)
+    return unless source.getbyte(pos) == 123 # {
+    entries = []
+    pos += 1
+    loop do
+      pos = LOOP_SPACE.match(source, pos).end(0)
+      return entries if source.getbyte(pos) == 125 # }
+      entry = LOOP_ENTRY.match(source, pos)
+      return unless entry
+      entries << entry.captures.drop(1)
+      pos = LOOP_SPACE.match(source, entry.end(0)).end(0)
+      return entries if source.getbyte(pos) == 125
+      return unless source.getbyte(pos) == 44 # ,
+      pos += 1
+    end
+  end
+
+  def self.report_loops(source, index)
+    return unless source.include?('LOOP_TABLE')
+    @loop_seen ||= {}
+    items = []
+    source.scan(LOOP_ASSIGN) do
+      entries = loop_entries(source, Regexp.last_match.end(0))
+      unless entries
+        items << 'expressão não reconhecida'
+        next
+      end
+      entries.each do |name, first, last|
+        key = [name, first, last]
+        next if @loop_seen[key]
+        @loop_seen[key] = true
+        items << "#{name.dump}=[#{first},#{last}]"
+      end
+    end
+    items << 'sem atribuição literal' unless LOOP_ASSIGN.match?(source)
+    return if items.empty?
+    log("##{index} LOOP_TABLE FMOD descartada (tags não verificadas): #{items.uniq.join(', ')}")
+  rescue StandardError => e
+    log("##{index} LOOP_TABLE: leitura inconclusiva (#{e.class})")
+  end
+
   def self.linker(pack)
     @linker_error = nil
     return unless ENV['RPGL_FMOD_FALLBACK'] == '1' && defined?(Audio) && Audio.respond_to?(:bgm_play)
@@ -183,6 +230,7 @@ RPG_END
     end
     group.each do |i|
       log("##{i} #{pack[i][1].inspect} Linker/FmodEx -> Audio nativo; sem API FMOD")
+      report_loops(src[i], i)
       pack[i][3] = ''
     end
     restore_positions(pack, libraries.first)
@@ -227,6 +275,7 @@ RPG_END
         log("#{label}: Zeus -> Graphics (F5/F6)")
       elsif !linked && ENV['RPGL_FMOD_FALLBACK'] == '1' && defined?(Audio) &&
             Audio.respond_to?(:bgm_play) && fmod_library?(name, code) && !mixed?(code, true)
+        report_loops(code, i)
         row[3] = ''
         fmod ||= i
         log("#{label}: FMOD -> RGSS Audio; extended features unavailable")
@@ -234,12 +283,13 @@ RPG_END
     end
     return unless fmod
     # Some distributions put the Audio override in a separate section.
-    pack.each do |row|
+    pack.each_with_index do |row, i|
       next unless row.is_a?(Array) && row[3].is_a?(String)
       next unless row[1].to_s.b.strip =~ FMOD_AUDIO
       s = section(row)
       next unless s =~ /module\s+Audio\b/ && s =~ /\bFMod(?:Ex)?\b/i && s.include?('bgm_play')
       next if mixed?(s, true)
+      report_loops(s, i)
       row[3] = ''
       log('FMOD Audio override -> RGSS Audio')
     end
@@ -256,6 +306,10 @@ RPG_END
         Input.pressex?(a[0]) ? -32768 : 0
       when 'getkeyboardstate'
         return 0 unless a[0].is_a?(String) && a[0].bytesize >= 256
+        if a[0].frozen?
+          RPGLaunchCompat.used("user32!#{@fn}: buffer congelado; retorno 0")
+          return 0
+        end
         256.times { |k| a[0].setbyte(k, Input.pressex?(k) ? 128 : 0) }
         1
       when 'getsystemmetrics'
@@ -272,6 +326,10 @@ RPG_END
         1
       when 'getclientrect'
         return 0 unless a[1].is_a?(String) && a[1].bytesize >= 16
+        if a[1].frozen?
+          RPGLaunchCompat.used("user32!#{@fn}: buffer congelado; retorno 0")
+          return 0
+        end
         bytes = [0, 0, Graphics.width, Graphics.height].pack('l<4')
         16.times { |i| a[1].setbyte(i, bytes.getbyte(i)) }
         1

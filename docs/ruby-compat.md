@@ -111,3 +111,34 @@ confirmar compat ativa e registrar stderr da execução real. Verificar no Fiora
 - E https://bugs.ruby-lang.org/issues/17391 e https://bugs.ruby-lang.org/issues/19352
 - S https://bugs.ruby-lang.org/issues/17039
 - Ripper https://docs.ruby-lang.org/en/3.2/Ripper.html
+
+## Complemento — revisao-mkxp a647448
+
+Referências do launcher abaixo relativas à base pré-patches; fontes C++ em
+[mkxp-z a8f9d9e](https://github.com/mkxp-z/mkxp-z/tree/a8f9d9ee331034b7778d0f6c3a5603de8b87388f).
+Veja [áudio, loops e validação](audio-compat.md). Inspeção não garante o build instalado.
+
+Com 04, `python -m rpglaunch.ruby_scan --rgss-only /copia/Data/Scripts.rxdata`
+inventaria Win32API.new com argumentos (DLL, ? para valor não literal), Audio.update,
+Movie.play, Kernel.load_module e letras Input:: extras. Ripper preserva linhas e PARCIAL.
+Não confundir presença com incompatibilidade: definições do jogo, código inalcançável e
+seções retiradas pelo preload ainda aparecem. Não resolve aliases, constantes indiretas,
+DLLs dinâmicas nem assinaturas. Sem a opção, mantém o scanner Ruby anterior.
+
+| Tema | Fonte mkxp-z | Launcher e limite seguro |
+|---|---|---|
+| DLLs Windows | binding/binding-mri.cpp:187–189 e binding/miniffi-binding.cpp:270–281: MiniFFI opcional registra Win32API; não é implementação de user32 etc. | vxace_compat.rb:285–322 filtra biblioteca e função. Não inferir sucesso quando faltam janelas, DLLs ou serviços. |
+| GetKeyState, GetAsyncKeyState, GetKeyboardState | binding/input-binding.cpp:577–595: consultas RGSS e estendidas | vxace_compat.rb:255–260 usa Input.pressex? e bit alto; sem equivalência comprovada de toggles, transições ou layout. 03 retorna 0 se destino congelado, como já faz para buffer curto. |
+| GetCursorPos, ScreenToClient, GetClientRect | binding/input-binding.cpp:593–596: mouse local | vxace_compat.rb:265–277,306–308: client opt-in, ScreenToClient não transforma coordenadas reais de tela. Retângulo usa Graphics. 03 rejeita também destino congelado. |
+| FindWindow/A, GetSystemMetrics, ShowCursor, SetWindowPos | binding/graphics-binding.cpp:421–451 não estabelece contrato de HWND | vxace_compat.rb:261–264,278–289: RGSS Player dá identificador sintético; índices 0/1 só com dimensão disponível. Não fingir cursor global ou reposicionamento. |
+| kernel32, winmm | MiniFFI condicional acima | vxace_compat.rb:253–254,158–166,287–315: GetTickCount/timeGetTime monotônicos de 32 bits. GetPrivateProfileString é pista do Linker, não emulação INI. mciSendString não interpretado. |
+| gdi32, shell32, advapi32 | Nenhum equivalente confirmado pelo binding MiniFFI | vxace_compat.rb:285–315: sem whitelist para desenho GDI, ShellExecute ou registro; não abrir comandos nem retornar sucesso fictício. |
+| Graphics, Bitmap | binding/graphics-binding.cpp:424,440–441 e binding/bitmap-binding.cpp:131–149,936: frame_reset, snap_to_bitmap, resize_screen e blt com opacidade opcional 255 | vxace_compat.rb:60–78,221–227 só trata Zeus reconhecido nesse grupo. Não relaxar aridade, retângulos ou resoluções. |
+| Font | binding/font-binding.cpp:271–292; src/display/font.cpp:683,816–817,929,968–974: default_name, default_size, exist?, seleção de nome e variação por RGSS | runners.py:168–169 oferece fontSub. Validar glifos e largura; não substituir fonte para todos. |
+| Input.update, press?, mouse_x, letras | binding/input-binding.cpp:54,540–595,624–648: A B C X Y Z L R, não todo alfabeto. Constantes simbólicas no RGSS3, numéricas nas versões anteriores. | vxace_compat.rb:255–271 usa extensões no adaptador. Não converter botão lógico em tecla física arbitrária. |
+| RGSS_VERSION, rgss_stop, scripts | binding/binding-mri.cpp:197–205 registra os dois primeiros em RGSS >=3, linha 987 publica $RGSS_SCRIPTS | vxace_compat.rb:206–246 inspeciona seções decodificadas. Não anunciar Ace em XP/VX nem sobrescrever scripts mistos. |
+| Caminhos, Marshal, encoding | binding/filesystem-binding.cpp:163–214,286–295: load_data usa porta interna e Marshal ou raw, save_data usa arquivo wb e dump; hook de leitura UTF-8 condicional. | casefix.py:1–24,39–59 cria links para NW.js, não é correção global Ruby. script_pack.py:85–120 tenta UTF-8/CP932 na análise. Não reescrever File/Dir, barras, caixa, nomes ou saves antigos. Compatibilidade de saves não verificada. |
+| Filme, Movie.play, Zeus, RGSS Linker, Ruby Extension, XPA | binding/graphics-binding.cpp:344–364,451 registra Graphics.play_movie; não comprova semântica de Movie.play ou MCI. | movies.py:62–105 pode substituir AVI no projeto; não executar para auditar. vxace_compat.rb:136–189,221–246 só remove padrões restritos. Não generalizar para extensões ou DLLs não identificadas. |
+| Ruby 3, keywords, strings congeladas | Ruby 3.1.2 local: f({x:1}) com def f(x:) falhou e f(**{x:1}) funcionou; setbyte em string congelada lançou FrozenError. [Mudança de keywords](https://www.ruby-lang.org/en/news/2019/12/12/separation-of-positional-and-keyword-arguments-in-ruby-3-0/). | vxace_compat.rb:7–16,257–277: 03 registra uma vez por função ao recusar escrita. Não duplicar o buffer (o chamador não veria resultado), descongelar textos ou converter hashes globalmente. |
+
+Nenhum teste em mkxp-z com janela, DLL do jogo, save real ou áudio do Fiora.
