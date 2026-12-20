@@ -45,14 +45,16 @@ class Assets(unittest.TestCase):
 
     def test_opt_in_without_audio(self):
         with patch.object(config, 'CACHE_DIR', self.base):
+            # Default: on (the GUI path cannot pass a flag).
             cfg = {'audio': {'convert': False}}
-            self.assertEqual(audio.scan(self.game, 'rm2k', 'easyrpg', cfg, self.log, self.base), {})
-            cfg['_fix_names'] = True
             view = audio.scan(self.game, 'rm2k', 'easyrpg', cfg, self.log, self.base)['_project']
             alias = view / 'Picture/スポットライト.xyz'
             self.assertTrue(alias.is_symlink())
             self.assertEqual(alias.resolve(), self.src)
             self.assertEqual(list(self.folder.iterdir()), [self.src])
+            # Opt-out via config.
+            off = {'audio': {'convert': False}, 'easyrpg': {'fix_asset_names': False}}
+            self.assertEqual(audio.scan(self.game, 'rm2k', 'easyrpg', off, self.log, self.base), {})
 
     def test_converted_alias(self):
         wav = self.base / 'converted.wav'
@@ -77,7 +79,7 @@ class Assets(unittest.TestCase):
             self.assertEqual(argv[argv.index('--save-path') + 1], str(self.game))
             return Mock(wait=lambda: 0)
 
-        cfg = {'_fix_names': True, 'audio': {'convert': False}, 'easyrpg': {'warn_formats': False}}
+        cfg = {'audio': {'convert': False}, 'easyrpg': {'warn_formats': False}}
         with patch.object(config, 'CACHE_DIR', self.base), \
                 patch.object(launcher, '_logger', return_value=(self.log, Mock())), \
                 patch.object(launcher, 'available_runners', return_value={runners.EASYRPG: 'player'}), \

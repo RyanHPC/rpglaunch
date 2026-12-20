@@ -185,7 +185,8 @@ def cmd_run(args, cfg):
             return 1
         return 0 if complete else 2
 
-    cfg = {**cfg, "_fix_names": getattr(args, "fix_asset_names", False) is True}
+    if getattr(args, "fix_asset_names", False):
+        cfg = {**cfg, "easyrpg": {**cfg.get("easyrpg", {}), "fix_asset_names": True}}
     saved_override = game.runner_override
     if args.runner:
         game.runner_override = args.runner

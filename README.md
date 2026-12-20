@@ -86,12 +86,12 @@ XDG locations (all respect `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`,
 
 Scans retain previously indexed games even if offline or removed. No automatic pruning.
 `./rpgl diagnose PATH` and `./rpgl audio-check PATH` report possible Japanese
-asset basename conversions. Review the suggestions before using
-`./rpgl run PATH --runner easyrpg --fix-asset-names` on a CP437-misdecoded
-CP932 game. This supervised launch adds temporary aliases only. Raw CP932,
-EUC-JP and other alternative routes are diagnostic only. Existing stems win.
-Detection is heuristic; directories and packed assets are not repaired.
-
+asset basename conversions. On EasyRPG, CP437-misdecoded CP932 basenames get
+temporary alias symlinks by default (the GUI cannot pass a flag); originals are
+never renamed. Disable with `"easyrpg": {"fix_asset_names": false}`; the
+`--fix-asset-names` flag of `./rpgl run` forces it on. Raw CP932, EUC-JP and
+other alternative routes are diagnostic only. Existing stems win. Detection is
+heuristic; directories and packed assets are not repaired.
 
 ### Library and running games
 

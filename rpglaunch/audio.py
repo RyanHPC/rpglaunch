@@ -133,7 +133,11 @@ def scan(root, engine, runner, cfg, log, session=None):
         if not provision.rtp_dirs().get(key):
             log('RTP não encontrado pelo launcher; verificar recursos externos e variáveis *_RTP_PATH')
     aliases = {}
-    if not checking and runner == runners.EASYRPG and cfg.get('_fix_names') is True:
+    # Detects CP437-misdecoded CP932 basenames by default (the GUI cannot
+    # pass a flag). Non-destructive: only temporary overlay symlinks. Set
+    # "easyrpg": {"fix_asset_names": false} to disable.
+    if not checking and runner == runners.EASYRPG and \
+            cfg.get('easyrpg', {}).get('fix_asset_names', True):
         from . import asset_names
         aliases = asset_names.inspect(root, log)
     if not checking and (not opts.get('convert', True) or runner not in (runners.EASYRPG, runners.MKXPZ)):

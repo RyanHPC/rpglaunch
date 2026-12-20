@@ -72,14 +72,16 @@ def inspect(root, log):
                     if not hits:
                         continue
                     log(f'assets: {ascii(str(path.relative_to(root)))} → {hits}')
-                    # Repeated CP932 0x83 leads appear as â in CP437. Latin-1
-                    # can reinterpret the same glyphs as rare CJK instead.
-                    kana = {n: r for n, r in hits.items() if 'cp437:cp932' in r
-                            and re.fullmatch(r'[ァ-ヺー]+', n) and path.stem.count('â') >= 2}
-                    if len(kana) == 1 and all(n in kana or all(
+                    # The on-disk name is Shift-JIS decoded as CP437 and then
+                    # re-encoded as UTF-8. Reversing via CP437 recovers the
+                    # original bytes; cp1252/latin1 re-encode the same glyphs
+                    # to different bytes that only coincidentally decode as
+                    # rare CJK. Prefer the CP437 route when it is the only one.
+                    good = {n: r for n, r in hits.items() if 'cp437:cp932' in r}
+                    if len(good) == 1 and all(n in good or all(
                             via.startswith(('cp1252:', 'latin1:')) for via in routes)
                             for n, routes in hits.items()):
-                        hits = kana
+                        hits = good
                     if len(hits) != 1:
                         log('assets: reversão ambígua; preservado')
                         continue
