@@ -1,5 +1,9 @@
 # RPGLaunch
 
+## Noctis · Órbita
+
+A interface Qt combina abas de coleção, filtro de engine e palco do jogo. Veja [o guia](docs/ATLAS.md) e [o mapa de opções](docs/OPCOES.md). Sem dependências adicionais ou migração de arquivos.
+
 ## Experimental in-game tools
 
 F6 toggles a hidden toolbar, Insert changes mode, Delete switches focus in floating mode, F10 opens cheats, F7 cycles speed and F8 holds turbo (mkxp-z and standard NW projects). Opt in via Ctrl+K → Cheats. Back up first. Use the arrows and Enter to navigate native windows. Double-tap an arrow to auto-scroll. EasyRPG uses native controls (Properties → EasyRPG controls). See [engine support and limitations](docs/CHEATS.md).

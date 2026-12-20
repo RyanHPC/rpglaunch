@@ -259,11 +259,7 @@ class Settings(Sheet):
             )
         )
         if path == "runner_paths":
-            detail = (
-                "Executável local ou detecção automática"
-                if self.w.cfg["ui"]["language"] == "pt-BR"
-                else "Local executable or automatic detection"
-            )
+            detail = self.T('Local executable or automatic detection')
         if path == "shortcuts":
             detail = self.T("Default") + "   /   " + default
         if path=='cheats' and k in config.cheats.HOTKEYS:
@@ -275,6 +271,7 @@ class Settings(Sheet):
         info.addWidget(note)
         self.editors[path, k] = ed
         ed.setMinimumWidth(60 if type(default) is bool else 168)
+        ed.setAccessibleName(name)
         row.addWidget(ed)
         if path=='cheats' and k in config.cheats.HOTKEYS:
             ed.setToolTip(self.T('In game · F6–F11 or Tab only'))

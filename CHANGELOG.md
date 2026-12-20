@@ -1,5 +1,11 @@
 # Changelog
 
+## Órbita · em revisão
+
+- Navegação horizontal, palco persistente e lista em colunas.
+- Configurações por tarefa; paleta filtrável e indicadores de operação.
+- Sem alterações em runners, scripts de jogo ou formato do catálogo.
+
 ## [Unreleased] — Noctis
 
 - Qt: async thumbnail jobs, two-tier cache, uniform painted cards, generated mountain covers and a direct play target. No changes to game scripts or runners.

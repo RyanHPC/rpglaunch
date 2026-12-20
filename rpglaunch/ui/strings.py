@@ -245,3 +245,6 @@ PT.update({'Speed & scrolling': 'Ritmo e rolagem', 'Toolbar': 'Barra de jogo',
 PT.update({'Game': 'Jogo', 'All': 'Tudo', 'System': 'Sistema',
            'Operation failed': 'Falha na operação', 'Scanning…': 'Buscando jogos…',
            'Try another collection or engine.': 'Tente outra coleção ou engine.'})
+
+PT.update({'Local executable or automatic detection': 'Executável local ou detecção automática',
+           'ENGINES': 'Engines'})

@@ -134,7 +134,8 @@ class Theme:
         QPushButton#nav:checked,QPushButton#flat:checked {background:%(tint)s;color:%(accent)s;font-weight:bold}
         QPushButton#primary {background:%(accent)s;color:%(on)s;font-weight:bold;}
         QPushButton:disabled {color:%(dim)s;background:%(panel)s}
-        QPushButton:hover,QPushButton#nav:hover,QPushButton#flat:hover,QPushButton:focus,QLineEdit:focus,QComboBox:focus,QAbstractItemView:focus {border:1px solid %(accent)s}
+        QPushButton:hover,QPushButton#nav:hover,QPushButton#flat:hover,QKeySequenceEdit:focus,QSpinBox:focus,QPushButton:focus,QLineEdit:focus,QComboBox:focus,QAbstractItemView:focus {border:1px solid %(accent)s}
+        QMenu::separator {height:1px;background:%(line)s;margin:4px}
         QMenu {padding:6px;border:1px solid %(line)s}
         QMenu::item {border-radius:6px}
         QDialog {border:1px solid %(line)s}

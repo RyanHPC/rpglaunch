@@ -1,4 +1,4 @@
-"""Atlas library. File operations are limited to the XDG catalog and cover cache."""
+"""Orbit library. File operations are limited to the XDG catalog and cover cache."""
 
 import copy
 import sys
@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QLineEdit,
     QMenu,
-    QMessageBox,
     QFileDialog,
     QWidget,
     QHBoxLayout,
@@ -146,6 +145,7 @@ class Window(QMainWindow):
         self.stats = label('', 'hint')
         self.info.addWidget(self.stats)
         self.info.parentWidget().hide()
+        self.fade = None
         stage.addSpacing(6)
         actions = QHBoxLayout()
         stage.addLayout(actions)
@@ -189,6 +189,8 @@ class Window(QMainWindow):
             self.views.append(b)
             bar.addWidget(b)
         self.scan = self.btn("", self.rescan, "scan", "flat", "Scan")
+        if self.task and not self.running:
+            self.scan.setText(self.T('Cancel'))
         bar.addWidget(self.scan)
         bar.addWidget(self.btn("", self.add_folder, "plus", "primary", "Add folder"))
         self.grid = g = QListWidget()
@@ -240,7 +242,9 @@ class Window(QMainWindow):
 
     def navigate(self, shelf, engine):
         self.shelf, self.engine = shelf, engine
+        self.engines.blockSignals(True)
         self.engines.setCurrentIndex(self.engines.findData(engine))
+        self.engines.blockSignals(False)
         if shelf == "recent":
             self.sort.setCurrentIndex(1)
         self.refresh()
@@ -254,6 +258,11 @@ class Window(QMainWindow):
 
     def view(self, key):
         if key == "details":
+            if self.fade is not None:
+                self.fade.stop()
+                self.fade.deleteLater()
+                self.fade = None
+                self.info.parentWidget().setGraphicsEffect(None)
             self.info.parentWidget().setVisible(self.views[2].isChecked())
             QTimer.singleShot(0, self.fit)
             self.details()
@@ -271,7 +280,7 @@ class Window(QMainWindow):
                 self.fade.setEasingCurve(QEasingCurve.OutCubic)
                 pane = self.info.parentWidget()
                 self.fade.finished.connect(lambda: pane.setGraphicsEffect(None))
-                self.fade.start(QPropertyAnimation.DeleteWhenStopped)
+                self.fade.start()
         else:
             self.tiles = key == "grid"
             self.set_view()
@@ -379,6 +388,8 @@ class Window(QMainWindow):
 
     def details(self):
         g = self.current()
+        if self.stage.isHidden() == bool(g):
+            QTimer.singleShot(0, self.fit)
         self.stage.setVisible(bool(g))
         if not g:
             return
