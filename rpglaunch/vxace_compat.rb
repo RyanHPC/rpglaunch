@@ -1,23 +1,61 @@
 # XP, VX and VX Ace. mkxp-z inflates the script pack before preload.
 
+module RPGLaunchCompat
+  @ruby_seen ||= {}
+  @ruby_lock ||= Mutex.new
+
+  def self.used(name)
+    @ruby_lock.synchronize do
+      return if @ruby_seen[name]
+      @ruby_seen[name] = true
+    end
+    log("Ruby shim: #{name}")
+  rescue IOError, SystemCallError
+    nil
+  end
+end
+
 # RGSS1 games were written for Ruby 1.8; restore methods removed in newer Rubies.
 class Array
   # Number of non-nil elements (removed in Ruby 1.9).
   def nitems
+    RPGLaunchCompat.used('Array#nitems')
     count { |item| !item.nil? }
-  end unless method_defined?(:nitems)
+  end unless method_defined?(:nitems) || private_method_defined?(:nitems)
+
+  def choice
+    RPGLaunchCompat.used('Array#choice')
+    sample
+  end unless method_defined?(:choice) || private_method_defined?(:choice)
 end
 
 class Hash
   # Value-to-key lookup (Hash#index was removed in Ruby 3.0; Array#index is untouched).
   def index(value)
+    RPGLaunchCompat.used('Hash#index')
     key(value)
-  end unless method_defined?(:index)
+  end unless method_defined?(:index) || private_method_defined?(:index)
+end
+
+class << File
+  def exists?(path)
+    RPGLaunchCompat.used('File.exists?')
+    exist?(path)
+  end unless method_defined?(:exists?) || private_method_defined?(:exists?)
+end
+
+class << Dir
+  def exists?(path)
+    RPGLaunchCompat.used('Dir.exists?')
+    exist?(path)
+  end unless method_defined?(:exists?) || private_method_defined?(:exists?)
 end
 module RPGLaunchCompat
   def self.log(text)
     STDERR.puts('[rpgl] ' + text)
   end
+
+  log("runtime: #{RUBY_DESCRIPTION}")
 
   FULLSCREEN = <<'RPG_END'
 class << Graphics
