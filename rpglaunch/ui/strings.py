@@ -238,3 +238,6 @@ HELP.update({
  'view':('Initial library layout.','Visualização inicial da biblioteca.'),
  'cover_w':('Minimum card width in logical pixels.','Largura mínima da capa em pixels lógicos.'),
  'cover_h':('Card art height in logical pixels.','Altura da capa em pixels lógicos.')})
+
+PT.update({'Speed & scrolling': 'Ritmo e rolagem', 'Toolbar': 'Barra de jogo',
+           'Preferred': 'Por engine', 'Casefix': 'Grafia de arquivos'})

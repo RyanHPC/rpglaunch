@@ -112,7 +112,7 @@ class Theme:
         #setting {background:%(panel)s;border-radius:10px}
         #setting QLabel, #setting QCheckBox {background:transparent}
         #categories {background:%(panel)s;border-radius:10px;padding:6px}
-        #categories::item {border-radius:7px;padding:10px 14px}
+        #categories::item {border-radius:7px;padding:5px 7px}
         #categories::item:selected {color:%(accent)s;background:%(tint)s}
         QPushButton#nav:checked {border-bottom:2px solid %(accent)s}
         QLabel#brand {color:%(accent)s}

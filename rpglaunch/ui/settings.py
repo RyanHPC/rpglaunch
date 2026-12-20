@@ -26,22 +26,7 @@ from .dialogs import Sheet, label
 from .atlas import button
 from .strings import HELP
 
-GROUPS = {
-    "Appearance": "ui",
-    "Library": "",
-    "Shortcuts": "shortcuts",
-    "Audio": "audio",
-    "Cheats": "cheats",
-    "Runners": "runner_paths",
-    "Preferred": "preferred",
-    "EasyRPG": "easyrpg",
-    "mkxp-z": "mkxp",
-    "Movies": "movies",
-    "Casefix": "casefix",
-    "Wine": "wine",
-    "Diagnostics": "tools",
-}
-
+from .sections import GROUPS, section as classify
 
 def edit(value, key, T, choices=None):
     choices = choices or config.OPTIONS.get(key)
@@ -136,11 +121,16 @@ class Settings(Sheet):
         self.search = QLineEdit()
         self.search.setPlaceholderText(self.T("Search settings…"))
         self.body.addWidget(self.search)
-        row = QHBoxLayout()
+        row = QVBoxLayout()
         self.body.addLayout(row, 1)
         self.nav = QListWidget()
         self.nav.setObjectName('categories')
-        self.nav.setFixedWidth(218)
+        from PySide6.QtCore import QSize
+        self.nav.setFlow(QListWidget.LeftToRight)
+        self.nav.setWrapping(True)
+        self.nav.setResizeMode(QListWidget.Adjust)
+        self.nav.setGridSize(QSize(183, 38))
+        self.nav.setFixedHeight(132)
         self.nav.addItems([self.T(k) for k in GROUPS])
         row.addWidget(self.nav)
         content = QVBoxLayout()
@@ -152,10 +142,13 @@ class Settings(Sheet):
         content.addWidget(self.scroll)
         self.nav.setCurrentRow(0)
         self.nav.currentRowChanged.connect(self.navigate)
+        self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.filter)
         self.populate()
         footer = self.footer("Save", self.save)
-        footer.insertWidget(0, button(self.T("Reset section"), self.reset))
+        self.resetSection = button(self.T("Reset section"), self.reset)
+        footer.insertWidget(0, self.resetSection)
+        self.filter()
         footer.insertWidget(1, button(self.T("Reset all"), self.reset_all))
 
     def populate(self):
@@ -164,7 +157,9 @@ class Settings(Sheet):
         self.rows = []
         self.editors.clear()
         self.scroll.setWidget(widget)
-        for title, group in GROUPS.items():
+        for group in (*GROUPS.values(), 'casefix'):
+            if group in ('speed', 'toolbar', 'advanced'):
+                continue
             if group == "tools":
                 self.tools()
                 continue
@@ -201,8 +196,7 @@ class Settings(Sheet):
                     if key in ("order", "remove")
                     else "" if key == "soundfont" else group
                 )
-                section = 'shortcuts' if path == 'cheats' and key in config.cheats.HOTKEYS else group
-                self.field(section, path, key)
+                self.field(classify(path, key), path, key)
         self.layoutRows.addStretch()
         self.filter()
 
@@ -220,6 +214,8 @@ class Settings(Sheet):
         )
         if path == "runner_paths":
             name = runners.RUNNER_LABEL.get(k, k)
+        if path == 'casefix':
+            name = self.T('Casefix') + ' · ' + name
         choices = None
         if path == "preferred":
             choices = [
@@ -330,6 +326,8 @@ class Settings(Sheet):
 
     def filter(self):
         query = self.search.text().strip().casefold()
+        if hasattr(self, 'resetSection'):
+            self.resetSection.setEnabled(not query and self.nav.currentRow() != len(GROUPS)-1)
         self.sectionTitle.setText(self.T('Search') if query else self.nav.currentItem().text())
         for group, text, box, _ in self.rows:
             box.setVisible(
