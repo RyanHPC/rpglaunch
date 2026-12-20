@@ -1,165 +1,616 @@
-"""Grade de capas em PySide6."""
-import subprocess
+"""Atlas library. File operations are limited to the XDG catalog and cover cache."""
+
+import copy
+import sys
 import threading
+import time
 from pathlib import Path
+from PySide6.QtCore import Qt, QSize, Signal, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices, QFont, QImageReader
+from PySide6.QtWidgets import (
+    QApplication,
+    QMainWindow,
+    QListWidget,
+    QListWidgetItem,
+    QLineEdit,
+    QMenu,
+    QMessageBox,
+    QFileDialog,
+    QWidget,
+    QHBoxLayout,
+    QVBoxLayout,
+    QComboBox,
+    QInputDialog,
+)
+from . import config, covers, launcher, library, catalog, detect
+from .ui.atlas import Theme, Cards, ROLE, button, icon, image
+from .ui.dialogs import Entries, label
+from .ui.strings import translate
 
-from PySide6.QtCore import Qt, QSize, Signal, QObject
-from PySide6.QtGui import QPixmap, QIcon, QAction
-from PySide6.QtWidgets import (QApplication, QMainWindow, QListWidget,
-                               QListWidgetItem, QToolBar, QLineEdit,
-                               QStatusBar, QMenu, QMessageBox, QFileDialog)
 
-from . import config, covers, launcher, library
-
-ROLE = Qt.ItemDataRole.UserRole
-QSS = """
-QMainWindow, QListWidget { background: #15161a; color: #e6e6e6; }
-QListWidget::item { margin: 8px; padding: 4px; border-radius: 8px; }
-QListWidget::item:selected { background: #2b3a55; }
-QToolBar { background: #1d1f25; border: 0; padding: 4px; }
-QLineEdit { background: #25272e; color: #e6e6e6; border: 1px solid #333;
-            border-radius: 6px; padding: 4px 8px; }
-QStatusBar { background: #1d1f25; color: #9a9a9a; }
-"""
-
-
-class _Bus(QObject):
-    finished = Signal(str, int)
+def panel(parent, horizontal=False, name="panel", pad=16):
+    w = QWidget()
+    w.setObjectName(name)
+    parent.addWidget(w)
+    layout = (QHBoxLayout if horizontal else QVBoxLayout)(w)
+    layout.setContentsMargins(pad, pad, pad, pad)
+    layout.setSpacing(10)
+    return layout
 
 
 class Window(QMainWindow):
+    done = Signal(object, object)
+    progress = Signal(int)
+
     def __init__(self, cfg):
         super().__init__()
         self.cfg = cfg
         self.games = library.load_index()
-        self.running = set()
-        self.bus = _Bus()
-        self.bus.finished.connect(self._on_finished)
+        self.shelf, self.engine = "all", ""
+        self.running = None
+        self.task = None
+        self.stop = threading.Event()
+        self.done.connect(self.finish)
+        self.progress.connect(
+            lambda n: self.statusBar().showMessage(f'{self.T("Folders")}  /  {n}')
+        )
+        self.setAcceptDrops(True)
         self.setWindowTitle("RPGLaunch")
-        self.resize(1100, 720)
-        if cfg.get("ui", {}).get("theme", "dark") == "dark":
-            self.setStyleSheet(QSS)
+        self.resize(1280, 820)
+        self.build()
+        if config.PROBLEMS:
+            QTimer.singleShot(0, lambda: self.error("\n".join(config.PROBLEMS[:5])))
 
-        tb = QToolBar()
-        tb.setMovable(False)
-        self.addToolBar(tb)
-        for text, slot in (("Scan", self.rescan),
-                           ("Add folder", self.add_folder)):
-            act = QAction(text, self)
-            act.triggered.connect(slot)
-            tb.addAction(act)
+    def T(self, key):
+        return translate(self.cfg, key)
+
+    def error(self, exc):
+        try:
+            with config.LOG_FILE.open("a", encoding="utf-8") as log:
+                print("Atlas:", exc, file=log)
+        except OSError:
+            pass
+        QMessageBox.warning(self, "RPGLaunch", f"{exc}\n\nLog: {config.LOG_FILE}")
+
+    def build(self):
+        ui = self.cfg["ui"]
+        self.theme = t = Theme(ui)
+        self.setStyleSheet(t.css())
+        self.tiles = ui["view"] == "grid"
+        self.base_cell = self.cell = QSize(
+            ui["cover_w"] + 2 * t.pad, ui["cover_h"] + 54 + 2 * t.pad
+        )
+        central = QWidget()
+        self.setCentralWidget(central)
+        root = QVBoxLayout(central)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+        header = panel(root, True, pad=17)
+        logo = label("")
+        logo.setPixmap(icon("sword", t.accent, 34).pixmap(34, 34))
+        header.addWidget(logo)
+        header.addWidget(label("RPGLaunch", "brand"))
+        header.addSpacing(55)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Buscar...")
+        self.search.setClearButtonEnabled(True)
+        self.search.setPlaceholderText(self.T("Search games…"))
+        self.search.addAction(icon("search", t.dim), QLineEdit.LeadingPosition)
         self.search.textChanged.connect(self.refresh)
-        tb.addWidget(self.search)
-
-        cw, ch = cfg["ui"]["cover_w"], cfg["ui"]["cover_h"]
-        g = self.grid = QListWidget()
-        g.setViewMode(QListWidget.ViewMode.IconMode)
-        g.setIconSize(QSize(cw, ch))
-        g.setGridSize(QSize(cw + 24, ch + 48))
-        g.setResizeMode(QListWidget.ResizeMode.Adjust)
-        g.setMovement(QListWidget.Movement.Static)
-        g.setWordWrap(True)
-        g.itemActivated.connect(self.launch_item)
-        g.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        g.customContextMenuRequested.connect(self.context_menu)
-        self.setCentralWidget(g)
-        self.status = QStatusBar()
-        self.setStatusBar(self.status)
+        self.search.returnPressed.connect(lambda: self.grid.setFocus())
+        self.search.setMaximumWidth(500)
+        header.addWidget(self.search, 1)
+        header.addStretch()
+        self.scan = self.btn("Scan", self.rescan, "scan")
+        header.addWidget(self.scan)
+        header.addWidget(self.btn("Add folder", self.add_folder, "plus", "primary"))
+        header.addWidget(self.btn("", self.menu, "more", "flat", "Commands"))
+        main = panel(root, True, "", 0)
+        main.setSpacing(0)
+        side = panel(main, pad=14)
+        side.parentWidget().setFixedWidth(215)
+        side.setSpacing(5)
+        side.addSpacing(10)
+        side.addWidget(label("   " + self.T("COLLECTION"), "cap"))
+        side.addSpacing(6)
+        self.navigation = {}
+        for key, title, symbol in [
+            ("all", "All games", "all"),
+            ("favorites", "Favorites", "star"),
+            ("recent", "Recently played", "recent"),
+        ]:
+            b = self.btn(title, lambda k=key: self.navigate(k, ""), symbol, "nav")
+            b.setCheckable(True)
+            side.addWidget(b)
+            self.navigation[key] = b
+        side.addSpacing(24)
+        side.addWidget(label("   " + self.T("ENGINES"), "cap"))
+        side.addSpacing(5)
+        for key in detect.ALL_ENGINES:
+            b = self.btn(
+                detect.ENGINE_LABEL[key],
+                lambda k=key: self.navigate("all", k),
+                "cube",
+                "nav",
+            )
+            b.setCheckable(True)
+            side.addWidget(b)
+            self.navigation[key] = b
+        side.addStretch()
+        side.addWidget(self.btn("Settings", self.settings, "settings", "nav"))
+        center = panel(main, False, "", 18)
+        bar = QHBoxLayout()
+        center.addLayout(bar)
+        self.heading = label("", "title")
+        bar.addSpacing(8)
+        bar.addWidget(self.heading)
+        self.count = label("", "hint")
+        bar.addWidget(self.count)
+        bar.addStretch()
+        self.sort = QComboBox()
+        self.sort.addItems(
+            [
+                self.T(k)
+                for k in ("Name", "Last played", "Most played", "Engine", "Date added")
+            ]
+        )
+        self.sort.setCurrentIndex(config.OPTIONS["order"].index(ui["order"]))
+        self.sort.currentIndexChanged.connect(self.refresh)
+        bar.addWidget(self.sort)
+        self.views = []
+        for k in ("grid", "list", "details"):
+            b = self.btn("", lambda key=k: self.view(key), k, "flat", k.title())
+            b.setCheckable(True)
+            self.views.append(b)
+            bar.addWidget(b)
+        self.grid = g = QListWidget()
+        g.setMouseTracking(True)
+        g.setUniformItemSizes(True)
+        g.setResizeMode(g.ResizeMode.Adjust)
+        g.setSelectionMode(g.SelectionMode.ExtendedSelection)
+        g.setVerticalScrollMode(g.ScrollMode.ScrollPerPixel)
+        g.setItemDelegate(Cards(self))
+        g.itemDoubleClicked.connect(lambda *_: self.play())
+        g.currentItemChanged.connect(self.details)
+        g.setContextMenuPolicy(Qt.CustomContextMenu)
+        g.customContextMenuRequested.connect(self.context)
+        center.addWidget(g, 1)
+        self.empty = panel(center, False, "", 22)
+        self.empty.addStretch()
+        self.emptyTitle = label("", "title")
+        self.emptyTitle.setAlignment(Qt.AlignCenter)
+        self.empty.addWidget(self.emptyTitle)
+        self.hint = label("", "hint")
+        self.hint.setAlignment(Qt.AlignCenter)
+        self.empty.addWidget(self.hint)
+        self.start = self.btn("", self.reset_filter, "plus", "primary")
+        self.empty.addWidget(self.start, 0, Qt.AlignCenter)
+        self.empty.addStretch()
+        self.info = panel(main, pad=21)
+        self.info.parentWidget().setFixedWidth(290)
+        self.info.parentWidget().hide()
+        self.set_view()
         self.refresh()
+        self.bindings()
+
+    def btn(self, key, slot, symbol="", style="", tip=""):
+        b = button(
+            ("  " if key and symbol else "") + self.T(key),
+            slot,
+            style,
+            symbol,
+            self.theme.on if style == "primary" else self.theme.ink,
+        )
+        b.setToolTip(self.T(tip or key))
+        b.setAccessibleName(b.toolTip())
+        return b
+
+    def navigate(self, shelf, engine):
+        self.shelf, self.engine = shelf, engine
+        if shelf == "recent":
+            self.sort.setCurrentIndex(1)
+        self.refresh()
+
+    def reset_filter(self):
+        if not self.games:
+            self.add_folder()
+        else:
+            self.search.clear()
+            self.navigate("all", "")
+
+    def view(self, key):
+        if key == "details":
+            self.info.parentWidget().setVisible(self.views[2].isChecked())
+            QTimer.singleShot(0, self.fit)
+            self.details()
+            if self.views[2].isChecked() and not self.cfg["ui"]["reduce_motion"]:
+                from PySide6.QtCore import QPropertyAnimation
+                from PySide6.QtWidgets import QGraphicsOpacityEffect
+
+                effect = QGraphicsOpacityEffect(self)
+                self.info.parentWidget().setGraphicsEffect(effect)
+                self.fade = QPropertyAnimation(effect, b"opacity", self)
+                self.fade.setDuration(140)
+                self.fade.setStartValue(0.3)
+                self.fade.setEndValue(1.0)
+                self.fade.start()
+        else:
+            self.tiles = key == "grid"
+            self.set_view()
+            self.refresh()
+            QTimer.singleShot(0, self.fit)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        QTimer.singleShot(0, self.fit)
+
+    def fit(self):
+        if self.tiles:
+            width = self.grid.width() - 18
+            count = max(1, width // self.base_cell.width())
+            self.cell = QSize(max(90, width // count), self.base_cell.height())
+            self.grid.setGridSize(self.cell)
+
+    def set_view(self):
+        g = self.grid
+        self.views[0].setChecked(self.tiles)
+        self.views[1].setChecked(not self.tiles)
+        g.setViewMode(g.ViewMode.IconMode if self.tiles else g.ViewMode.ListMode)
+        g.setMovement(g.Movement.Static)
+        g.setGridSize(self.cell if self.tiles else QSize())
+        g.setSpacing(0)
+        g.setAcceptDrops(False)
 
     def refresh(self):
-        needle = self.search.text().lower().strip()
+        before = self.grid.currentItem()
+        gid = before.data(ROLE) if before else None
+        self.lookup = {g.gid: g for g in self.games}
+        rows = catalog.visible(
+            self.games,
+            self.search.text(),
+            self.engine,
+            self.shelf,
+            config.OPTIONS["order"][self.sort.currentIndex()],
+        )
+        for key, b in self.navigation.items():
+            b.setChecked(key == (self.engine or self.shelf))
+        self.heading.setText(
+            detect.ENGINE_LABEL.get(self.engine)
+            or self.T(
+                {
+                    "all": "Library",
+                    "favorites": "Favorites",
+                    "recent": "Recently played",
+                }[self.shelf]
+            )
+        )
+        self.count.setText("  /  " + str(len(rows)))
+        self.grid.blockSignals(True)
         self.grid.clear()
-        n = 0
-        for g in sorted(self.games, key=lambda x: x.name.lower()):
-            if needle and needle not in g.name.lower():
-                continue
-            if not g.cover or not Path(g.cover).exists():
-                g.cover = str(covers.extract(Path(g.path), g.engine, g.gid))
-            item = QListWidgetItem(QIcon(QPixmap(g.cover)), g.name)
+        selected = 0
+        for i, g in enumerate(rows):
+            item = QListWidgetItem(g.title)
             item.setData(ROLE, g.gid)
-            tip = f"{g.label}\n{g.path}"
-            if g.has_movies:
-                tip += f"\n{g.movie_count} cutscene(s): playback depends on runner"
-            item.setToolTip(tip)
+            item.setToolTip(g.label + "\n" + g.path)
             self.grid.addItem(item)
-            n += 1
-        self.status.showMessage(f"{n} game(s)")
+            if g.gid == gid:
+                selected = i
+        self.grid.setCurrentRow(selected)
+        self.grid.blockSignals(False)
+        self.grid.setVisible(bool(rows))
+        self.empty.parentWidget().setVisible(not rows)
+        self.emptyTitle.setText(
+            self.T("No matches" if self.games else "Nothing here yet")
+        )
+        self.hint.setText(
+            "" if self.games else self.T("Drop a game folder here to begin.")
+        )
+        self.start.setText(self.T("Clear filters" if self.games else "Add folder"))
+        self.details()
+        self.statusBar().showMessage(
+            (self.T("Playing") + "   /   " + self.running.title)
+            if self.running
+            else f"  {len(rows)} / {len(self.games)} {self.T('games')}     ·     {sum(g.favorite for g in self.games)} ★"
+        )
 
-    def _game(self, item):
-        gid = item.data(ROLE)
-        return next((g for g in self.games if g.gid == gid), None)
+    def current(self):
+        item = self.grid.currentItem()
+        return self.lookup.get(item.data(ROLE)) if item else None
 
-    def launch_item(self, item):
-        g = self._game(item)
-        if g is None or g.gid in self.running:
+    def details(self):
+        if self.info.parentWidget().isHidden():
             return
-        self.running.add(g.gid)
-        self.status.showMessage(f"Opening {g.name}...")
-
-        def work():
-            code = -1
-            try:
-                code = launcher.run(g, self.cfg)
-            finally:
-                self.bus.finished.emit(g.gid, code)
-        threading.Thread(target=work, daemon=True).start()
-
-    def _on_finished(self, gid, code):
-        self.running.discard(gid)
-        library.save_index(self.games)
-        g = next((x for x in self.games if x.gid == gid), None)
-        name = g.name if g else gid
-        if code == -1:
-            QMessageBox.warning(self, "RPGLaunch",
-                                f"{name} did not open. Log:\n{config.LOG_FILE}")
-        self.status.showMessage(f"{name} closed (code {code})")
-
-    def context_menu(self, pos):
-        item = self.grid.itemAt(pos)
-        if item is None:
+        while self.info.count():
+            w = self.info.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        g = self.current()
+        if not g:
+            self.info.addWidget(label(self.T("Select game")))
             return
-        g = self._game(item)
+        pix = (
+            image(g.cover, 235, 295)
+            if g.cover and g.cover != "-"
+            else icon("sword", self.theme.accent, 64).pixmap(64, 64)
+        )
+        if pix.isNull():
+            pix = icon("sword", self.theme.accent, 64).pixmap(64, 64)
+        cover = label("")
+        cover.setPixmap(
+            pix.scaled(246, 300, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        )
+        self.info.addWidget(cover, 0, Qt.AlignCenter)
+        title = label(g.title, "brand")
+        title.setWordWrap(True)
+        self.info.addWidget(title)
+        self.info.addWidget(label(g.label, "hint"))
+        play = self.btn("▶   " + self.T("Play"), self.play, "", "primary")
+        play.setEnabled(not self.task)
+        self.info.addWidget(play)
+        last = (
+            time.strftime("%Y-%m-%d %H:%M", time.localtime(g.last_played))
+            if g.last_played
+            else self.T("Never")
+        )
+        self.info.addWidget(label(self.T("Last played") + "   /   " + last, "hint"))
+        self.info.addWidget(label(str(g.play_count) + " " + self.T("plays"), "hint"))
+        self.info.addWidget(self.btn("Favorite", self.favorite, "star"))
+        self.info.addWidget(self.btn("Properties", self.properties, "settings"))
+        self.info.addStretch()
+
+    def context(self, pos):
+        if not self.grid.itemAt(pos):
+            return
+        if not self.grid.itemAt(pos).isSelected():
+            self.grid.setCurrentItem(self.grid.itemAt(pos))
         menu = QMenu(self)
-        menu.addAction("Play").triggered.connect(lambda: self.launch_item(item))
-        sub = menu.addMenu("Force runner")
-        for key, label in (("", "Automatic"), ("easyrpg", "EasyRPG"),
-                           ("mkxpz", "mkxp-z"), ("nwjs", "NW.js"),
-                           ("nwjs_mv", "NW.js MV"), ("wine", "Wine")):
-            act = sub.addAction(label)
-            act.setCheckable(True)
-            act.setChecked(g.runner_override == key)
-            act.triggered.connect(lambda _=False, k=key: self._override(g, k))
-        menu.addAction("Open folder").triggered.connect(
-            lambda: subprocess.Popen(["xdg-open", g.path]))
-        menu.exec(self.grid.mapToGlobal(pos))
+        for k, slot in self.actions().items():
+            menu.addAction(self.T(k), lambda checked=False, fn=slot: fn())
+            if k == "Remove":
+                break
+        menu.exec(self.grid.viewport().mapToGlobal(pos))
+        menu.deleteLater()
 
-    def _override(self, g, key):
-        g.runner_override = key
-        library.save_index(self.games)
-        self.status.showMessage(f"{g.name}: runner = {key or 'automatic'}")
+    def actions(self):
+        return {
+            "Play": self.play,
+            "Favorite": self.favorite,
+            "Properties": self.properties,
+            "Rename": self.rename,
+            "Open folder": lambda: self.current() and self.open(self.current().path),
+            "Change cover": lambda: self.cover("new"),
+            "Clear cover": lambda: self.cover("clear"),
+            "Regenerate cover": lambda: self.cover("regen"),
+            "Remove": self.remove,
+            "Commands": self.menu,
+            "Help": lambda: self.menu(True),
+            "Search": self.search.setFocus,
+            "Scan": self.rescan,
+            "Add folder": self.add_folder,
+            "Settings": self.settings,
+            "Ignored games": self.restore,
+            "Clean missing entries": self.clean,
+            "Log": lambda: self.open(config.LOG_FILE),
+            "Quit": self.close,
+        }
 
-    def rescan(self):
-        if self.running:
-            self.status.showMessage("Close running games before scanning")
-            return
-        self.games = library.merge(self.games, library.scan(self.cfg))
+    def open(self, path):
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
+            self.error(path)
+
+    def persist(self):
         library.save_index(self.games)
         self.refresh()
 
-    def add_folder(self):
-        folder = QFileDialog.getExistingDirectory(self, "Games folder")
-        if folder and folder not in self.cfg["library_paths"]:
-            self.cfg["library_paths"].append(folder)
-            config.save(self.cfg)
+    def favorite(self):
+        if self.current():
+            self.current().favorite = not self.current().favorite
+            self.persist()
+
+    def rename(self):
+        g = self.current()
+        if g:
+            name, ok = QInputDialog.getText(
+                self, "RPGLaunch", self.T("Rename"), text=g.title
+            )
+            if ok:
+                g.alias = name.strip()
+                self.persist()
+
+    def cover(self, mode):
+        g = self.current()
+        if not g:
+            return
+        path = "-"
+        if mode == "new":
+            path = QFileDialog.getOpenFileName(
+                self, self.T("Change cover"), "", "Images (*.png *.jpg *.jpeg *.webp)"
+            )[0]
+            if not path:
+                return
+            if not QImageReader(path).canRead():
+                self.error(path)
+                return
+        elif mode == "regen":
+            path = str(covers.extract(Path(g.path), g.engine, g.gid, True))
+        g.cover = path
+        image.cache_clear()
+        self.persist()
+
+    def remove(self, rows=None):
+        if self.task:
+            self.error(self.T("Close the game or finish scanning first."))
+            return
+        clean = rows is not None
+        if not clean:
+            rows = [self.lookup[i.data(ROLE)] for i in self.grid.selectedItems()]
+        if not rows:
+            self.statusBar().showMessage(self.T("No matches"))
+            return
+        if Entries(self, rows).exec():
+            if not clean and self.cfg["ui"]["remove"] == "ignore":
+                library.save_ignored(library.ignored() + rows)
+            self.games = catalog.exclude(self.games, rows)
+            self.persist()
+
+    def clean(self):
+        self.remove([g for g in self.games if not Path(g.path).is_dir()])
+
+    def restore(self):
+        if self.task:
+            return
+        rows = library.ignored()
+        d = Entries(self, rows, True)
+        if d.exec():
+            chosen = [rows[i.row()] for i in d.items.selectedIndexes()]
+            library.save_ignored(catalog.exclude(rows, chosen))
+            self.games = library.merge(self.games, chosen)
+            self.persist()
+
+    def start_work(self, fn, finish):
+        self.task = finish
+
+        def worker():
+            try:
+                result = fn()
+            except Exception as exc:
+                self.done.emit(None, str(exc))
+                return
+            self.done.emit(result, None)
+
+        threading.Thread(target=worker, daemon=False).start()
+
+    def finish(self, value, err):
+        callback, self.task = self.task, None
+        self.scan.setText("  " + self.T("Scan"))
+        self.running = None
+        if err is not None:
+            self.refresh()
+            self.error(err)
+        else:
+            callback(value)
+
+    def play(self):
+        g = self.current()
+        if self.task or not g:
+            return
+        cfg = copy.deepcopy(self.cfg)
+        self.running = copy.deepcopy(g)
+
+        def finished(result):
+            game, code = result
+            for field in ("last_played", "play_count", "runner", "last_exit_code"):
+                setattr(g, field, getattr(game, field))
+            self.persist()
+            if code:
+                self.error(f"{g.title}: {code}")
+
+        self.start_work(
+            lambda: (self.running, launcher.run(self.running, cfg)), finished
+        )
+        self.refresh()
+
+    def rescan(self):
+        if self.task:
+            if not self.running:
+                self.stop.set()
+            return
+        self.stop.clear()
+        self.scan.setText(self.T("Cancel"))
+        cfg = copy.deepcopy(self.cfg)
+        n = 0
+
+        def visit(_):
+            nonlocal n
+            n += 1
+            if n % 16 == 1:
+                self.progress.emit(n)
+            return not self.stop.is_set()
+
+        def scan():
+            rows = library.scan(cfg, visit)
+            for g in rows:
+                if self.stop.is_set():
+                    break
+                try:
+                    g.cover = str(covers.extract(Path(g.path), g.engine, g.gid))
+                except Exception as exc:
+                    config.warn(g.path, exc)
+            return rows
+
+        def finished(rows):
+            if not self.stop.is_set():
+                self.games = library.merge(self.games, rows)
+                self.persist()
+            else:
+                self.refresh()
+
+        self.start_work(scan, finished)
+
+    def add_folder(self, path=None):
+        if self.task:
+            return
+        folder = path or QFileDialog.getExistingDirectory(self, self.T("Add folder"))
         if folder:
+            if folder not in self.cfg["library_paths"]:
+                self.cfg["library_paths"].append(folder)
+                config.save(self.cfg)
             self.rescan()
+
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls() and e.mimeData().urls()[0].isLocalFile():
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        folder = e.mimeData().urls()[0].toLocalFile()
+        if Path(folder).is_dir():
+            self.add_folder(folder)
+            e.acceptProposedAction()
+
+    def closeEvent(self, e):
+        if self.task:
+            e.ignore()
+            self.error(self.T("Close the game or finish scanning first."))
+        else:
+            e.accept()
+
+    def menu(self, help_only=False):
+        from .ui.palette import Palette
+
+        Palette(self, help_only).exec()
+
+    def settings(self):
+        from .ui.settings import Settings
+
+        if Settings(self).exec():
+            self.build()
+
+    def properties(self):
+        from .ui.settings import Properties
+
+        if self.current():
+            Properties(self, self.current()).exec()
+
+    def bindings(self):
+        from PySide6.QtGui import QShortcut, QKeySequence
+
+        actions = self.actions()
+        for name, seq in self.cfg["ui"]["shortcuts"].items():
+            if seq and name in actions:
+                local = name in ("Play", "Remove", "Rename", "Favorite", "Properties")
+                key = QShortcut(
+                    QKeySequence(seq), self.grid if local else self.centralWidget()
+                )
+                key.setContext(Qt.WidgetShortcut if local else Qt.WindowShortcut)
+                key.setAutoRepeat(False)
+                key.activated.connect(actions[name])
+        self.grid.setFocus()
+        QTimer.singleShot(0, self.fit)
 
 
 def main(cfg):
     app = QApplication([])
+    app.setStyle("Fusion")
     win = Window(cfg)
-    win.show()
+    sys.excepthook = lambda typ, e, tb: win.error(e)
+    win.showMaximized() if cfg["ui"]["maximized"] else win.show()
     return app.exec()

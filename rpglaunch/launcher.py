@@ -72,8 +72,19 @@ def prepare(game, cfg, log, dry=False, avail=None):
 def run(game, cfg, wait=True):
     from . import profiles
     cfg = profiles.apply(cfg, game.gid)
+    previous = game.runner_override
+    game.runner_override = profiles.selected(cfg, game)
+    try:
+        return _supervised(game, cfg, wait)
+    finally:
+        game.runner_override = previous
+
+
+def _supervised(game, cfg, wait):
+    from . import profiles
     log, fh = _logger()
     session = guard = backup = target = None
+    proc = None
     try:
         # mkxp-z reads a single configuration beside its binary.
         avail = available_runners(cfg)
@@ -115,6 +126,7 @@ def run(game, cfg, wait=True):
         if not plan.argv:
             log(f"[{game.gid}] not launched: {plan.reason}")
             return -1
+        profiles.extras(plan, cfg, game.gid)
         log(f"[{game.gid}] exec cwd={plan.cwd} argv={plan.argv}")
         if plan.runner == runners.EASYRPG:
             log(plan.reason)
@@ -135,7 +147,12 @@ def run(game, cfg, wait=True):
         if not wait:
             return 0
         if watch:
-            easy_backend.monitor(proc, fh, game.gid, log)
+            try:
+                easy_backend.monitor(proc, fh, game.gid, log)
+            except Exception as exc:
+                log(f'monitor: {exc}')
+                if proc.stdout:
+                    proc.stdout.close()
         code = proc.wait()
         game.last_exit_code = code
         if offset is not None:
@@ -148,12 +165,16 @@ def run(game, cfg, wait=True):
         game.last_exit_code = -1
         return -1
     finally:
+        # Never release a shared mkxp.json while a supervised process is alive.
+        if guard is not None and proc is not None and proc.poll() is None:
+            proc.wait()
         if backup is not None:
             try:
                 os.replace(backup, target)
             except OSError as exc:
                 log(f"Restore mkxp.json manually from {backup}: {exc}")
         if guard is not None:
+            # Keep the lock until restoration has completed, including error paths.
             guard.close()
         if session:
             try:

@@ -1,6 +1,7 @@
 """XDG configuration. Standard library only."""
 import json
 import os
+from . import shortcuts
 from pathlib import Path
 
 APP = "rpglaunch"
@@ -33,6 +34,7 @@ MKXPZ_URLS = [
 
 DEFAULTS = {
     "profiles": {},
+    "preferred": {k: "" for k in ("rm2k", "rm2k3", "rmxp", "rmvx", "rmvxace", "rmmv", "rmmz")},
     "soundfont": "",
     "audio": {"auto_soundfont": True, "convert": True, "force": []},
     "easyrpg": {"encoding": "", "backend": "auto", "warn_formats": True,
@@ -52,7 +54,10 @@ DEFAULTS = {
              "zeus": True, "appdata": False, "font_sub": [], "fmod_fallback": True,
              "win_resizable": True, "fullscreen": False,
              "force_egl": True},
-    "ui": {"cover_w": 180, "cover_h": 240, "theme": "dark"},
+    "ui": {"shortcuts": shortcuts.DEFAULTS, "cover_w": 180, "cover_h": 240, "theme": "dark",
+           "language": "en", "view": "grid", "order": "name",
+           "accent": "amber", "density": "normal", "maximized": False,
+           "reduce_motion": False, "remove": "ignore"},
 }
 
 
@@ -76,26 +81,72 @@ def ensure_dirs():
         folder.mkdir(parents=True, exist_ok=True)
 
 
+PROBLEMS = []
+LIMITS = {'cover_w': (110, 320), 'cover_h': (140, 420), 'scan_max_depth': (0, 64),
+          'min_bytes': (0, 2147483647)}
+OPTIONS = {'theme': ['dark', 'light', 'system'], 'language': ['en', 'pt-BR'],
+           'view': ['grid', 'list'], 'order': ['name', 'recent', 'plays', 'engine', 'added'],
+           'accent': ['amber', 'mint'], 'density': ['normal', 'compact'],
+           'remove': ['ignore', 'once'], 'backend': ['auto', 'system', 'flatpak']}
+
+
+def validate(user, base=None):
+    base = DEFAULTS if base is None else base
+    if not isinstance(user, dict):
+        raise ValueError('expected JSON object')
+    result = _deep_merge(base, user)
+    for k, d in base.items():
+        v = result[k]
+        if type(v) is not type(d) or (isinstance(v, list) and
+                                     not all(isinstance(i, str) for i in v)):
+            raise ValueError(k)
+        if k in LIMITS and not LIMITS[k][0] <= v <= LIMITS[k][1]:
+            raise ValueError(k)
+        if k in OPTIONS and v not in OPTIONS[k]:
+            raise ValueError(k)
+        if isinstance(d, dict) and d:
+            result[k] = validate(v, d)
+    if base is DEFAULTS:
+        from .profiles import check
+        check(result)
+        pair = shortcuts.conflicts({k:result['ui']['shortcuts'][k] for k in shortcuts.DEFAULTS})
+        if pair:
+            raise ValueError(pair)
+    return result
+
+
+def warn(path, exc):
+    import warnings
+    message = f'{path}: {exc}'
+    PROBLEMS.append(message)
+    warnings.warn(message)
+
+
 def load():
     ensure_dirs()
     if not CONFIG_FILE.exists():
         save(DEFAULTS)
         return _copy(DEFAULTS)
     try:
-        user = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        return validate(json.loads(CONFIG_FILE.read_text(encoding='utf-8')))
+    except (OSError, ValueError, RecursionError) as exc:
+        warn(CONFIG_FILE, exc)
         return _copy(DEFAULTS)
-    if not isinstance(user, dict):
-        return _copy(DEFAULTS)
-    for key, default in DEFAULTS.items():
-        if key in user and not isinstance(user[key], type(default)):
-            user.pop(key)
-    return _deep_merge(DEFAULTS, user)
+
+
+def atomic(path, data):
+    import tempfile
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
 
 
 def save(cfg):
     ensure_dirs()
-    tmp = CONFIG_FILE.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False),
-                   encoding="utf-8")
-    tmp.replace(CONFIG_FILE)
+    atomic(CONFIG_FILE, json.dumps(cfg, indent=2, ensure_ascii=False).encode())

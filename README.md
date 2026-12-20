@@ -1,5 +1,9 @@
 # RPGLaunch
 
+## Atlas desktop (unreleased)
+
+Run `./rpgl gui` with PySide6. Use Ctrl+K for commands, Ctrl+, for settings, F1 for editable bindings. See [Atlas](docs/ATLAS.md) for profiles, removal, recovery and offscreen checks. Tk remains a reduced fallback.
+
 RPGLaunch is a Linux launcher for RPG Maker games (2000, 2003, XP, VX, VX Ace, MV, MZ). It detects the engine, chooses a native runner first, prepares runtime and audio settings, and lets you override the runner per game.
 
 The version number lives in `rpglaunch/__init__.py` (`__version__`), and tagged releases are on [GitHub Releases](https://github.com/RyanHPC/rpglaunch/releases). Check the local code version with:

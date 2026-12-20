@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
-from . import config, detect
+from . import config, detect, catalog
 
 SKIP_DIRS = {".git", "__pycache__", "node_modules", ".rpgl", "save",
              "saves", "wineprefix"}
@@ -31,6 +31,15 @@ class Game:
     play_count: int = 0
     last_exit_code: object = None
 
+    alias: str = ''
+    favorite: bool = False
+    added: float = field(default_factory=time.time)
+    memo: str = ''
+
+    @property
+    def title(self):
+        return self.alias or self.name
+
     @property
     def label(self):
         return detect.ENGINE_LABEL.get(self.engine, "Unknown")
@@ -54,14 +63,14 @@ def pretty_name(path):
     return " ".join(raw.split()) or Path(path).name
 
 
-def scan_root(root, max_depth, min_bytes):
+def scan_root(root, max_depth, min_bytes, visit=None):
     found = []
     root = Path(root).expanduser().resolve()
     if not root.is_dir():
         return found
 
     def walk(folder, depth):
-        if depth > max_depth:
+        if depth > max_depth or (visit and not visit(folder)):
             return
         det = detect.detect(folder)
         if det.ok:
@@ -89,49 +98,74 @@ def scan_root(root, max_depth, min_bytes):
     return found
 
 
-def scan(cfg):
+def scan(cfg, visit=None):
     out, seen = [], set()
     for raw in cfg["library_paths"]:
         for g in scan_root(Path(raw), cfg["scan_max_depth"],
-                           cfg["movies"]["min_bytes"]):
+                           cfg["movies"]["min_bytes"], visit):
             if g.gid not in seen:
                 seen.add(g.gid)
                 out.append(g)
     return out
 
 
-def load_index():
-    if not config.LIBRARY_FILE.exists():
+def read_rows(path):
+    if not path.exists():
         return []
+    games = {}
     try:
-        raw = json.loads(config.LIBRARY_FILE.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    rows = raw.get("games") if isinstance(raw, dict) else None
-    games = []
-    if isinstance(rows, list):
+        rows = json.loads(path.read_text(encoding='utf-8'))['games']
+        if not isinstance(rows, list):
+            raise ValueError('games')
         for row in rows:
-            if isinstance(row, dict) and all(isinstance(row.get(k), str)
-                    for k in ("gid", "name", "path", "engine")):
-                games.append(Game.from_dict(row))
-    return games
+            try:
+                g = Game.from_dict(row)
+                for k, spec in Game.__dataclass_fields__.items():
+                    value = getattr(g, k)
+                    if spec.type is float:
+                        if not isinstance(value, (int, float)) or not 0 <= value < 253402300800:
+                            raise ValueError(k)
+                    elif not isinstance(value, spec.type):
+                        raise ValueError(k)
+                if not g.gid or '/' in g.gid or not g.path or chr(0) in g.path:
+                    raise ValueError('invalid identity')
+                games[g.gid] = g
+            except (ValueError, TypeError, AttributeError) as exc:
+                config.warn(path, exc)
+    except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
+        config.warn(path, exc)
+    return list(games.values())
+
+
+def ignored():
+    return read_rows(config.LIBRARY_FILE.with_name('ignored.json'))
+
+
+def save_ignored(rows):
+    config.ensure_dirs()
+    config.atomic(config.LIBRARY_FILE.with_name('ignored.json'),
+                  json.dumps({'games': [g.to_dict() for g in rows]}, indent=2).encode())
+
+
+def load_index():
+    return catalog.exclude(read_rows(config.LIBRARY_FILE), ignored())
 
 
 def save_index(games):
     config.ensure_dirs()
-    payload = {"version": 1, "updated": time.time(),
-               "games": [g.to_dict() for g in games]}
-    tmp = config.LIBRARY_FILE.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False),
-                   encoding="utf-8")
-    tmp.replace(config.LIBRARY_FILE)
+    payload = {'version': 1, 'updated': time.time(),
+               'games': [g.to_dict() for g in catalog.exclude(games, ignored())]}
+    config.atomic(config.LIBRARY_FILE, json.dumps(payload, indent=2, ensure_ascii=False).encode())
 
 
 def merge(old, new):
+    blocked = ignored()
+    old, new = catalog.exclude(old, blocked), catalog.exclude(new, blocked)
     by_id = {g.gid: g for g in old}
     for g in new:
         prev = by_id.get(g.gid)
         if prev:
+            g.alias, g.favorite, g.added, g.memo = prev.alias, prev.favorite, prev.added, prev.memo
             g.runner_override = prev.runner_override
             g.last_played = prev.last_played
             g.play_count = prev.play_count

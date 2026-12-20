@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased] — Atlas
+
+- Qt library with list/grid, search, filters, favorites, aliases, details and user covers.
+- Index-only removal with confirmation and persistent exclusions. Background scan and cancellation in Qt.
+- Searchable settings, game overrides, local diagnostics, shortcuts and command palette.
+- Unique atomic XDG writes, nested validation and supervised sessions. No detection or runner algorithm changes. See [limits](docs/ATLAS.md).
+
 Notable changes per release. The current code version is defined in `rpglaunch/__init__.py` (`__version__`).
 
 ## [0.1.8] - 2026-12-20

@@ -136,10 +136,10 @@ def candidates(game_path, engine, skip_rtp=True):
                                       p.name.lower()))
 
 
-def extract(game_path, engine, gid):
+def extract(game_path, engine, gid, refresh=False):
     config.ensure_dirs()
     out = config.COVER_DIR / f"{gid}.png"
-    if out.exists():
+    if out.exists() and not refresh:
         return out
     for c in candidates(game_path, engine):
         ext = c.suffix.lower()
@@ -147,16 +147,16 @@ def extract(game_path, engine, gid):
             if ext == ".xyz":
                 data = decode_xyz(c)
                 if data:
-                    out.write_bytes(data)
+                    config.atomic(out, data)
                     return out
             elif ext == ".png":
-                out.write_bytes(c.read_bytes())
+                config.atomic(out, c.read_bytes())
                 return out
             else:
                 alt = config.COVER_DIR / f"{gid}{ext}"
-                alt.write_bytes(c.read_bytes())
+                config.atomic(alt, c.read_bytes())
                 return alt
         except OSError:
             continue
-    out.write_bytes(placeholder(Path(game_path).name))
+    config.atomic(out, placeholder(Path(game_path).name))
     return out

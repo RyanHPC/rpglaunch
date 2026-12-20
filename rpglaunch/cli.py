@@ -175,7 +175,7 @@ def cmd_run(args, cfg):
             return 1
         from . import audio, runners
         runner, why = runners.choose(game.engine, game.has_movies,
-                                     args.runner or game.runner_override,
+                                     args.runner or profiles.selected(cfg, game),
                                      launcher.available_runners(cfg))
         print(f"{game.engine}: {why}")
         try:
@@ -188,13 +188,17 @@ def cmd_run(args, cfg):
     if getattr(args, "fix_asset_names", False):
         cfg = {**cfg, "easyrpg": {**cfg.get("easyrpg", {}), "fix_asset_names": True}}
     saved_override = game.runner_override
+    game.runner_override = args.runner or profiles.selected(cfg, game)
     if args.runner:
-        game.runner_override = args.runner
+        cfg = config._copy(cfg)
+        cfg.setdefault('profiles', {}).setdefault(game.gid, {})['runner'] = args.runner
 
     if args.dry_run:
         plan = launcher.prepare(
             game, cfg, lambda m: print("  ", m), dry=True
         )
+        if plan.argv:
+            profiles.extras(plan, cfg, game.gid)
         print(json.dumps({
             "runner": plan.runner,
             "argv": plan.argv,

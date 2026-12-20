@@ -1,0 +1,162 @@
+"""English keys also serve as fallbacks."""
+
+PT = dict(
+    zip(
+        """Library|All games|Favorites|Recently played|ENGINES|COLLECTION|Search games…|Scan|Add folder|Settings|Name|Last played|Most played|Engine|Date added|Grid|List|Play|Properties|Rename|Favorite|Remove|Open folder|Change cover|Clear cover|Regenerate cover|Ignored games|Restore|Clean missing entries|Nothing here yet|Drop a game folder here to begin.|games|plays|Never|Close the game or finish scanning first.|Playing|Cancel|Folders|Confirm removal|Only the index changes. Game files and saves stay in place.|No matches|Search|Commands|Log|Quit|Help|Details|Appearance|Runners|Audio|Movies|Shortcuts|Diagnostics|Save|Reset section|Reset all|Import|Export|Open config|Copy log|Detect|Search settings…|Inherited|Override|Conflict|Notes|Theme|Language|Cover width|Cover height|Order|View|Accent|Density|Maximized|Reduce motion|Scan max depth|Library paths|Close|Reset|Modified|Remove from library|Removal policy|Ready|Select game|Extra arguments|Environment|Select|Add|Default|No ignored games|Clear filters""".split(
+            "|"
+        ),
+        """Biblioteca|Todos os jogos|Favoritos|Recentes|ENGINES|COLEÇÃO|Buscar jogos…|Escanear|Adicionar pasta|Configurações|Nome|Último acesso|Mais jogados|Engine|Data de adição|Grade|Lista|Jogar|Propriedades|Renomear|Favoritar|Remover|Abrir pasta|Trocar capa|Limpar capa|Regenerar capa|Jogos ignorados|Restaurar|Limpar entradas ausentes|Sua próxima aventura|Arraste uma pasta de jogos para começar.|jogos|partidas|Nunca|Feche o jogo ou finalize a busca primeiro.|Jogando|Cancelar|Pastas|Confirmar remoção|Só o índice muda. Arquivos e saves ficam no lugar.|Nenhum resultado|Buscar|Comandos|Log|Sair|Ajuda|Detalhes|Aparência|Runners|Áudio|Vídeos|Atalhos|Diagnóstico|Salvar|Restaurar seção|Restaurar tudo|Importar|Exportar|Abrir config|Copiar log|Detectar|Buscar configurações…|Herdado|Sobrescrever|Conflito|Notas|Tema|Idioma|Largura da capa|Altura da capa|Ordenação|Visualização|Destaque|Densidade|Iniciar maximizado|Reduzir movimento|Profundidade máxima|Pastas da biblioteca|Fechar|Restaurar|Modificado|Remover da biblioteca|Ao remover|Pronto|Selecione um jogo|Argumentos extras|Ambiente|Selecionar|Adicionar|Padrão|Nenhum jogo ignorado|Limpar filtros""".split(
+            "|"
+        ),
+    )
+)
+
+
+def translate(cfg, key):
+    return PT.get(key, key) if cfg["ui"]["language"] == "pt-BR" else key
+
+
+PT.update(
+    {
+        "Cover w": "Largura das capas",
+        "Cover h": "Altura das capas",
+        "Remove policy": "Ao remover",
+        "Fullscreen": "Tela cheia",
+        "Win resizable": "Redimensionar janela",
+        "Smooth scaling": "Escala suave",
+        "Fixed aspect ratio": "Proporção fixa",
+        "Font sub": "Substituir fontes",
+        "Force egl": "Forçar EGL",
+        "Encoding": "Codificação",
+        "Fix asset names": "Corrigir nomes de arquivos",
+        "Warn formats": "Avisar sobre formatos",
+        "Auto soundfont": "SoundFont automático",
+        "Convert": "Converter",
+        "Force": "Forçar",
+        "Normalize": "Normalizar",
+        "Keep originals": "Manter originais",
+        "Min bytes": "Mínimo em bytes",
+        "Enabled": "Ativo",
+        "Prefix": "Prefixo",
+        "Locale": "Localidade",
+        "Preferred": "Preferências",
+        "dark": "Escuro",
+        "light": "Claro",
+        "system": "Sistema",
+        "amber": "Âmbar",
+        "mint": "Menta",
+        "normal": "Normal",
+        "compact": "Compacta",
+        "grid": "Grade",
+        "list": "Lista",
+        "recent": "Recentes",
+        "name": "Nome",
+        "engine": "Engine",
+        "added": "Adição",
+        "ignore": "Ignorar nas buscas",
+        "once": "Só desta vez",
+        "Trust this file? Paths, arguments and environment affect execution.": "Confia neste arquivo? Caminhos, argumentos e ambiente afetam a execução.",
+    }
+)
+
+HELP = {
+    "theme": (
+        "Paper, ink or desktop preference",
+        "Papel, tinta ou preferência do sistema",
+    ),
+    "language": ("Applies after saving", "Aplicado após salvar"),
+    "view": ("Initial library layout", "Organização inicial da biblioteca"),
+    "accent": ("Selection and main action", "Seleção e ação principal"),
+    "density": ("Space between controls", "Espaço entre controles"),
+    "reduce_motion": ("Disable panel fade", "Desativa a transição do painel"),
+    "remove": ("Always asks before removal", "Sempre pede confirmação"),
+    "library_paths": (
+        "Separate paths with semicolons",
+        "Separe caminhos com ponto e vírgula",
+    ),
+    "scan_max_depth": (
+        "0 scans only the chosen folder",
+        "0 verifica apenas a pasta escolhida",
+    ),
+    "order": ("Default sort key", "Ordenação inicial"),
+    "encoding": ("Blank for automatic detection", "Em branco para detecção automática"),
+    "soundfont": ("MIDI instrument bank (.sf2)", "Banco de instrumentos MIDI (.sf2)"),
+    "backend": ("EasyRPG source", "Origem do EasyRPG"),
+    "args": ("Quoted arguments, no shell", "Argumentos entre aspas, sem shell"),
+    "env": ("JSON object of strings", "Objeto JSON de textos"),
+    "runner": ("Automatic keeps native priority", "Automático prioriza o nativo"),
+}
+HELP.update(
+    {
+        "cover_w": ("Target width in pixels", "Largura de referência em pixels"),
+        "cover_h": ("Height in pixels", "Altura em pixels"),
+        "maximized": (
+            "Open with all available space",
+            "Abrir ocupando a área disponível",
+        ),
+        "fix_asset_names": (
+            "Resolve misdecoded asset names",
+            "Resolver nomes com codificação incorreta",
+        ),
+        "warn_formats": (
+            "Report incompatible media",
+            "Avisar sobre mídia incompatível",
+        ),
+        "smooth_scaling": ("Filter enlarged pixel art", "Suavizar pixels ampliados"),
+        "fixed_aspect_ratio": (
+            "Avoid stretching the image",
+            "Evitar deformar a imagem",
+        ),
+        "win32_compat": ("Enable Win32API shims", "Ativar adaptações de Win32API"),
+        "legacy_rgss": (
+            "Include XP and VX in compatibility mode",
+            "Estender compatibilidade a XP e VX",
+        ),
+        "zeus": ("Zeus compatibility wrapper", "Compatibilidade com Zeus"),
+        "appdata": ("AppData compatibility option", "Opção de compatibilidade AppData"),
+        "font_sub": (
+            "Font pairs separated by semicolons",
+            "Pares de fontes separados por ;",
+        ),
+        "fmod_fallback": (
+            "Use RGSS audio fallback",
+            "Usar áudio RGSS como alternativa",
+        ),
+        "win_resizable": (
+            "Allow game window resizing",
+            "Permitir redimensionar a janela",
+        ),
+        "fullscreen": ("Start game in full screen", "Abrir o jogo em tela cheia"),
+        "force_egl": ("Request EGL graphics backend", "Solicitar renderização via EGL"),
+        "auto_soundfont": ("Look for a local SF2 bank", "Procurar banco SF2 local"),
+        "convert": ("Use compatible cached audio", "Usar áudio compatível em cache"),
+        "force": (
+            "Relative paths separated by semicolons",
+            "Caminhos relativos separados por ;",
+        ),
+        "normalize": (
+            "Video normalization preference",
+            "Preferência de normalização de vídeos",
+        ),
+        "keep_originals": (
+            "Retention preference for source media",
+            "Preferência de retenção dos originais",
+        ),
+        "min_bytes": (
+            "Ignore smaller movie files",
+            "Ignorar vídeos menores que este tamanho",
+        ),
+        "nwjs": (
+            "Resolve case mismatches for web games",
+            "Resolver diferenças de caixa nos jogos web",
+        ),
+        "rgss": (
+            "RGSS case correction preference",
+            "Preferência de correção de caixa para RGSS",
+        ),
+        "enabled": ("Allow Wine fallback", "Permitir Wine como alternativa"),
+        "prefix": ("Dedicated Wine directory", "Pasta dedicada ao Wine"),
+        "locale": ("Language for Windows programs", "Idioma para programas Windows"),
+        "esync": ("Wine event synchronization", "Sincronização de eventos do Wine"),
+    }
+)
