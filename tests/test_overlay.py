@@ -16,6 +16,6 @@ class Overlay(unittest.TestCase):
     @unittest.skipUnless(shutil.which('ruby'), 'requires ruby')
     def test_native_windows(self):
         import os
-        for version in ('2', '3'):
+        for version in ('1', '2', '3'):
             subprocess.run(['ruby', str(Path(__file__).with_name('windows.rb'))],
                            env={**os.environ, 'RGSS': version}, check=True, timeout=10)

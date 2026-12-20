@@ -133,12 +133,6 @@ module RPGLaunchSpeed
     end
   end
 
-  def owned(item)
-    $game_party.item_number(item)
-  end
-  def add(item,n)
-    $game_party.gain_item(item,n)
-  end
   def confirm
     return back if @list[@row] == 'Cancel'
     case @page

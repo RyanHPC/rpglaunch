@@ -42,6 +42,14 @@ Item = Struct.new(:id,:name)
 $data_items = [nil] + (1..80).map { |i| Item.new(i,"Potion #{i}") }
 $data_system = Struct.new(:switches,:variables).new([nil,'Door'],[nil,'Count'])
 $game_switches, $game_variables = [nil,false], [nil,8]
+if ENV['RGSS'] == '1'
+  class Party
+    alias actors members
+    undef members
+    def item_number(id); raise unless id.is_a?(Integer); item ? item.last : 0; end
+    def gain_item(id,n); self.item = [id,n]; end
+  end
+end
 ENV['RPGL_SPEED'] = 'v1:F7:F8:4x:1:F6:F10:0:toolbar:2:0:pt-BR'
 require_relative '../rpglaunch/speed'
 def tap(*keys)

@@ -1,4 +1,5 @@
 class Window_Selectable
+  attr_writer :contents
   attr_accessor :index,:z,:visible,:width,:height,:y
   def initialize(*); @height = 120; $windows << self; end
   def disposed?; @disposed; end

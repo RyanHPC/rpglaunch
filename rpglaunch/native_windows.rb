@@ -1,5 +1,23 @@
 # Resolve game classes lazily: the preload runs before Scripts.rvdata2.
 module RPGLaunchSpeed
+  def xp?
+    $game_party.respond_to?(:actors) && !$game_party.respond_to?(:members)
+  end
+
+  def category
+    {items: :item,weapons: :weapon,armors: :armor}.fetch(@page == :number ? @parent : @page)
+  end
+
+  def owned(item)
+    return $game_party.item_number(item) unless xp?
+    $game_party.public_send("#{category}_number",item.id)
+  end
+
+  def add(item,n)
+    return $game_party.gain_item(item,n) unless xp?
+    $game_party.public_send("gain_#{category}",item.id,n)
+  end
+
   def command_window(labels,width)
     unless Window_Command.method_defined?(:add_command)
       return Window_Command.new(width,labels)
@@ -26,6 +44,14 @@ module RPGLaunchSpeed
     list = Window_Selectable.new(0,0,width,height)
     list.instance_variable_set(:@column_max,1)
     list.instance_variable_set(:@item_max,data.length)
+    if xp?
+      list.contents = Bitmap.new(width-32,32*data.length)
+      data.each_with_index do |item,i|
+        list.draw_item_name(item,0,i*32)
+        list.contents.draw_text(0,i*32,width-32,32,owned(item).to_s,2)
+      end
+      return list
+    end
     list.create_contents
     data.each_with_index do |item,i|
       rect = list.item_rect(i)
@@ -37,9 +63,11 @@ module RPGLaunchSpeed
 
   def shop_window(width,height)
     klass = Class.new(Window_ShopNumber) { define_method(:window_width) { width } }
-    win = klass.new(0,Graphics.height-height,height)
+    win = xp? ? klass.new : klass.new(0,Graphics.height-height,height)
+    win.y = Graphics.height-height
+    win.height = height
     win.width = width
-    win.create_contents
+    xp? ? win.contents = Bitmap.new(width-32,height-32) : win.create_contents
     win.set(@item,@max,0)
     win
   end
