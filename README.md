@@ -1,8 +1,8 @@
 # RPGLaunch
 
-## Experimental speed controls
+## Experimental in-game tools
 
-Opt in via Ctrl+K → Cheats. Back up first. See [engine support and limitations](docs/CHEATS.md).
+F6 opens a modal toolbar, F10 opens cheats, F7 cycles speed and F8 holds turbo (mkxp-z and standard NW projects). Opt in via Ctrl+K → Cheats. Back up first. See [engine support and limitations](docs/CHEATS.md).
 
 ## Atlas desktop (unreleased)
 

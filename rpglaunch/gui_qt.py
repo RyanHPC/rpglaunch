@@ -387,6 +387,7 @@ class Window(QMainWindow):
             "Scan": self.rescan,
             "Add folder": self.add_folder,
             "Settings": self.settings,
+            "In-game shortcuts": lambda: self.settings("shortcuts"),
             "Cheats": lambda: self.settings("cheats"),
             "Cheat diagnostics": self.cheat_diagnostics,
             "Ignored games": self.restore,
@@ -588,7 +589,7 @@ class Window(QMainWindow):
         from .ui.settings import Settings, GROUPS
 
         dialog = Settings(self)
-        if section == 'cheats':
+        if section in ('cheats', 'shortcuts'):
             dialog.nav.setCurrentRow(list(GROUPS.values()).index(section))
         if dialog.exec():
             self.build()

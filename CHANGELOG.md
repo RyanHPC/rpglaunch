@@ -2,7 +2,7 @@
 
 ## [Unreleased] — Atlas
 
-- Opt-in speed targets for mkxp-z and NW.js, EasyRPG TestPlay, standard-save snapshots, per-game controls and Qt diagnostics. Experimental; no live inventory editor.
+- Opt-in speed targets for mkxp-z and NW.js, EasyRPG TestPlay, standard-save snapshots, per-game controls and Qt diagnostics. Experimental: modal toolbar, native RGSS and HTML party/inventory menus, logical frame stride, transient notifications and configurable in-game shortcuts. No standalone save editor.
 
 - Qt library with list/grid, search, filters, favorites, aliases, details and user covers.
 - Index-only removal with confirmation and persistent exclusions. Background scan and cancellation in Qt.

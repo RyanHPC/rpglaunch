@@ -162,6 +162,12 @@ HELP.update(
 )
 
 PT.update({
+    'Toolbar key': 'Mostrar barra', 'Menu key': 'Abrir menu (auto: F10 se livre)',
+    'Toolbar visible': 'Iniciar com barra aberta', 'Speed indicator': 'Modo do indicador',
+    'Toast seconds': 'Duração do aviso (s)', 'In-game shortcuts': 'Atalhos no jogo',
+    'toolbar': 'Barra ou aviso se oculta', 'toast': 'Aviso', 'both': 'Ambos', 'off': 'Desligado',
+    'mkxp-z: toolbar, speed and RGSS menu': 'mkxp-z: barra, velocidade e menu RGSS',
+    'NW.js: toolbar, speed and menu • standard projects': 'NW.js: barra, velocidade e menu • projetos padrão',
     'Cheats': 'Cheats', 'Enable cheats': 'Ativar cheats',
     'Cycle speed': 'Alternar velocidade', 'Hold turbo': 'Segurar para turbo',
     'Turbo factor': 'Fator do turbo', 'Speed hud': 'Indicador de velocidade',
@@ -179,6 +185,9 @@ HELP.update({
     'cycle_speed': ('mkxp-z / NW.js • 1x → 2x → 3x → 4x',)*2,
     'hold_turbo': ('Release to return to the selected rate.', 'Solte para voltar à velocidade selecionada.'),
     'turbo_factor': ('Target while holding turbo.', 'Velocidade desejada enquanto segura a tecla.'),
+    'toolbar_key': ('Toggle the in-game toolbar.', 'Alterna a barra no jogo.'),
+    'menu_key': ('Auto: first free of F10, F9, F11, Tab.', 'Auto: primeira livre entre F10, F9, F11, Tab.'),
+    'speed_indicator': ('Toolbar falls back to a toast when hidden.', 'Barra oculta usa aviso curto. Requer indicador ligado.'),
     'speed_hud': ('Show the multiplier over the game.', 'Mostrar o multiplicador sobre o jogo.'),
     'test_play': ('EasyRPG only. Cheats required. F9 edits game state!', 'Só EasyRPG. Requer cheats. F9 altera o estado do jogo!'),
 })

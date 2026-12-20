@@ -1,77 +1,338 @@
-# mkxp-z preload; no dependency on the game's Scene classes.
+# Loaded before the game's scripts. No scene replacement, files or threads.
 module RPGLaunchSpeed
-  def self.log(message)
+  extend self
+  def log(message)
     STDERR.puts("[rpgl-speed] #{message}")
   rescue StandardError
     nil
   end
 
-  def self.install
-    spec = ENV['RPGL_SPEED'].to_s
-    match = /\Av1:(F[789]|F1[01]|Tab):(F[789]|F1[01]|Tab):([234])x:([01])\z/.match(spec)
-    return log('invalid v1 configuration') unless match
-    return log('Input.pressex? unavailable') unless Input.respond_to?(:pressex?)
-    @cycle, @hold = match[1].upcase.to_sym, match[2].upcase.to_sym
-    @factor, @hud = match[3].to_i, match[4] == '1'
-    @locked = 1
+  def install
+    return if @installed
+    v, cycle, hold, factor, hud, bar, wand, show, mode, seconds = ENV['RPGL_SPEED'].to_s.split(':')
+    return log('invalid contract') unless v == 'v1' && Input.respond_to?(:pressex?)
+    @cycle, @hold, @bar, @wand = [cycle, hold, bar || 'F6', wand || 'F10'].map { |s| s.upcase.to_sym }
+    @factor = factor.to_i
+    @mode = hud == '1' ? (mode || 'toolbar') : 'off'
+    @duration = (seconds || '2').to_i
+    @initial = show == '1'
+    @keys = {}
+    @locked = @rate = 1
+    @skip = @index = @actor = 0
+    @installed = true
     Graphics.singleton_class.prepend(Frame)
-    log(spec)
+    log("installed #{@bar} #{@wand} mode=#{@mode}")
   rescue StandardError => e
     log(e.message)
   end
 
-  def self.display(rate)
-    return unless @hud
-    if rate == 1
-      @sprite.visible = false if @sprite && !@sprite.disposed?
-      return
-    end
-    if !@sprite || @sprite.disposed?
-      @sprite = Sprite.new
-      @sprite.z = 99999
-      @sprite.x = @sprite.y = 8
-      @sprite.bitmap = Bitmap.new(68, 32)
-    end
-    image = @sprite.bitmap
-    image.clear
-    image.fill_rect(0, 0, 68, 32, Color.new(15, 12, 32, 210))
-    image.draw_text(0, 0, 68, 32, "#{rate}x", 1)
-    @sprite.visible = true
-  rescue StandardError => e
-    @hud = false
-    log("HUD: #{e.message}")
+  def edge(k, state = Input.pressex?(k))
+    old = @keys[k]
+    @keys[k] = state
+    state && !old
   end
 
-  def self.tick
-    return if @disabled
-    pressed = Input.pressex?(@cycle)
-    @locked = @locked % 4 + 1 if pressed && !@down
-    @down = pressed
-    rate = Input.pressex?(@hold) ? @factor : @locked
-    current = Graphics.frame_rate
-    @base = current if current != @written
-    return if @rate == rate && current == @written && !(@sprite && @sprite.disposed? && rate > 1 && @hud)
-    target = @base * rate
-    Graphics.frame_rate = target if target != current
-    @written = Graphics.frame_rate
-    @rate = rate
-    display(rate)
-    log("#{rate}x target=#{target} fps=#{@written}")
-  rescue StandardError => e
-    @disabled = true
-    log("disabled: #{e.message}")
-    begin
-      Graphics.frame_rate = @base if @base && Graphics.frame_rate == @written
-      display(1)
-    rescue StandardError => recovery
-      log(recovery.message)
+  def cycle
+    @locked = @locked % 4 + 1
+  end
+
+  def now
+    Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  end
+
+  def rate
+    cycle if edge(@cycle)
+    n = Input.pressex?(@hold) ? @factor : @locked
+    return if @rate == n
+    @rate = n
+    @skip = 0
+    @expires = now + @duration if @mode != 'off' && (@mode != 'toolbar' || !@open)
+    log("#{n}x base=#{Graphics.frame_rate} stride=#{n}")
+  end
+
+  # Compact white pixel glyphs: speed, wand, pause, fullscreen, keys, collapse.
+  ICONS = [[0,36,18,9,18,36,0], [17,56,17,2,4,10,16], [0,54,54,54,54,54,0],
+           [119,65,65,0,65,65,119], [0,127,85,107,65,127,0], [0,0,8,20,34,65,0]]
+  def paint
+    return unless defined?(Sprite) && Graphics.respond_to?(:width)
+    toast = @expires && now < @expires
+    state = [Graphics.width, @open, @index, @rate, toast]
+    if !@sprite || @sprite.disposed?
+      @sprite = Sprite.new
+      @sprite.z = 999999
+      @sprite.bitmap = Bitmap.new(300, 100)
+    elsif state == @painted
+      return
     end
+    @painted = state
+    @sprite.x = (Graphics.width - 300) / 2
+    b = @sprite.bitmap
+    b.clear
+    dark = Color.new(20, 18, 37, 238)
+    white = Color.new(255,255,255)
+    b.font.size = 18
+    if @open
+      b.fill_rect(0,0,300,48,dark)
+      b.fill_rect(@index*50,0,50,48,Color.new(100,65,195))
+      ICONS.each_with_index do |rows, i|
+        rows.each_with_index do |bits,y|
+          7.times { |x| b.fill_rect(i*50+15+x*3, (i == 0 ? 3 : 13)+3*y,3,3,white) if bits[6-x] == 1 }
+        end
+      end
+      b.draw_text(0,24,50,23,"#{@rate}x",1) if %w[toolbar both].include?(@mode)
+    else
+      b.fill_rect(128,0,44,17,dark)
+      6.times { |i| [i,-i].each { |x| b.fill_rect(149+x*2,10-i,3,3,white) } }
+    end
+    if toast
+      b.fill_rect(122,52,56,30,dark)
+      b.draw_text(122,52,56,30,"#{@rate}x",1)
+    end
+  end
+
+  def click
+    return unless Input.respond_to?(:mouse_x) && Input.const_defined?(:MOUSELEFT)
+    if edge(:mouse, Input.press?(Input::MOUSELEFT))
+      [Input.mouse_x - (Graphics.width-300)/2, Input.mouse_y]
+    end
+  end
+
+  def list
+    @row = 0
+    @page = :main
+    @note = nil
+    @open = true
+    log('menu')
+  end
+
+  def party
+    $game_party.respond_to?(:members) ? $game_party.members : $game_party.actors
+  end
+
+  def replenish
+    return unless @boost && $game_party && party.include?(@boost) && @boost.hp > 0
+    a = @boost
+    hp = a.respond_to?(:mhp) ? a.mhp : a.maxhp
+    a.hp = hp if a.hp < hp
+    if a.respond_to?(:sp)
+      a.sp = a.maxsp if a.sp < a.maxsp
+    else
+      mp = a.respond_to?(:mmp) ? a.mmp : a.maxmp
+      a.mp = mp if a.mp < mp
+    end
+  rescue StandardError => e
+    @boost = nil
+    log("replenish disabled: #{e.message}")
+  end
+
+  def numeric(n)
+    case n
+    when 2,3 then @walk = !@walk
+    when 4 then @actor -= 1
+    when 5 then @actor += 1
+    when 6
+      if @walk
+        $game_player.through = !$game_player.through
+      else
+        @boost = @boost == @target ? nil : @target
+      end
+    end
+    log("numeric #{n}")
+  rescue StandardError => e
+    @note = 'Unavailable'
+    log(e.message)
+  end
+
+  def rows
+    return ['Resume'] if @page == :pause
+    return ["#{@bar} Toolbar   #{@wand} Cheats", "#{@cycle} Speed   #{@hold} Turbo", 'Back'] if @page == :help
+    return ['Start a game first', 'Cancel'] unless $game_party && !party.empty?
+    @actor %= party.size
+    @target = party[@actor]
+    if @page == :numeric
+      status = @walk ? ($game_player.respond_to?(:through) && $game_player.through) : @boost == @target
+      return ["[2] #{@walk ? 'Walk through' : 'Refill HP/MP'} [3]", "[4] Actor: #{@target.name} [5]",
+              "[6] Status: #{status ? 'ON' : 'OFF'}", 'Cancel']
+    end
+    if @page == :main
+      ["Actor: #{@target.name}  >", 'Level Up', 'Gain Gold +1000', 'Get Items', 'Get Weapons',
+       'Get Armors', 'Heal Party', 'Encounters: toggle', 'Numeric panel', 'Cancel']
+    else
+      @items ||= [$data_items, $data_weapons, $data_armors][@kind].compact.select { |i| !i.name.to_s.empty? }
+      @items.map { |i| "#{i.id}  #{i.name} +1" } + ['Cancel']
+    end
+  end
+
+  def choose(items)
+    if @page == :help || @page == :pause || @row == items.size-1 || !$game_party || party.empty?
+      @page == :items ? list : @page = nil
+      return
+    end
+    if @page == :numeric
+      numeric([3,5,6][@row])
+      return
+    end
+    if @page == :items
+      item = @items.fetch(@row)
+      if $game_party.respond_to?(:actors) && !$game_party.respond_to?(:members)
+        $game_party.public_send([:gain_item,:gain_weapon,:gain_armor][@kind], item.id, 1)
+      else
+        $game_party.gain_item(item, 1)
+      end
+    else
+      case @row
+      when 0 then @actor += 1
+      when 1
+        if @target.respond_to?(:change_level)
+          @target.change_level(@target.level+1,false)
+        else
+          @target.level = @target.level+1
+        end
+      when 2 then $game_party.gain_gold(1000)
+      when 3..5
+        @kind, @page, @row, @items = @row-3, :items, 0, nil
+        return
+      when 6 then party.each(&:recover_all)
+      when 8
+        @page, @row = :numeric, 0
+        return
+      when 7 then $game_system.encounter_disabled = !$game_system.encounter_disabled
+      end
+    end
+    @note = 'OK'
+    log("action #{@page} #{@row}")
+  rescue StandardError => e
+    @note = 'Unavailable'
+    log("action failed: #{e.message}")
+  end
+
+  def dispose_panel
+    @panel.dispose if @panel && !@panel.disposed?
+    @panel = nil
+  end
+
+  def panel(point)
+    return dispose_panel unless @page
+    unless @panel
+      return @page = nil unless defined?(Window_Base)
+      @panel = Window_Base.new((Graphics.width-308)/2, 54, 308, 254)
+      @panel.z = 999998
+      @panel.contents ||= Bitmap.new(276,222)
+    end
+    if @page == :numeric && $game_party && !party.empty?
+      (2..6).each { |n| numeric(n) if edge("NUMBER_#{n}".to_sym) }
+    end
+    items = rows
+    move = (edge(:DOWN) ? 1 : 0) - (edge(:UP) ? 1 : 0)
+    move += (edge(:RIGHT) ? 7 : 0) - (edge(:LEFT) ? 7 : 0)
+    @row = (@row + move) % items.size
+    first = (@row / 7)*7
+    b = @panel.contents
+    b.clear
+    b.font.size = 19
+    b.draw_text(0,0,272,26,"RPGLaunch  #{@row+1}/#{items.size}  #{@note}")
+    items[first,7].each_with_index do |text,i|
+      b.fill_rect(0,28+i*27,272,27,Color.new(137,94,235,200)) if first+i == @row
+      b.draw_text(6,28+i*27,260,27,text)
+    end
+    hit = false
+    if point && point[0].between?(12,287) && point[1].between?(98,286)
+      index = first + (point[1]-98)/27
+      if index < items.length
+        @row = index
+        hit = true
+      end
+    end
+    enter, z = edge(:RETURN), edge(:Z)
+    choose(items) if hit || enter || z
+    dispose_panel unless @page
+  end
+
+  def controls
+    rate
+    point = click
+    toggle = edge(@bar)
+    wand = edge(@wand)
+    escape, cancel = edge(:ESCAPE), edge(:X)
+    if !@open
+      @open = true if toggle || @initial || (point && point[0].between?(128,171) && point[1].between?(0,16))
+      @initial = false
+      list if wand
+    elsif toggle || escape || cancel
+      if @page && !toggle
+        @page == :items ? list : @page = nil
+      else
+        @open = false
+        @page = nil
+      end
+    elsif wand
+      list
+    else
+      hit = point && point[0].between?(0,299) && point[1].between?(0,47)
+      unless @page
+        @index = (@index + (edge(:RIGHT) ? 1 : 0) - (edge(:LEFT) ? 1 : 0)) % 6
+      end
+      if hit || (!@page && edge(:RETURN))
+        @index = point[0]/50 if hit
+        @page = nil
+        @row = 0
+        case @index
+        when 0 then cycle; rate
+        when 1 then list
+        when 2 then @page = :pause
+        when 3 then Graphics.fullscreen = !Graphics.fullscreen
+        when 4 then @page = :help
+        when 5 then @open = false
+        end
+        log("toolbar #{@index}")
+      end
+    end
+    panel(point && point[1] >= 54 ? point : nil) if @page || @panel
+    paint
+  end
+
+  def tick
+    return false if @disabled
+    replenish unless @open
+    controls
+    # Old bindings without a writable counter can only request a frame rate.
+    unless Graphics.respond_to?(:frame_count=)
+      @base = Graphics.frame_rate if Graphics.frame_rate != @written
+      Graphics.frame_rate = @base * @rate
+      @written = Graphics.frame_rate
+      return false
+    end
+    if @open || @skip.zero?
+      @skip = @open ? 0 : @rate-1
+      return false
+    end
+    Graphics.frame_count += 1
+    @skip -= 1
+    true
+  rescue StandardError => e
+    @open = false
+    @disabled = true
+    @rate = @locked = 1
+    log("disabled 1x: #{e.message}")
+    Graphics.frame_rate = @base if @base && Graphics.frame_rate == @written
+    @sprite.visible = false if @sprite && !@sprite.disposed?
+    dispose_panel
+    false
+  end
+
+  def modal?
+    @open && Input.respond_to?(:update)
   end
 
   module Frame
     def update(*args)
+      return if RPGLaunchSpeed.tick
       result = super
-      RPGLaunchSpeed.tick
+      while RPGLaunchSpeed.modal?
+        Input.update
+        RPGLaunchSpeed.tick
+        result = super
+      end
       result
     end
   end

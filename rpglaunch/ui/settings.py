@@ -148,7 +148,8 @@ class Settings(Sheet):
                     if key in ("order", "remove")
                     else "" if key == "soundfont" else group
                 )
-                self.field(group, path, key)
+                section = 'shortcuts' if path == 'cheats' and key in config.cheats.HOTKEYS else group
+                self.field(section, path, key)
         self.layoutRows.addStretch()
         self.filter()
 
@@ -396,6 +397,13 @@ class Properties(Sheet):
         super().__init__(w, "Properties", 800, 560)
         self.w, self.g = w, g
         self.body.addWidget(label(g.title + "   /   " + g.label, "hint"))
+        outer = self.body
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        outer.addWidget(self.scroll)
+        container = QWidget()
+        self.body = QVBoxLayout(container)
+        self.scroll.setWidget(container)
         self.profile = copy.deepcopy(w.cfg["profiles"].get(g.gid, {}))
         self.fields = []
         for k, default in [
@@ -450,8 +458,8 @@ class Properties(Sheet):
         runner = selected(w.cfg, g)
         capability = ('Unsupported runner' if runner == 'wine' else
                       'EasyRPG: F / G • F9 in TestPlay' if g.engine in detect.LCF_ENGINES else
-                      'mkxp-z: speed and turbo' if g.engine in detect.RGSS_ENGINES else
-                      'NW.js: speed • standard projects only' if g.engine in detect.NWJS_ENGINES else
+                      'mkxp-z: toolbar, speed and RGSS menu' if g.engine in detect.RGSS_ENGINES else
+                      'NW.js: toolbar, speed and menu • standard projects' if g.engine in detect.NWJS_ENGINES else
                       'Unsupported runner')
         self.body.addWidget(label('Cheats   /   ' + self.T(capability)))
         self.body.addWidget(label(self.T('Experimental. Back up your saves first.'), 'hint'))
@@ -477,6 +485,7 @@ class Properties(Sheet):
         self.memo = QLineEdit(g.memo)
         self.memo.setPlaceholderText(self.T("Notes"))
         self.body.addWidget(self.memo)
+        self.body = outer
         self.footer("Save", self.save)
 
     def save(self):

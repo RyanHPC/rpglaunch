@@ -142,7 +142,7 @@ m._nextScene={}; expect(1);
         self.assertTrue(s.draft['cheats']['enable_cheats'])
         self.assertFalse(w.cfg['cheats']['enable_cheats'])
         p = Properties(w, library.Game('a','/tmp/a','Test','rmxp'))
-        self.assertEqual(len(p.cheat_fields), 6)
+        self.assertEqual(len(p.cheat_fields), len(cheats.DEFAULTS) - 1)
         menu = Palette(w)
         menu.search.setText('cheat')
         self.assertEqual(menu.items.count(), 2)

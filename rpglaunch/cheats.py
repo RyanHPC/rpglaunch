@@ -1,14 +1,20 @@
 """Versioned launch contract. Pure settings policy and opt-in filesystem adapters."""
-KEYS = ('F7', 'F8', 'F9', 'F10', 'F11', 'Tab')
+KEYS = ('F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'Tab')
 DEFAULTS = {'enable_cheats': False, 'backup_saves': False, 'cycle_speed': 'F7', 'hold_turbo': 'F8',
-            'turbo_factor': '4x', 'speed_hud': True, 'test_play': False}
+            'turbo_factor': '4x', 'speed_hud': True, 'test_play': False,
+            'toolbar_key': 'F6', 'menu_key': 'auto', 'toolbar_visible': False,
+            'speed_indicator': 'toolbar', 'toast_seconds': 2}
+HOTKEYS = ('cycle_speed', 'hold_turbo', 'toolbar_key', 'menu_key')
 
 
 def validate(options):
     merged = {**DEFAULTS, **options}
-    a, b = merged['cycle_speed'], merged['hold_turbo']
-    if a not in KEYS or b not in KEYS or a == b:
-        raise ValueError('cycle_speed / hold_turbo')
+    used = [merged[k] for k in HOTKEYS[:-1]]
+    if merged['menu_key'] == 'auto':
+        merged['menu_key'] = next(k for k in ('F10','F9','F11','Tab') if k not in used)
+    used.append(merged['menu_key'])
+    if any(k not in KEYS for k in used) or len(set(used)) != len(used):
+        raise ValueError(' / '.join(HOTKEYS))
     return merged
 
 
@@ -16,8 +22,13 @@ def contract(cfg):
     opts = validate(cfg.get('cheats', {}))
     if opts['enable_cheats'] is not True:
         return None
-    return 'v1:{cycle_speed}:{hold_turbo}:{turbo_factor}:{hud}'.format(
+    spec = 'v1:{cycle_speed}:{hold_turbo}:{turbo_factor}:{hud}'.format(
         hud=int(opts['speed_hud']), **{k: opts[k] for k in DEFAULTS})
+    extra = (opts['toolbar_key'], opts['menu_key'], str(int(opts['toolbar_visible'])),
+             opts['speed_indicator'], str(opts['toast_seconds']))
+    if extra == ('F6', 'F10', '0', 'toolbar', '2'):
+        return spec
+    return spec + ':' + ':'.join(extra)
 
 
 def debug_args(cfg):
