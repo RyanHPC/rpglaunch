@@ -10,13 +10,15 @@ module RPGLaunchSpeed
 
   def install
     return if @installed
-    v, cycle, hold, factor, hud, bar, wand, show, mode, seconds = ENV['RPGL_SPEED'].to_s.split(':')
+    v, cycle, hold, factor, hud, bar, wand, show, mode, seconds, floating = ENV['RPGL_SPEED'].to_s.split(':')
     return log('invalid contract') unless v == 'v1' && RPGLaunchInput.available?(:pressex?)
     @cycle, @hold, @bar, @wand = [cycle, hold, bar || 'F6', wand || 'F10'].map { |s| s.upcase.to_sym }
     @factor = factor.to_i
     @mode = hud == '1' ? (mode || 'toolbar') : 'off'
     @duration = (seconds || '2').to_i
     @initial = show == '1'
+    @float = floating == '1'
+    @game = @float
     @keys = {}
     @locked = @rate = 1
     @skip = @index = @actor = 0
@@ -45,6 +47,10 @@ module RPGLaunchSpeed
     state && !old
   end
 
+  def uses_key?(key)
+    [@bar, @wand, @cycle, @hold].include?(key)
+  end
+
   def cycle
     @locked = @locked % 4 + 1
   end
@@ -69,7 +75,12 @@ module RPGLaunchSpeed
   def paint
     return unless defined?(Sprite) && Graphics.respond_to?(:width)
     toast = @expires && now < @expires
-    state = [Graphics.width, @open, @index, @rate, toast]
+    unless @open || toast
+      @sprite.visible = false if @sprite && !@sprite.disposed?
+      @painted = nil
+      return
+    end
+    state = [Graphics.width, @open, @index, @rate, toast, @game, @float]
     if !@sprite || @sprite.disposed?
       @sprite = Sprite.new
       @sprite.z = 999999
@@ -77,6 +88,7 @@ module RPGLaunchSpeed
     elsif state == @painted
       return
     end
+    @sprite.visible = true
     @painted = state
     @sprite.x = (Graphics.width - 300) / 2
     b = @sprite.bitmap
@@ -93,9 +105,7 @@ module RPGLaunchSpeed
         end
       end
       b.draw_text(0,24,50,23,"#{@rate}x",1) if %w[toolbar both].include?(@mode)
-    else
-      b.fill_rect(128,0,44,17,dark)
-      6.times { |i| [i,-i].each { |x| b.fill_rect(149+x*2,10-i,3,3,white) } }
+      b.draw_text(0,49,300,22,@game ? 'Delete: Menu' : 'Insert: Mode',1)
     end
     if toast
       b.fill_rect(122,52,56,30,dark)
@@ -263,23 +273,33 @@ module RPGLaunchSpeed
 
   def controls
     rate
-    point = click
-    toggle = edge(@bar)
-    wand = edge(@wand)
-    escape, cancel = edge(:ESCAPE), edge(:X)
-    if !@open
-      @open = true if toggle || @initial || (point && point[0].between?(128,171) && point[1].between?(0,16))
+    toggle, wand = edge(@bar), edge(@wand)
+    if toggle || wand || @initial
+      @open = wand || (!@open && (toggle || @initial))
       @initial = false
+      @page = nil
+      @game = @float
       list if wand
-    elsif toggle || escape || cancel
+    end
+    unless @open
+      dispose_panel if @panel
+      return paint
+    end
+    if edge(:INSERT)
+      @float = !@float
+      @game = @float
+    end
+    @game = !@game if edge(:DELETE) && @float
+    return paint if @game
+    point = click
+    escape, cancel = edge(:ESCAPE), edge(:X)
+    if escape || cancel
       if @page && !toggle
         @page == :items ? list : @page = nil
       else
         @open = false
         @page = nil
       end
-    elsif wand
-      list
     else
       hit = point && point[0].between?(0,299) && point[1].between?(0,47)
       unless @page
@@ -306,7 +326,7 @@ module RPGLaunchSpeed
 
   def tick
     return false if @disabled
-    replenish unless @open
+    replenish unless modal?
     controls
     # Old bindings without a writable counter can only request a frame rate.
     unless Graphics.respond_to?(:frame_count=)
@@ -315,8 +335,8 @@ module RPGLaunchSpeed
       @written = Graphics.frame_rate
       return false
     end
-    if @open || @skip.zero?
-      @skip = @open ? 0 : @rate-1
+    if modal? || @skip.zero?
+      @skip = modal? ? 0 : @rate-1
       return false
     end
     Graphics.frame_count += 1
@@ -334,7 +354,7 @@ module RPGLaunchSpeed
   end
 
   def modal?
-    @open && RPGLaunchInput.available?(:update)
+    @open && !@game && RPGLaunchInput.available?(:update)
   end
 end
 RPGLaunchSpeed.install

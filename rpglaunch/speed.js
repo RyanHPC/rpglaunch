@@ -4,7 +4,18 @@
     var p = spec.split(':'), locked = 1, held = false, rate = 1, down = {}, failed = false;
     var toggle = p[5] || 'F6', wand = p[6] || 'F10', visible = p[7] === '1';
     var mode = p[4] === '1' ? p[8] || 'toolbar' : 'off', timer, actor = 0;
-    var ui, bar, arrow, menu, toast, counter, buttons = [], page, index = 0, offset = 0;
+    var ui, bar, badge, menu, toast, counter, buttons = [], page, index = 0, offset = 0;
+    var floating = p[10] === '1', game = floating;
+    function syncFocus() {
+        if (!ui) return;
+        badge.textContent = game ? 'Delete: Menu' : floating ? 'Delete: Game' : 'Insert: Float';
+        ui.style.visibility = visible ? 'visible' : 'hidden';
+        toast.style.visibility = 'visible';
+        bar.style.pointerEvents = menu.style.pointerEvents = game ? 'none' : 'auto';
+        if (game || !visible) {
+            if (ui.contains(document.activeElement)) document.activeElement.blur();
+        } else focus(index);
+    }
     function log(msg) {
         try { process.stderr.write('[rpgl-speed] ' + msg + '\n'); }
         catch (_) { console.warn('[rpgl-speed]', msg); }
@@ -52,15 +63,16 @@
         if (page) a[index].scrollIntoView(false);
     }
     function show(on, panel) {
+        if (!visible || !on) game = floating;
         visible = on;
         page = panel;
         if (!ui) return;
-        arrow.hidden = on;
+        index = 0;
         bar.hidden = !on;
         menu.hidden = !panel;
         menu.textContent = '';
         if (panel) draw(panel);
-        if (on) focus(0);
+        syncFocus();
         log(on ? panel || 'opened' : 'closed');
     }
     function back() { show(!!page, page && page.indexOf('data') === 0 ? 'Cheat' : null); }
@@ -145,21 +157,19 @@
         var style = 'pointer-events:auto;background:rgba(17,15,34,.96);padding:6px;border-radius:10px;';
         bar = element(ui,'div',style+'white-space:nowrap');
         menu = element(ui,'div',style+'width:300px;max-height:68vh;overflow:auto;margin:6px auto');
-        arrow = button(ui,'Toolbar',function () { show(true); });
-        arrow.style.cssText += ';pointer-events:auto;height:19px;margin:0';
+        badge = element(ui,'div',style+'pointer-events:none');
         toast = element(ui,'div', 'background:#231f3a;padding:8px;border-radius:8px;width:fit-content;margin:8px auto');
         toast.hidden = true;
         function icon(b,path) {
             b.innerHTML = '<svg width="21" height="20" viewBox="0 0 24 24" style="vertical-align:middle"><path fill="none" stroke="white" stroke-width="2" stroke-linejoin="round" d="'+path+'"/></svg>';
         }
-        icon(arrow,'M5 6L12 13 19 6');
         function tool(label,path,action) {
             var b = button(bar,label,action);
             icon(b,path); buttons.push(b); return b;
         }
         counter = element(tool('Speed','M3 5L11 12 3 19Z M12 5L20 12 12 19Z',cycle),'span','padding-left:3px');
         tool('Cheat','M3 18L16 5 19 8 6 21Z M12 9L15 12 M6 2V8 M3 5H9 M19 14V20 M16 17H22',function () { show(true,'Cheat'); });
-        tool('Pause','M8 4V20 M16 4V20',function () { show(true,'Pause'); });
+        tool('Pause','M8 4V20 M16 4V20',function () { game = false; show(true,'Pause'); });
         tool('Fullscreen','M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15',function () { window.nw.Window.get().toggleFullscreen(); });
         tool('Shortcuts','M2 5H22V19H2Z M5 9H7 M9 9H11 M13 9H15 M17 9H19 M7 15H17',function () { show(true,'Shortcuts'); });
         tool('Hide','M4 16L12 8 20 16',function () { show(false); });
@@ -172,15 +182,17 @@
         var k = e.key, active = e.type === 'keydown';
         if (!active && !down[k]) return;
         if (active && (e.altKey || e.ctrlKey || e.metaKey)) return;
-        var number = page === 'Numeric' && /^[2-6]$/.test(k);
+        var number = !game && page === 'Numeric' && /^[2-6]$/.test(k);
         if (!number && k !== p[1] && k !== p[2] && k !== toggle && k !== wand &&
-            !(visible && /^(Arrow(Left|Up|Right|Down)|Enter|Escape|[zZxX])$/.test(k)) && !down[k]) return;
+            !(visible && (k === 'Insert' || k === 'Delete')) && !(visible && !game && /^(Arrow(Left|Up|Right|Down)|Enter|Escape|[zZxX])$/.test(k)) && !down[k]) return;
         e.preventDefault(); e.stopImmediatePropagation();
         if (!!down[k] === active) return;
         down[k] = active;
         if (k === p[2]) { held = active; refresh(); }
         else if (active) {
-            if (number) numeric(Number(k));
+            if (k === 'Insert') { floating = !floating; game = floating; syncFocus(); }
+            else if (k === 'Delete') { if (floating) game = !game; syncFocus(); }
+            else if (number) numeric(Number(k));
             else if (k === p[1]) cycle();
             else if (k === toggle) show(!visible);
             else if (k === wand) show(true,'Cheat');
@@ -199,7 +211,7 @@
         if (typeof document !== 'undefined') mount();
         var original = manager.updateScene;
         manager.updateScene = function () {
-            if (visible) return;
+            if (visible && !game) return;
             var scene = this._scene, value = original.apply(this, arguments);
             replenish();
             for (var i=1; i<rate && scene && this._scene === scene; i++) {

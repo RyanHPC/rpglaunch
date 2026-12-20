@@ -87,7 +87,7 @@ class << Graphics
     def update
       rpgl_update
       toggle_fullscreen if RPGLaunchInput.read(:trigger?, defined?(Input::F5) ? Input::F5 : :F5)
-      toggle_ratio if RPGLaunchInput.read(:trigger?, defined?(Input::F6) ? Input::F6 : :F6) && !fullscreen
+      toggle_ratio if !(defined?(RPGLaunchSpeed) && RPGLaunchSpeed.uses_key?(:F6)) && RPGLaunchInput.read(:trigger?, defined?(Input::F6) ? Input::F6 : :F6) && !fullscreen
     end
   end
 end
