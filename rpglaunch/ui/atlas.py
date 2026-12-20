@@ -104,6 +104,11 @@ class Theme:
         QWidget {font-family:"Inter","Noto Sans","DejaVu Sans",sans-serif; background:%(bg)s; color:%(ink)s; font-size:14px; selection-background-color:%(accent)s; selection-color:%(on)s}
         #panel, #panel QLabel, QMenu, QStatusBar {background:%(panel)s}
         #panel {border:none}
+        #setting {background:%(panel)s;border-radius:10px}
+        #setting QLabel, #setting QCheckBox {background:transparent}
+        #categories {background:%(panel)s;border-radius:10px;padding:6px}
+        #categories::item {border-radius:7px;padding:10px 14px}
+        #categories::item:selected {color:%(accent)s;background:%(tint)s}
         #rail {background:%(panel)s;border-right:1px solid %(line)s}
         #rail QLabel {background:transparent}
         #rail QPushButton {color:%(dim)s}

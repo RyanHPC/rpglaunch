@@ -33,7 +33,7 @@ class WidgetTest(unittest.TestCase):
         s = Settings(w)
         s.show()
         app.processEvents()
-        self.assertEqual(len(s.findChildren(QKeySequenceEdit)), 13)
+        self.assertEqual(len(s.findChildren(QKeySequenceEdit)), len(config.shortcuts.DEFAULTS))
         s.search.setText("win32_compat")
         self.assertTrue(any(not widget.isHidden() for _, _, widget, _ in s.rows))
         s.reject()

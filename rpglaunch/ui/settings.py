@@ -29,16 +29,16 @@ from .strings import HELP
 GROUPS = {
     "Appearance": "ui",
     "Library": "",
+    "Shortcuts": "shortcuts",
+    "Audio": "audio",
+    "Cheats": "cheats",
     "Runners": "runner_paths",
     "Preferred": "preferred",
     "EasyRPG": "easyrpg",
     "mkxp-z": "mkxp",
-    "Audio": "audio",
     "Movies": "movies",
     "Casefix": "casefix",
     "Wine": "wine",
-    "Cheats": "cheats",
-    "Shortcuts": "shortcuts",
     "Diagnostics": "tools",
 }
 
@@ -79,6 +79,54 @@ def edit(value, key, T, choices=None):
     return ed, ed.text, ed.setText, ed.textChanged
 
 
+from PySide6.QtWidgets import QKeySequenceEdit
+from PySide6.QtGui import QKeySequence
+from .. import shortcuts
+
+
+class Capture(QKeySequenceEdit):
+    def __init__(self, dialog, name, value):
+        super().__init__(QKeySequence(value))
+        self.dialog, self.name = dialog, name
+        self.line = self.findChild(QLineEdit)
+        self.line.setReadOnly(True)
+        self.setAccessibleName(dialog.T(name))
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        self.line.setText(self.dialog.T('Press a key…'))
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        self.line.setText(self.keySequence().toString())
+
+    def keyPressEvent(self,event):
+        key = event.key()
+        if key in (Qt.Key_Shift, Qt.Key_Alt, Qt.Key_Control, Qt.Key_Meta):
+            return
+        dialog = self.dialog
+        if key == Qt.Key_Escape:
+            dialog.search.setFocus()
+            return
+        value = '' if key in (Qt.Key_Backspace, Qt.Key_Delete) else QKeySequence(event.keyCombination()).toString()
+        value = shortcuts.normalize(value,None)
+        if value is None:
+            QMessageBox.warning(dialog, dialog.T('Shortcuts'), dialog.T('unsupported key'))
+            return
+        keys = dialog.draft['ui']['shortcuts']
+        other = next((n for n in keys if n!=self.name and value and keys[n]==value),None)
+        if other:
+            if QMessageBox.question(dialog,dialog.T('Conflict'),
+                dialog.T(other)+'   ·   '+value+'\n'+dialog.T('Swap bindings?')) != QMessageBox.Yes:
+                return
+            dialog.editors['shortcuts',other].setKeySequence(self.keySequence())
+        self.setKeySequence(QKeySequence(value))
+        self.focusNextChild()
+
+    def keyReleaseEvent(self,event):
+        event.accept()
+
+
 class Settings(Sheet):
     def __init__(self, w):
         super().__init__(w, "Settings", 1000, 700)
@@ -91,12 +139,17 @@ class Settings(Sheet):
         row = QHBoxLayout()
         self.body.addLayout(row, 1)
         self.nav = QListWidget()
-        self.nav.setFixedWidth(200)
+        self.nav.setObjectName('categories')
+        self.nav.setFixedWidth(218)
         self.nav.addItems([self.T(k) for k in GROUPS])
         row.addWidget(self.nav)
+        content = QVBoxLayout()
+        row.addLayout(content,1)
+        self.sectionTitle = label('', 'brand')
+        content.addWidget(self.sectionTitle)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
-        row.addWidget(self.scroll)
+        content.addWidget(self.scroll)
         self.nav.setCurrentRow(0)
         self.nav.currentRowChanged.connect(self.navigate)
         self.search.textChanged.connect(self.filter)
@@ -182,7 +235,7 @@ class Settings(Sheet):
             ]
         if path == "shortcuts":
             name = self.T(k)
-            ed = QKeySequenceEdit(QKeySequence(d[k]))
+            ed = Capture(self, k, d[k])
             if hasattr(ed, "setMaximumSequenceLength"):
                 ed.setMaximumSequenceLength(1)
             get = lambda: ed.keySequence().toString()
@@ -191,7 +244,7 @@ class Settings(Sheet):
         else:
             ed, get, put, changed = edit(d[k], k, self.T, choices)
         box = QWidget()
-        box.setObjectName("panel")
+        box.setObjectName("setting")
         row = QHBoxLayout(box)
         info = QVBoxLayout()
         row.addLayout(info, 1)
@@ -219,13 +272,22 @@ class Settings(Sheet):
             )
         if path == "shortcuts":
             detail = self.T("Default") + "   /   " + default
-        info.addWidget(label(detail, "hint"))
+        if path=='cheats' and k in config.cheats.HOTKEYS:
+            detail = self.T('In game · F6–F11 or Tab only')
+        if path=='shortcuts':
+            detail = self.T('Launcher')+'   ·   '+detail
+        note = label(detail, 'hint')
+        note.setWordWrap(True)
+        info.addWidget(note)
         self.editors[path, k] = ed
         ed.setMinimumWidth(60 if type(default) is bool else 168)
         row.addWidget(ed)
 
         def update():
             d[k] = get()
+            if path=='ui' and k in ('accent','theme','density') and self.isVisible():
+                from .atlas import Theme
+                self.setStyleSheet(Theme(self.draft['ui']).css())
             heading.setText(
                 name + ("   • " + self.T("Modified") if d[k] != default else "")
             )
@@ -268,6 +330,7 @@ class Settings(Sheet):
 
     def filter(self):
         query = self.search.text().strip().casefold()
+        self.sectionTitle.setText(self.T('Search') if query else self.nav.currentItem().text())
         for group, text, box, _ in self.rows:
             box.setVisible(
                 query in text.casefold()

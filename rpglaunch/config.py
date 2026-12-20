@@ -106,6 +106,17 @@ def validate(user, base=None):
     if not isinstance(user, dict):
         raise ValueError('expected JSON object')
     result = _deep_merge(base, user)
+    if base is DEFAULTS and isinstance(result.get('ui'),dict):
+        keys = result['ui'].get('shortcuts')
+        if not isinstance(keys,dict):
+            keys = result['ui']['shortcuts'] = _copy(shortcuts.DEFAULTS)
+        for name, default in shortcuts.DEFAULTS.items():
+            keys[name]=shortcuts.normalize(keys.get(name), default)
+        supplied = user['ui'].get('shortcuts',{}) if 'ui' in user else {}
+        if isinstance(supplied,dict):
+            for name in keys.keys()-supplied.keys():
+                if keys[name] and keys[name] in [keys[k] for k in supplied]:
+                    keys[name]=''
     for k, d in base.items():
         v = result[k]
         if type(v) is not type(d) or (isinstance(v, list) and

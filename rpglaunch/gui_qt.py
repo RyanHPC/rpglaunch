@@ -403,6 +403,14 @@ class Window(QMainWindow):
             "Ignored games": self.restore,
             "Clean missing entries": self.clean,
             "Log": lambda: self.open(config.LOG_FILE),
+            "Grid": self.views[0].click,
+            "List": self.views[1].click,
+            "Details": self.views[2].click,
+            "All games": self.navigation['all'].click,
+            "Favorites": self.navigation['favorites'].click,
+            "Recently played": self.navigation['recent'].click,
+            "Next game": lambda: self.grid.setCurrentRow(min(self.grid.count()-1,self.grid.currentRow()+1)),
+            "Previous game": lambda: self.grid.setCurrentRow(max(0,self.grid.currentRow()-1)),
             "Quit": self.close,
         }
 

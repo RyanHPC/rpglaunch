@@ -220,3 +220,19 @@ HELP.update({
     'keep_menu': ('Extra: return to list after confirmation.', 'Extra: voltar à lista após confirmar.'),
     'integer_scaling': ('mkxp-z only. Disable smooth scaling.', 'Apenas mkxp-z. Desativa suavização.'),
 })
+
+PT.update({'Next game':'Próximo jogo','Previous game':'Jogo anterior',
+    'Swap bindings?':'Trocar os atalhos?', 'Press a key…':'Pressione uma tecla…',
+    'unsupported key':'Tecla incompatível', 'Launcher':'Launcher',
+    'In game · F6–F11 or Tab only':'No jogo · apenas F6–F11 ou Tab',
+    'amber':'Lavanda', 'contrast':'Alto contraste', 'Advanced':'Avançado',
+    'Capture':'Gravar', 'Commands and navigation':'Comandos e navegação'})
+HELP.update({
+ 'theme':('Choose the surface and text contrast.','Escolha o contraste do fundo e do texto.'),
+ 'accent':('Highlight actions and selection.','Destaque ações e seleção.'),
+ 'language':('Interface language after saving.','Idioma da interface após salvar.'),
+ 'reduce_motion':('Skip panel transitions.','Desative transições de painel.'),
+ 'density':('Space between controls and covers.','Espaço entre controles e capas.'),
+ 'view':('Initial library layout.','Visualização inicial da biblioteca.'),
+ 'cover_w':('Minimum card width in logical pixels.','Largura mínima da capa em pixels lógicos.'),
+ 'cover_h':('Card art height in logical pixels.','Altura da capa em pixels lógicos.')})

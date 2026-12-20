@@ -19,3 +19,52 @@ class Noctis(unittest.TestCase):
             self.assertEqual(thumbs.decode(path,30,40).height(),40)
             with patch.object(thumbs,'QImageReader',side_effect=AssertionError):
                 self.assertEqual(thumbs.decode(path,30,40).width(),30)
+
+    def test_upgrade(self):
+        old = {'ui':{'shortcuts':{'Play':42,'Favorite':'Ctrl+1'}},'extra':True}
+        new = config.validate(old)
+        keys = new['ui']['shortcuts']
+        self.assertTrue(new['extra'])
+        self.assertEqual(keys['Play'],'Return')
+        self.assertEqual(keys['Grid'],'')
+        self.assertEqual(old['ui']['shortcuts']['Play'],42)
+        self.assertEqual(config.validate(new),new)
+
+    def test_swap(self):
+        from rpglaunch import shortcuts
+        keys=shortcuts.DEFAULTS.copy()
+        shortcuts.swap(keys,'Search','Commands')
+        self.assertEqual(keys['Search'],'Ctrl+K')
+        self.assertFalse(shortcuts.conflicts(keys))
+        keys.update(shortcuts.DEFAULTS)
+        self.assertEqual(keys['Search'],'Ctrl+F')
+
+    @unittest.skipUnless(__import__('os').getenv('QT_QPA_PLATFORM')=='offscreen','Qt only')
+    def test_record(self):
+        try:
+            from PySide6.QtWidgets import QApplication, QMessageBox
+        except ImportError:
+            self.skipTest('no Qt')
+        from PySide6.QtTest import QTest
+        from PySide6.QtCore import Qt
+        from rpglaunch.gui_qt import Window
+        from rpglaunch.ui.settings import Settings, GROUPS
+        app=QApplication.instance() or QApplication([])
+        with patch('rpglaunch.library.load_index',return_value=[]):
+            w=Window(config.validate({}))
+        s=Settings(w)
+        s.nav.setCurrentRow(list(GROUPS).index('Shortcuts'))
+        s.show()
+        ed=s.editors['shortcuts','Search']
+        ed.setFocus()
+        app.processEvents()
+        with patch.object(QMessageBox,'question',return_value=QMessageBox.Yes) as confirm:
+            QTest.keyClick(ed,Qt.Key_K,Qt.ControlModifier)
+            confirm.assert_called_once()
+        self.assertEqual(s.draft['ui']['shortcuts']['Commands'],'Ctrl+F')
+        QTest.keyClick(ed,Qt.Key_Backspace)
+        self.assertEqual(ed.keySequence().toString(),'')
+        s.reset()
+        self.assertEqual(ed.keySequence().toString(),'Ctrl+F')
+        s.reject()
+        w.close()
