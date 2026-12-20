@@ -100,7 +100,7 @@ def convert(path, cache, key, tool, log):
     log(f'audio: ffmpeg ausente/falhou: mantendo {path}')
 
 
-def project(root, view, replacements):
+def project(root, view, replacements, aliases=None):
     # EasyRPG may classify a directory symlink as a regular file.
     if view.is_relative_to(root):
         raise ValueError('cache dentro do projeto')
@@ -110,9 +110,14 @@ def project(root, view, replacements):
         if child in replacements:
             dest.with_suffix('.wav').symlink_to(replacements[child])
         elif not child.is_symlink() and child.is_dir():
-            project(child, dest, replacements)
+            project(child, dest, replacements, aliases)
         else:
             dest.symlink_to(child)
+        if aliases and child in aliases:
+            link = view / aliases[child]
+            if child in replacements:
+                link = link.with_suffix('.wav')
+            link.symlink_to(replacements.get(child, child))
 
 
 def scan(root, engine, runner, cfg, log, session=None):
@@ -127,9 +132,14 @@ def scan(root, engine, runner, cfg, log, session=None):
         key = engine if engine in detect.LCF_ENGINES else engine.removeprefix('rm')
         if not provision.rtp_dirs().get(key):
             log('RTP não encontrado pelo launcher; verificar recursos externos e variáveis *_RTP_PATH')
+    aliases = {}
+    if not checking and runner == runners.EASYRPG and cfg.get('_fix_names') is True:
+        from . import asset_names
+        aliases = asset_names.inspect(root, log)
     if not checking and (not opts.get('convert', True) or runner not in (runners.EASYRPG, runners.MKXPZ)):
-        return {}
-    paths = sorted(files(root, runner))
+        if not aliases:
+            return {}
+    paths = sorted(files(root, runner)) if checking or opts.get('convert', True) else []
     stems = Counter(str(p.with_suffix('')).casefold() for p in paths)
     probe_tool = provision.which('ffprobe', cfg)
     tool = provision.which('ffmpeg', cfg)
@@ -198,11 +208,11 @@ def scan(root, engine, runner, cfg, log, session=None):
                     replacements[path] = out
         except OSError as exc:
             log(f'audio: {rel}: {exc}')
-    if not replacements:
+    if not replacements and not aliases:
         return {}
     if runner == runners.EASYRPG:
         view = session / 'project'
-        project(root, view, replacements)
+        project(root, view, replacements, aliases)
         return {'_project': view}
     # Mount only the converted WAVs; original game assets precede RTP in mkxp-z.
     with (session / 'map.tsv').open('w', encoding='utf8') as mapping:

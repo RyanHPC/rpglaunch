@@ -19,6 +19,11 @@ def local(root, rel):
     return here
 
 
+def inspect_names(game):
+    from . import asset_names
+    asset_names.inspect(game.path, print)
+
+
 def inspect(game, cfg, show):
     root = Path(game.path).resolve()
     cmd = './rpgl diagnose ' + shlex.quote(str(root))

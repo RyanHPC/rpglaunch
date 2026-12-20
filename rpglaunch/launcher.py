@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from . import easy_backend
-from . import audio, casefix, config, detect, movies, provision, runners
+from . import audio, casefix, config, detect, provision, runners
 
 
 def _logger():
@@ -55,7 +55,7 @@ def prepare(game, cfg, log, dry=False, avail=None):
     if not dry:
         if (runner == runners.WINE and game.engine in detect.LCF_ENGINES
                 and game.has_movies):
-            log(f"[{game.gid}] movies: {movies.normalize(root, cfg, log)}")
+            log("Wine: mantendo vídeos originais; codecs legados podem não tocar")
         if runner in (runners.NWJS, runners.NWJS_MV) and \
                 cfg.get("casefix", {}).get("nwjs", True):
             try:

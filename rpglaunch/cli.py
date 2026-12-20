@@ -107,10 +107,10 @@ def cmd_list(args, cfg, games=None):
 def cmd_scan(args, cfg):
     games = library.merge(library.load_index(), library.scan(cfg))
     for g in games:
-        if not g.cover:
+        if not g.cover and Path(g.path).is_dir():
             g.cover = str(covers.extract(Path(g.path), g.engine, g.gid))
     library.save_index(games)
-    print(f"{len(games)} game(s) in {', '.join(cfg['library_paths'])}")
+    print(f"{len(games)} game(s) indexed, including previous entries; scanned {', '.join(cfg['library_paths'])}")
     return cmd_list(args, cfg, games)
 
 
@@ -165,9 +165,14 @@ def cmd_run(args, cfg):
     cfg = profiles.apply(cfg, game.gid)
     if getattr(args, "cmd", "") in ("audio-check", "diagnose"):
         complete = True
-        if args.cmd == "diagnose":
-            from . import diagnostics
-            complete = diagnostics.inspect(game, cfg, args.show)
+        from . import diagnostics
+        try:
+            diagnostics.inspect_names(game)
+            if args.cmd == "diagnose":
+                complete = diagnostics.inspect(game, cfg, args.show)
+        except (OSError, ValueError) as exc:
+            print(exc, file=sys.stderr)
+            return 1
         from . import audio, runners
         runner, why = runners.choose(game.engine, game.has_movies,
                                      args.runner or game.runner_override,
@@ -180,6 +185,7 @@ def cmd_run(args, cfg):
             return 1
         return 0 if complete else 2
 
+    cfg = {**cfg, "_fix_names": getattr(args, "fix_asset_names", False) is True}
     saved_override = game.runner_override
     if args.runner:
         game.runner_override = args.runner
@@ -368,7 +374,8 @@ def cmd_casefix(args, cfg):
 def cmd_movies(args, cfg):
     root = Path(args.path)
     if args.restore:
-        print(f"{movies.restore(root)} video(s) restored")
+        print("In-place restore disabled; original files left untouched.", file=sys.stderr)
+        return 2
     else:
         print(json.dumps(movies.normalize(root, cfg, print), indent=2))
     return 0
@@ -398,6 +405,8 @@ def main(argv=None):
     s = sub.add_parser("run", help="run a game (id, name, or folder)")
     s.add_argument("target")
     s.add_argument("--runner", choices=RUNNER_CHOICES)
+    s.add_argument("--fix-asset-names", action="store_true",
+                   help="add temporary CP437/CP932 aliases on supervised EasyRPG runs")
     s.add_argument("--dry-run", action="store_true")
     s = sub.add_parser("diagnose", help="inspect game, scripts and audio without launching")
     s.add_argument("target")
@@ -418,7 +427,7 @@ def main(argv=None):
     s = sub.add_parser("casefix", help="create lowercase symlinks (MV/MZ)")
     s.add_argument("path")
     s.add_argument("--undo", action="store_true")
-    s = sub.add_parser("movies", help="normalize RM2k/2k3 videos")
+    s = sub.add_parser("movies", help="test video conversion without installing the result")
     s.add_argument("path")
     s.add_argument("--restore", action="store_true")
     sub.add_parser("gui", help="open the graphical interface")

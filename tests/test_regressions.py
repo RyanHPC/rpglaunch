@@ -124,7 +124,7 @@ class Regression(unittest.TestCase):
             self.assertEqual(src.read_bytes(),before)
 
     @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'requires ffmpeg and ffprobe')
-    def test_real_avi_roundtrip(self):
+    def test_real_avi_validation_preserves_original(self):
         folder = self.p/'Movie'
         folder.mkdir()
         for audio in (False,True):
@@ -138,7 +138,7 @@ class Regression(unittest.TestCase):
             result = movies.normalize(self.p,{'movies':{'min_bytes':1}},log)
             self.assertEqual(result['transcoded'],1,log.call_args_list)
             self.assertEqual(movies.has_audio('ffprobe',src),audio)
-            self.assertEqual(movies.restore(self.p),1)
+            self.assertFalse((self.p / ".rpgl").exists())
             self.assertEqual(before,src.read_bytes())
             src.unlink()
 

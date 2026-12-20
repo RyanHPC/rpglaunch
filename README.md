@@ -84,6 +84,15 @@ XDG locations (all respect `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`,
 
 ## Usage
 
+Scans retain previously indexed games even if offline or removed. No automatic pruning.
+`./rpgl diagnose PATH` and `./rpgl audio-check PATH` report possible Japanese
+asset basename conversions. Review the suggestions before using
+`./rpgl run PATH --runner easyrpg --fix-asset-names` on a CP437-misdecoded
+CP932 game. This supervised launch adds temporary aliases only. Raw CP932,
+EUC-JP and other alternative routes are diagnostic only. Existing stems win.
+Detection is heuristic; directories and packed assets are not repaired.
+
+
 ### Library and running games
 
     ./rpgl scan
@@ -213,7 +222,7 @@ Other `mkxp` settings from defaults: `fullscreen` (`false`), `win_resizable` (`t
 - **Audio files:** original audio files are not overwritten. Converted WAVs go to `~/.cache/rpglaunch/audio/v1/` (invalidated by path, size and timestamps); temporary per-run project/overlay folders live in `~/.cache/rpglaunch/session-*` and are cleaned up in the launcher's `finally` block on normal/supervised exits (killing with SIGKILL may leave cache/temp folders behind).
 - **`mkxp.json`:** written next to the **mkxp-z binary** (not in the game folder) for runs, and temporarily backed up and restored when the mkxp-z session ends. A previous `mkxp.json` in that folder is treated as managed state. If `mkxp.json` is a symlink, the launcher refuses and asks for a dedicated mkxp-z directory. `--dry-run` does not write it.
 - **Only one supervised mkxp-z session at a time:** the launcher holds `~/.local/state/rpglaunch/mkxp.lock` and refuses to start a second mkxp-z game while the first one is still running (`mkxp-z busy`). The GUI also runs mkxp-z supervised.
-- **Movies (`movies.normalize`, default `true`):** runs **only** when the selected runner is **Wine** and the game is RM2000/2003 with detected videos. Problematic `.avi` codecs (Indeo, Sorenson, VP3/VP5/VP6, FLV, Theora, etc.) are transcoded in place to MPEG-4/DX50 `.avi` so `winegstreamer` can play them; original files are copied to `<game>/.rpgl/movies-original/` when `keep_originals` is `true` (default). Set `"movies": {"normalize": false}` to disable. On EasyRPG, videos are left on disk untouched and EasyRPG skips `.avi` cutscenes it cannot play.
+- **Video preservation:** Wine runs use unchanged videos; legacy codecs may not play. `./rpgl movies PATH` only checks temporary transcodes. `--restore` is disabled; old backups are not moved. `movies.normalize` controls the manual check only.
 - **Casefix for NW.js (`casefix.nwjs`, default `true`):** for `nwjs` and `nwjs_mv` runs (not mkxp-z or Wine), creates lowercase symlinks inside asset directories (`img`, `audio`, `data`, `fonts`, `movies`, `js`, also under `www`) pointing to the original mixed-case files, and records them in `<game>/.rpgl/links.rpgl-case`. It does not rename your original files. (The `casefix.rgss` key exists in defaults but is not applied by `launcher.py` in this version.)
 - **Saves:** games save normally (mkxp-z `gameFolder` and EasyRPG `--save-path` point to the real game directory; Wine uses the prefix). Back up saves before testing a game for the first time.
 

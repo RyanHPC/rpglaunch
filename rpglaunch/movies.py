@@ -1,6 +1,5 @@
-"""RM2000/2003 videos: transcode files that winegstreamer cannot play."""
+"""RM2000/2003 videos: validate conversion in temporary storage only."""
 import json
-import shutil
 import tempfile
 from pathlib import Path
 import subprocess
@@ -13,8 +12,6 @@ SAFE_VIDEO = {"mpeg4", "msmpeg4v1", "msmpeg4v2", "msmpeg4v3", "mpeg1video",
 NEEDS_TRANSCODE = {"indeo2", "indeo3", "indeo4", "indeo5", "svq1", "svq3",
                    "vp3", "vp5", "vp6", "vp6f", "flv1", "theora",
                    "truemotion1", "truemotion2"}
-BACKUP_DIR = ".rpgl/movies-original"
-MARKER = ".rpgl/movies-normalized"
 
 
 def _run(cmd, timeout):
@@ -71,7 +68,6 @@ def normalize(game_root, cfg, log):
     if not ffmpeg or not ffprobe:
         log("movies: ffmpeg/ffprobe missing, videos left unchanged")
         return s
-    backup = game_root / BACKUP_DIR
     for video in detect.has_real_movies(game_root, mcfg.get("min_bytes", 16384)):
         s["checked"] += 1
         codec = probe_codec(ffprobe, video)
@@ -89,47 +85,18 @@ def normalize(game_root, cfg, log):
         try:
             if audio is None:
                 raise OSError("audio probe failed")
-            with tempfile.TemporaryDirectory(dir=video.parent) as work:
+            if Path(tempfile.gettempdir()).resolve().is_relative_to(game_root.resolve()):
+                raise OSError("temporary directory inside game")
+            with tempfile.TemporaryDirectory() as work:
                 tmp = Path(work) / "output.avi"
                 if not transcode(ffmpeg, video, tmp, audio):
                     raise OSError("conversion failed")
                 if probe_codec(ffprobe, tmp) != "mpeg4" or has_audio(ffprobe, tmp) != audio:
                     raise OSError("output failed video/audio validation")
-                if mcfg.get("keep_originals", True):
-                    backup.mkdir(parents=True, exist_ok=True)
-                    original = backup / video.name
-                    with video.open("rb") as src, original.open("xb") as dst:
-                        try:
-                            shutil.copyfileobj(src, dst)
-                            dst.flush()
-                        except OSError:
-                            original.unlink(missing_ok=True)
-                            raise
-                tmp.replace(video)
         except OSError as exc:
             log(f"movies: {video.name} unchanged: {exc}")
             s["failed"] += 1
             continue
-        log(f"movies: {video.name} {codec} -> mpeg4/DX50")
+        log(f"movies: {video.name} {codec} -> mpeg4/DX50 (temporary validation only)")
         s["transcoded"] += 1
     return s
-
-
-def restore(game_root):
-    backup = game_root / BACKUP_DIR
-    if not backup.is_dir():
-        return 0
-    movie_dir = next((p for p in game_root.iterdir()
-                      if p.is_dir() and p.name.lower() == "movie"), None)
-    if movie_dir is None:
-        return 0
-    n = 0
-    for orig in backup.iterdir():
-        if orig.is_file():
-            try:
-                shutil.move(str(orig), str(movie_dir / orig.name))
-                n += 1
-            except OSError:
-                pass
-    (game_root / MARKER).unlink(missing_ok=True)
-    return n

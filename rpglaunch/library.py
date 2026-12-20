@@ -137,7 +137,9 @@ def merge(old, new):
             g.play_count = prev.play_count
             g.cover = prev.cover or g.cover
             g.last_exit_code = prev.last_exit_code
-    return new
+    # A scan can be partial (e.g. a removable volume is offline).
+    seen = {g.gid for g in new}
+    return list(new) + [g for gid, g in by_id.items() if gid not in seen]
 
 
 def find(games, needle):
