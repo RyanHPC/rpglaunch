@@ -1,4 +1,19 @@
 # XP, VX and VX Ace. mkxp-z inflates the script pack before preload.
+
+# RGSS1 games were written for Ruby 1.8; restore methods removed in newer Rubies.
+class Array
+  # Number of non-nil elements (removed in Ruby 1.9).
+  def nitems
+    count { |item| !item.nil? }
+  end unless method_defined?(:nitems)
+end
+
+class Hash
+  # Value-to-key lookup (Hash#index was removed in Ruby 3.0; Array#index is untouched).
+  def index(value)
+    key(value)
+  end unless method_defined?(:index)
+end
 module RPGLaunchCompat
   def self.log(text)
     STDERR.puts('[rpgl] ' + text)
