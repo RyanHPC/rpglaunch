@@ -1,0 +1,13 @@
+import unittest
+from rpglaunch import cheats, config, profiles
+
+
+class Contract(unittest.TestCase):
+    def test_language_and_mode(self):
+        cfg = config.validate({'ui': {'language': 'pt-BR'}, 'cheats': {'enable_cheats': True},
+                               'profiles': {'a': {'cheats': {'floating_menu': True, 'future': 2}}}})
+        self.assertEqual(cheats.contract(cfg), 'v1:F7:F8:4x:1:F6:F10:0:toolbar:2:0:pt-BR')
+        self.assertTrue(cheats.contract(profiles.apply(cfg, 'a')).endswith(':1:pt-BR'))
+        self.assertIsNone(cheats.contract({'cheats': {'floating_menu': True}}))
+        with self.assertRaises(ValueError):
+            config.validate({'cheats': {'floating_menu': 'yes'}})

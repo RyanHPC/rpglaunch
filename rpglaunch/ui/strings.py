@@ -194,3 +194,20 @@ HELP.update({
 PT['Backup saves'] = 'Copiar saves'
 HELP['backup_saves'] = ('Copy standard saves before launch. Custom paths excluded.',
                         'Copiar saves padrão antes de jogar. Não cobre caminhos personalizados.')
+
+PT.update({
+    'Floating menu': 'Menu flutuante',
+    'EasyRPG controls': 'Controles do EasyRPG',
+    'F1 settings  /  F and G speed': 'F1 configurações  /  F e G velocidade',
+    'TestPlay: F9 debug, Ctrl walk through.': 'TestPlay: F9 depuração, Ctrl atravessar.',
+    'Native controls depend on Player version.': 'Controles nativos dependem da versão do Player.',
+    'Ins mode  /  Del focus  /  S step  /  D number  /  F search':
+        'Ins modo  /  Del foco  /  S passo  /  D número  /  F busca',
+})
+HELP.update({
+    'floating_menu': ('Start with game focus. Insert mode, Delete focus.',
+                      'Iniciar com foco no jogo. Insert modo, Delete foco.'),
+    'toolbar_visible': ('Off: no handle. Use the toolbar shortcut.',
+                        'Desligada: sem seta. Use o atalho da barra.'),
+    'toast_seconds': ('Temporary speed notification: 1–10 s.', 'Aviso de velocidade: 1–10 s.'),
+})

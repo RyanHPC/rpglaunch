@@ -376,6 +376,7 @@ class Settings(Sheet):
 
 def diagnostics(w):
     dialog = Sheet(w, 'Cheat diagnostics', 720, 440)
+    dialog.body.addWidget(label(w.T('Ins mode  /  Del focus  /  S step  /  D number  /  F search')))
     dialog.body.addWidget(label(w.T('Recent sessions (all games)'), 'hint'))
     view = QPlainTextEdit()
     view.setReadOnly(True)
@@ -463,6 +464,15 @@ class Properties(Sheet):
                       'Unsupported runner')
         self.body.addWidget(label('Cheats   /   ' + self.T(capability)))
         self.body.addWidget(label(self.T('Experimental. Back up your saves first.'), 'hint'))
+        if runner != 'wine' and g.engine in detect.LCF_ENGINES:
+            def guide():
+                dlg = Sheet(w, 'EasyRPG controls', 500, 260)
+                for line in ('F1 settings  /  F and G speed', 'TestPlay: F9 debug, Ctrl walk through.',
+                             'Native controls depend on Player version.', 'Experimental. Back up your saves first.'):
+                    dlg.body.addWidget(label(self.T(line)))
+                dlg.body.addWidget(button(self.T('Close'), dlg.accept))
+                dlg.exec()
+            self.body.addWidget(button(self.T('EasyRPG controls'), guide))
         group = self.profile.setdefault('cheats', {})
         self.cheat_fields = []
         for k, default in w.cfg['cheats'].items():

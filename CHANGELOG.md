@@ -2,6 +2,7 @@
 
 ## [Unreleased] — Atlas
 
+- Bind native Input methods before game scripts and avoid Graphics prepend alias recursion. Shared Bitmap/Canvas layout, floating focus, catalog search, step control, accelerated scrolling and localized Qt options. No real-game verification yet.
 - Opt-in speed targets for mkxp-z and NW.js, EasyRPG TestPlay, standard-save snapshots, per-game controls and Qt diagnostics. Experimental: modal toolbar, native RGSS and HTML party/inventory menus, logical frame stride, transient notifications and configurable in-game shortcuts. No standalone save editor.
 
 - Qt library with list/grid, search, filters, favorites, aliases, details and user covers.

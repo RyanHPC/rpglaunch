@@ -5,18 +5,27 @@ Experimental e desligado por padrão. Use cópias descartáveis. Ctrl+K → Chea
 | Recurso | XP/VX/Ace | MV/MZ | 2000/2003 |
 |---|---|---|---|
 | F7: 1→2→3→4→1; F8: segurar (4x por padrão) | preload Ruby | manifesto NW experimental | F/G nativos, outros fatores |
-| Barra modal F6, pausa, tela cheia e mapa de teclas | Sprite | DOM | não; F1 nativo |
+| Barra F6, Insert modo, Delete foco, pausa, tela cheia e mapa de teclas | Sprite | Canvas | não; F1 nativo |
 | Indicador | Sprite temporário | HTML temporário | sem indicador do launcher |
 | TestPlay | não | não | opção separada, exige cheats |
-| F10: ator, nível, ouro, itens, armas, armaduras, cura, encontros | Window_Base | HTML | debug nativo F9 conforme versão |
-| Switches / variáveis | não | páginas de 20, sem busca | F9 nativo |
+| F10: ator, nível, ouro, itens, armas, armaduras, cura, encontros | Bitmap | Canvas | debug nativo F9 conforme versão |
+| Switches / variáveis | busca F | busca F | F9 nativo |
 | Cópia padrão opcional | Save*.rxdata/rvdata/rvdata2 | file*, global, config .rpgsave/.rmmzsave | Save*.lsd |
 
 `cheats` em config.json e `profiles.<id>.cheats`: enable_cheats, backup_saves, speed_hud, test_play (booleanos), cycle_speed e hold_turbo (F6–F11, Tab, distintos), turbo_factor (2x, 3x ou 4x). Em Atalhos, toolbar_key (F6), menu_key (auto: primeira livre entre F10, F9, F11 e Tab). Evite F6 com Zeus e F9 com debug nativo. O próprio jogo pode usar as mesmas teclas. O protocolo local v1 envia teclas, fator e indicador uma vez, sem execução de comandos. Eventos [rpgl-speed] no log XDG; Ctrl+K → Diagnóstico de cheats lê as últimas 40 linhas correspondentes nos 64 KiB finais, de todos os jogos. Nenhum histórico de ações internas do EasyRPG.
 
 ## Uso
 
-Em Cheats, toolbar_visible inicia a barra aberta (padrão falso). Clique na seta ou use F6. A barra é modal: feche com F6 ou o último botão para retomar. Setas laterais e Enter na barra; na lista use cima/baixo, Enter/Z e Esc/X. Em RGSS esquerda/direita paginam; NW usa botões de página. Abra após carregar uma partida. Confirme o ator antes de subir de nível. As ações alteram memória imediatamente, podem afetar eventos e ser gravadas pelo próprio jogo. Não há desfazer. Não use durante batalha, carregamento ou cena automática.
+O visual usa painel azul #101A2C, foco menta #5EEAC2, texto #EFF6FF, secundário #A6B8D0, máscaras de 7×7 em código e linhas de 32 px. Noto Sans, DejaVu Sans, Arial; a rasterização depende do runtime. Nomes fora de Latin-1 recebem escapes U+XXXX para evitar glifos ausentes. O JS escapa pares UTF-16 separadamente. Interface en / pt-BR conforme ui.language.
+
+F6 alterna a barra (sem puxador); toolbar_visible=true preserva abertura automática. F10 abre Cheats após carregar. Setas laterais e Enter na barra; velocidade, varinha, pausa, tela cheia, ajuda, fechar. Esc/X volta, Enter/Z ou clique aplica. Na lista: ↑ ↓ com aceleração após 320 ms, Home/End, PageUp/Down, roda (scroll_v no mkxp-z). Grupo seleciona ator, nível, cura e atributos disponíveis; nível e ouro também na raiz. Itens inclui armas e armaduras. Mundo alterna encontros. Sistema contém switches, variáveis e painel numérico. Velocidade alterna 1–4x. Na primeira linha → salta para Velocidade, ↓ chega ao painel numérico.
+
+Em catálogos pressione F, digite parte do nome ou ID, Enter para filtrar; apague com Backspace e confirme para limpar. Em linha numérica, ← subtrai, → ou Enter soma. S alterna 1, 10, 100 (ouro começa em 1000 e inclui 1k, 10k, 100k, 1M); D digita passo positivo de até sete dígitos, Enter confirma o passo e a próxima ação aplica o delta. Esc cancela a edição. RGSS requer Input.text_input= e gets. Limites dependem do jogo; confira inventário e atributos, pois o aviso pode indicar o delta solicitado antes do limite.
+
+Insert (Ins) alterna bloqueante e flutuante. Bloqueante é padrão para evitar que a mesma tecla mova o herói e confirme uma alteração. No flutuante o foco inicial é do jogo (menu somente leitura); Delete (Del) alterna jogo/menu. F2 foi evitada porque o mkxp-z a reserva para o contador de FPS. Foco no menu suspende o loop da cena mesmo em flutuante. Solte as setas antes de trocar; scripts paralelos, teclas reservadas do runner, plugins e áudio não são necessariamente pausados. No mkxp-z sem Input.update nativo não há pausa garantida. cheats.floating_menu (padrão false) define o modo inicial global ou no perfil. Protocolo v1 estendido opcionalmente por :0:pt-BR ou :1:idioma. Reabra o jogo para aplicar ajustes do launcher.
+
+Em EasyRPG use Propriedades → Controles do EasyRPG como guia. O debug é nativo, não há injeção de painel. Mantenha backup_saves ligado e use cópias: mudanças em memória podem persistir se o próprio jogo salvar. Sem desfazer. Evite batalhas e transições.
+
 
 speed_hud continua como chave geral. speed_indicator: toolbar (padrão: rótulo na barra ou aviso se oculta, para confirmar F7 sem poluir a tela), toast (só aviso), both (ambos) e off. toast_seconds: inteiro 1–10, padrão 2. Ruby verifica o relógio monotônico no próximo update, logo uma tela congelada pode reter o último quadro. JS cancela o temporizador anterior. Não há indicador fixo no canto.
 

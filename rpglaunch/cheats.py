@@ -2,7 +2,7 @@
 KEYS = ('F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'Tab')
 DEFAULTS = {'enable_cheats': False, 'backup_saves': False, 'cycle_speed': 'F7', 'hold_turbo': 'F8',
             'turbo_factor': '4x', 'speed_hud': True, 'test_play': False,
-            'toolbar_key': 'F6', 'menu_key': 'auto', 'toolbar_visible': False,
+            'toolbar_key': 'F6', 'menu_key': 'auto', 'toolbar_visible': False, 'floating_menu': False,
             'speed_indicator': 'toolbar', 'toast_seconds': 2}
 HOTKEYS = ('cycle_speed', 'hold_turbo', 'toolbar_key', 'menu_key')
 
@@ -26,6 +26,9 @@ def contract(cfg):
         hud=int(opts['speed_hud']), **{k: opts[k] for k in DEFAULTS})
     extra = (opts['toolbar_key'], opts['menu_key'], str(int(opts['toolbar_visible'])),
              opts['speed_indicator'], str(opts['toast_seconds']))
+    if opts['floating_menu'] or cfg.get('ui', {}).get('language') == 'pt-BR':
+        lang = 'pt-BR' if cfg.get('ui', {}).get('language') == 'pt-BR' else 'en'
+        extra += (str(int(opts['floating_menu'])), lang)
     if extra == ('F6', 'F10', '0', 'toolbar', '2'):
         return spec
     return spec + ':' + ':'.join(extra)
