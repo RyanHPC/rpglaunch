@@ -1,3 +1,4 @@
+require File.expand_path('../native_input.rb', __FILE__)
 # XP, VX and VX Ace. mkxp-z inflates the script pack before preload.
 unless defined?(RPGLaunchCompat::PRELOAD_LOADED)
 
@@ -85,8 +86,8 @@ class << Graphics
     alias rpgl_update update
     def update
       rpgl_update
-      toggle_fullscreen if Input.trigger?(defined?(Input::F5) ? Input::F5 : :F5)
-      toggle_ratio if Input.trigger?(defined?(Input::F6) ? Input::F6 : :F6) && !fullscreen
+      toggle_fullscreen if RPGLaunchInput.read(:trigger?, defined?(Input::F5) ? Input::F5 : :F5)
+      toggle_ratio if RPGLaunchInput.read(:trigger?, defined?(Input::F6) ? Input::F6 : :F6) && !fullscreen
     end
   end
 end
@@ -424,14 +425,14 @@ RPG_END
       when 'gettickcount', 'timegettime'
         Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) & 0xffffffff
       when 'getasynckeystate', 'getkeystate'
-        Input.pressex?(a[0]) ? -32768 : 0
+        RPGLaunchInput.read(:pressex?, a[0]) ? -32768 : 0
       when 'getkeyboardstate'
         return 0 unless a[0].is_a?(String) && a[0].bytesize >= 256
         if a[0].frozen?
           RPGLaunchCompat.used("user32!#{@fn}: buffer congelado; retorno 0")
           return 0
         end
-        256.times { |k| a[0].setbyte(k, Input.pressex?(k) ? 128 : 0) }
+        256.times { |k| a[0].setbyte(k, RPGLaunchInput.read(:pressex?, k) ? 128 : 0) }
         1
       when 'getsystemmetrics'
         return Graphics.display_width if a[0] == 0 && Graphics.respond_to?(:display_width)
@@ -442,7 +443,7 @@ RPG_END
         point = a.last
         return 0 unless point.is_a?(String) && !point.frozen? && point.bytesize >= 8
         return 1 if @fn == 'screentoclient'
-        xy = [Input.mouse_x, Input.mouse_y].pack('l<2')
+        xy = [RPGLaunchInput.read(:mouse_x), RPGLaunchInput.read(:mouse_y)].pack('l<2')
         8.times { |i| point.setbyte(i, xy.getbyte(i)) }
         1
       when 'getclientrect'
@@ -484,7 +485,7 @@ RPG_END
       end
       mouse = base == 'user32' && ENV['RPGL_MOUSE'] == 'client' &&
               %w[getcursorpos screentoclient].include?(fn) && defined?(Input) &&
-              Input.respond_to?(:mouse_x) && Input.respond_to?(:mouse_y)
+              RPGLaunchInput.available?(:mouse_x) && RPGLaunchInput.available?(:mouse_y)
       if rule || !(mouse || SAFE.fetch(base, []).include?(fn))
         reason = base == 'advapi32' && fn.start_with?('reg') ? 'Windows registry' : 'no safe RGSS equivalent'
         reason = 'regra mkxp.functions' if rule

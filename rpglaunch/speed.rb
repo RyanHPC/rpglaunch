@@ -1,3 +1,4 @@
+require File.expand_path('../native_input.rb', __FILE__)
 # Loaded before the game's scripts. No scene replacement, files or threads.
 module RPGLaunchSpeed
   extend self
@@ -10,7 +11,7 @@ module RPGLaunchSpeed
   def install
     return if @installed
     v, cycle, hold, factor, hud, bar, wand, show, mode, seconds = ENV['RPGL_SPEED'].to_s.split(':')
-    return log('invalid contract') unless v == 'v1' && Input.respond_to?(:pressex?)
+    return log('invalid contract') unless v == 'v1' && RPGLaunchInput.available?(:pressex?)
     @cycle, @hold, @bar, @wand = [cycle, hold, bar || 'F6', wand || 'F10'].map { |s| s.upcase.to_sym }
     @factor = factor.to_i
     @mode = hud == '1' ? (mode || 'toolbar') : 'off'
@@ -20,13 +21,25 @@ module RPGLaunchSpeed
     @locked = @rate = 1
     @skip = @index = @actor = 0
     @installed = true
-    Graphics.singleton_class.prepend(Frame)
+    # Later game aliases copy this wrapper. Never dispatch to Graphics.update
+    # by name here: a subsequent alias would send us back to ourselves.
+    original = Graphics.method(:update)
+    Graphics.define_singleton_method(:update) do |*args, &block|
+      next if RPGLaunchSpeed.tick
+      result = original.call(*args, &block)
+      while RPGLaunchSpeed.modal?
+        RPGLaunchInput.read(:update)
+        RPGLaunchSpeed.tick
+        result = original.call(*args, &block)
+      end
+      result
+    end
     log("installed #{@bar} #{@wand} mode=#{@mode}")
   rescue StandardError => e
     log(e.message)
   end
 
-  def edge(k, state = Input.pressex?(k))
+  def edge(k, state = RPGLaunchInput.read(:pressex?, k))
     old = @keys[k]
     @keys[k] = state
     state && !old
@@ -42,7 +55,7 @@ module RPGLaunchSpeed
 
   def rate
     cycle if edge(@cycle)
-    n = Input.pressex?(@hold) ? @factor : @locked
+    n = RPGLaunchInput.read(:pressex?, @hold) ? @factor : @locked
     return if @rate == n
     @rate = n
     @skip = 0
@@ -91,9 +104,9 @@ module RPGLaunchSpeed
   end
 
   def click
-    return unless Input.respond_to?(:mouse_x) && Input.const_defined?(:MOUSELEFT)
-    if edge(:mouse, Input.press?(Input::MOUSELEFT))
-      [Input.mouse_x - (Graphics.width-300)/2, Input.mouse_y]
+    return unless RPGLaunchInput.available?(:mouse_x) && Input.const_defined?(:MOUSELEFT)
+    if edge(:mouse, RPGLaunchInput.read(:press?, Input::MOUSELEFT))
+      [RPGLaunchInput.read(:mouse_x) - (Graphics.width-300)/2, RPGLaunchInput.read(:mouse_y)]
     end
   end
 
@@ -321,20 +334,7 @@ module RPGLaunchSpeed
   end
 
   def modal?
-    @open && Input.respond_to?(:update)
-  end
-
-  module Frame
-    def update(*args)
-      return if RPGLaunchSpeed.tick
-      result = super
-      while RPGLaunchSpeed.modal?
-        Input.update
-        RPGLaunchSpeed.tick
-        result = super
-      end
-      result
-    end
+    @open && RPGLaunchInput.available?(:update)
   end
 end
 RPGLaunchSpeed.install
