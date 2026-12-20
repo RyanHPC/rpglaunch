@@ -88,7 +88,7 @@ class Theme:
         self.bg, self.panel, self.line, self.ink, self.dim, self.tint = (
             ("#f4f5fb", "#ffffff", "#d4d4e2", "#191a28", "#53546a", "#eae8f9")
             if light
-            else ("#10111b", "#161724", "#303144", "#f7f7ff", "#a6a8bf", "#242638")
+            else ("#0d0b19", "#171328", "#303144", "#f7f7ff", "#a6a8bf", "#29213e")
         )
         if ui['theme']=='contrast':
             self.bg,self.panel,self.line,self.ink,self.dim,self.tint=(
@@ -97,9 +97,9 @@ class Theme:
         self.accent = (
             ("#126555" if mint else "#6041bd")
             if light
-            else ("#76dfbb" if mint else "#b69aff")
+            else ("#76dfbb" if mint else "#bd9aff")
         )
-        self.on = "#ffffff" if light else "#10111b"
+        self.on = "#ffffff" if light else "#0d0b19"
         self.pad = 5 if ui["density"] == "compact" else 10
 
     def css(self):
@@ -112,10 +112,9 @@ class Theme:
         #categories {background:%(panel)s;border-radius:10px;padding:6px}
         #categories::item {border-radius:7px;padding:10px 14px}
         #categories::item:selected {color:%(accent)s;background:%(tint)s}
-        #rail {background:%(panel)s;border-right:1px solid %(line)s}
-        #rail QLabel {background:transparent}
-        #rail QPushButton {color:%(dim)s}
-        #rail QPushButton:checked {color:%(accent)s;background:%(tint)s}
+        QPushButton#nav:checked {border-bottom:2px solid %(accent)s}
+        QLabel#brand {color:%(accent)s}
+        QStatusBar {border-top:1px solid %(line)s}
         QLabel#number {background:%(tint)s;color:%(accent)s;padding:4px 10px;border-radius:10px;font-weight:bold}
         QStatusBar {padding:4px 15px}
         QPushButton#flat:checked {background:%(tint)s;border:1px solid %(line)s}
@@ -124,7 +123,7 @@ class Theme:
         QLabel#brand {font-size:21px;font-weight:700;}
         QLabel#hint, QStatusBar {color:%(dim)s;font-size:13px;}
         QLabel#cap {color:%(dim)s;font-size:11px;letter-spacing:2px;font-weight:bold}
-        QPushButton,QLineEdit,QComboBox,QSpinBox,QKeySequenceEdit {background:%(tint)s;border:1px solid transparent;padding:%(pad)spx 11px;border-radius:9px;min-height:20px}
+        QPushButton,QLineEdit,QComboBox,QSpinBox,QKeySequenceEdit {background:%(tint)s;border:1px solid transparent;padding:%(pad)spx 11px;border-radius:6px;min-height:20px}
         QCheckBox::indicator {width:18px;height:18px;background:%(bg)s;border:2px solid %(dim)s;border-radius:4px}
         QCheckBox::indicator:checked {background:%(accent)s;border:4px solid %(tint)s;width:14px;height:14px}
         QCheckBox:focus {border:1px solid %(accent)s}

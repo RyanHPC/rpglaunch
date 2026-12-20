@@ -96,53 +96,30 @@ class Window(QMainWindow):
         logo.setPixmap(icon("sword", t.accent, 34).pixmap(34, 34))
         header.addWidget(logo)
         header.addWidget(label("RPGLaunch", "brand"))
-        header.addSpacing(68)
+        header.addSpacing(18)
+        self.navigation = {}
+        for key, title, symbol in [
+            ("all", "Library", "all"),
+            ("favorites", "Favorites", "star"),
+            ("recent", "Recently played", "recent"),
+        ]:
+            b = self.btn(title, lambda k=key: self.navigate(k, ""), symbol, "nav")
+            b.setCheckable(True)
+            header.addWidget(b)
+            self.navigation[key] = b
+        header.addStretch()
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
         self.search.setPlaceholderText(self.T("Search games…"))
         self.search.addAction(icon("search", t.dim), QLineEdit.LeadingPosition)
         self.search.textChanged.connect(self.refresh)
         self.search.returnPressed.connect(lambda: self.grid.setFocus())
-        self.search.setMaximumWidth(500)
+        self.search.setMaximumWidth(300)
         header.addWidget(self.search, 1)
-        header.addStretch()
-        self.scan = self.btn("Scan", self.rescan, "scan")
-        header.addWidget(self.scan)
-        header.addWidget(self.btn("Add folder", self.add_folder, "plus", "primary"))
+        header.addWidget(self.btn("", self.settings, "settings", "flat", "Settings"))
         header.addWidget(self.btn("", self.menu, "more", "flat", "Commands"))
         main = panel(root, True, "", 0)
         main.setSpacing(0)
-        side = panel(main, name="rail", pad=14)
-        side.parentWidget().setFixedWidth(236)
-        side.setSpacing(5)
-        side.addSpacing(10)
-        side.addWidget(label("   " + self.T("COLLECTION"), "cap"))
-        side.addSpacing(6)
-        self.navigation = {}
-        for key, title, symbol in [
-            ("all", "All games", "all"),
-            ("favorites", "Favorites", "star"),
-            ("recent", "Recently played", "recent"),
-        ]:
-            b = self.btn(title, lambda k=key: self.navigate(k, ""), symbol, "nav")
-            b.setCheckable(True)
-            side.addWidget(b)
-            self.navigation[key] = b
-        side.addSpacing(24)
-        side.addWidget(label("   " + self.T("ENGINES"), "cap"))
-        side.addSpacing(5)
-        for key in detect.ALL_ENGINES:
-            b = self.btn(
-                detect.ENGINE_LABEL[key],
-                lambda k=key: self.navigate("all", k),
-                "cube",
-                "nav",
-            )
-            b.setCheckable(True)
-            side.addWidget(b)
-            self.navigation[key] = b
-        side.addStretch()
-        side.addWidget(self.btn("Settings", self.settings, "settings", "nav"))
         center = panel(main, False, "", 18)
         bar = QHBoxLayout()
         center.addLayout(bar)
@@ -152,6 +129,13 @@ class Window(QMainWindow):
         self.count = label("", "number")
         bar.addWidget(self.count)
         bar.addStretch()
+        self.engines = QComboBox()
+        self.engines.addItem(self.T('ENGINES'), '')
+        for key in detect.ALL_ENGINES:
+            self.engines.addItem(detect.ENGINE_LABEL[key], key)
+        self.engines.currentIndexChanged.connect(
+            lambda: self.navigate(self.shelf, self.engines.currentData()))
+        bar.addWidget(self.engines)
         self.sort = QComboBox()
         self.sort.addItems(
             [
@@ -168,6 +152,9 @@ class Window(QMainWindow):
             b.setCheckable(True)
             self.views.append(b)
             bar.addWidget(b)
+        self.scan = self.btn("", self.rescan, "scan", "flat", "Scan")
+        bar.addWidget(self.scan)
+        bar.addWidget(self.btn("", self.add_folder, "plus", "primary", "Add folder"))
         self.grid = g = QListWidget()
         g.setObjectName('shelf')
         g.setMouseTracking(True)
@@ -216,6 +203,7 @@ class Window(QMainWindow):
 
     def navigate(self, shelf, engine):
         self.shelf, self.engine = shelf, engine
+        self.engines.setCurrentIndex(self.engines.findData(engine))
         if shelf == "recent":
             self.sort.setCurrentIndex(1)
         self.refresh()
@@ -287,10 +275,9 @@ class Window(QMainWindow):
             config.OPTIONS["order"][self.sort.currentIndex()],
         )
         for key, b in self.navigation.items():
-            b.setChecked(key == (self.engine or self.shelf))
+            b.setChecked(key == self.shelf)
         self.heading.setText(
-            detect.ENGINE_LABEL.get(self.engine)
-            or self.T(
+            self.T(
                 {
                     "all": "Library",
                     "favorites": "Favorites",
