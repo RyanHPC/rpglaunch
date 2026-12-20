@@ -107,6 +107,8 @@ class Theme:
         QWidget {background:%(bg)s; color:%(ink)s; font-size:14px; selection-background-color:%(accent)s; selection-color:%(on)s}
         #panel, #panel QLabel, QMenu, QStatusBar {background:%(panel)s}
         #panel {border:none}
+        #stage {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 %(tint)s,stop:1 %(bg)s);border-right:1px solid %(line)s}
+        #stage QLabel {background:transparent}
         #setting {background:%(panel)s;border-radius:10px}
         #setting QLabel, #setting QCheckBox {background:transparent}
         #categories {background:%(panel)s;border-radius:10px;padding:6px}
@@ -163,7 +165,7 @@ class Cards(QStyledItemDelegate):
         return super().editorEvent(event,model,option,index)
 
     def sizeHint(self, option, index):
-        return self.w.cell if self.w.tiles else QSize(300, 78)
+        return self.w.cell if self.w.tiles else QSize(300, 88)
 
     def paint(self, p, opt, index):
         w = self.w
@@ -177,17 +179,17 @@ class Cards(QStyledItemDelegate):
             box = QRect(
                 r.x(),
                 r.y(),
-                48 if row else r.width(),
+                56 if row else r.width(),
                 r.height() if row else r.height() - 54,
             )
             p.setRenderHint(QPainter.Antialiasing)
             p.setPen(Qt.NoPen)
-            if row or sel:
+            if sel:
                 p.setBrush(QColor(t.tint if sel else t.panel))
                 p.drawRoundedRect(r.adjusted(-5,-5,5,5),10,10)
             scale = w.grid.devicePixelRatioF()
             ui = w.cfg['ui']
-            width, height = (48, 64) if row else (ui['cover_w'], ui['cover_h'])
+            width, height = (56, 68) if row else (ui['cover_w'], ui['cover_h'])
             pix = w.thumbs.get(g.cover, round(width*scale), round(height*scale))
             if pix is None:
                 p.fillRect(box,QColor(t.tint))
@@ -234,7 +236,7 @@ class Cards(QStyledItemDelegate):
                     p.drawEllipse(b)
                     p.setBrush(QColor(t.on))
                     p.drawPolygon(QPolygon([b.center()+QPoint(x,y) for x,y in [(-4,-7),(7,0),(-4,7)]]))
-            x, y = (r.x() + 64, r.y() + 8) if row else (r.x(), box.bottom() + 10)
+            x, y = (r.x() + 78, r.y() + 18) if row else (r.x(), box.bottom() + 10)
             f = p.font()
             f.setBold(True)
             f.setPixelSize(15)
@@ -243,7 +245,7 @@ class Cards(QStyledItemDelegate):
             p.drawText(
                 x,
                 y + 14,
-                p.fontMetrics().elidedText(g.title, Qt.ElideRight, r.right() - x - 22),
+                p.fontMetrics().elidedText(g.title, Qt.ElideRight, r.width() // 3 if row else r.right() - x - 22),
             )
             p.setPen(QColor(t.accent if g.favorite else t.dim))
             p.drawText(r.right() - 18, y + 14, "★" if g.favorite else "")
@@ -251,8 +253,11 @@ class Cards(QStyledItemDelegate):
             f.setPixelSize(12)
             p.setFont(f)
             p.setPen(QColor(t.dim))
-            p.drawText(
-                x, y + 35, g.label + (f"    /    {g.play_count}×" if row else "")
-            )
+            if row:
+                p.drawText(r.x()+r.width()//2, y+14, g.label)
+                p.drawText(r.right()-115, y+14, f'{g.play_count} ×')
+                p.fillRect(r.x(), r.bottom()+4, r.width(), 1, QColor(t.line))
+            else:
+                p.drawText(x, y+35, g.label)
         finally:
             p.restore()

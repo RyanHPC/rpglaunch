@@ -120,7 +120,36 @@ class Window(QMainWindow):
         header.addWidget(self.btn("", self.menu, "more", "flat", "Commands"))
         main = panel(root, True, "", 0)
         main.setSpacing(0)
-        center = panel(main, False, "", 18)
+        stage = panel(main, name="stage", pad=24)
+        self.waitPoster = False
+        self.stage = stage.parentWidget()
+        self.stage.setFixedWidth(336)
+        stage.addStretch()
+        self.poster = label('')
+        self.poster.setFixedSize(270, 350)
+        self.poster.setAlignment(Qt.AlignCenter)
+        stage.addWidget(self.poster, 0, Qt.AlignCenter)
+        stage.addSpacing(8)
+        self.gameTitle = label('', 'title')
+        self.gameTitle.setTextFormat(Qt.PlainText)
+        stage.addWidget(self.gameTitle)
+        self.subtitle = label('', 'hint')
+        stage.addWidget(self.subtitle)
+        self.info = panel(stage, pad=8)
+        self.stats = label('', 'hint')
+        self.info.addWidget(self.stats)
+        self.info.parentWidget().hide()
+        stage.addSpacing(6)
+        actions = QHBoxLayout()
+        stage.addLayout(actions)
+        self.launch = self.btn('Play', self.play, '', 'primary')
+        actions.addWidget(self.launch, 1)
+        self.star = self.btn('', self.favorite, 'star', 'flat', 'Favorite')
+        self.star.setCheckable(True)
+        actions.addWidget(self.star)
+        actions.addWidget(self.btn('', self.properties, 'settings', 'flat', 'Properties'))
+        stage.addStretch()
+        center = panel(main, False, "", 22)
         bar = QHBoxLayout()
         center.addLayout(bar)
         self.heading = label("", "title")
@@ -182,9 +211,6 @@ class Window(QMainWindow):
         self.start = self.btn("", self.reset_filter, "plus", "primary")
         self.empty.addWidget(self.start, 0, Qt.AlignCenter)
         self.empty.addStretch()
-        self.info = panel(main, pad=21)
-        self.info.parentWidget().setFixedWidth(290)
-        self.info.parentWidget().hide()
         self.set_view()
         self.refresh()
         self.bindings()
@@ -325,49 +351,38 @@ class Window(QMainWindow):
             self.grid.update(self.grid.model().index(row,0))
         if len(self.thumbs.pending)<3:
             self.grid.viewport().update()
-        if self.current() and (self.current().cover == path or not self.thumbs.pending) and not self.info.parentWidget().isHidden():
-            self.details()
+        if self.current() and (self.current().cover == path or
+                               (self.waitPoster and len(self.thumbs.pending) < 6)):
+            self.updatePoster()
+
+    def updatePoster(self):
+        g = self.current()
+        scale = self.devicePixelRatioF()
+        pix = self.thumbs.get(g.cover, round(270*scale), round(350*scale))
+        self.waitPoster = pix is None
+        if pix is None or pix.isNull():
+            pix = icon('sword', self.theme.accent, 96).pixmap(96, 96)
+        else:
+            pix.setDevicePixelRatio(scale)
+        self.poster.setPixmap(pix)
 
     def details(self):
-        if self.info.parentWidget().isHidden():
-            return
-        while self.info.count():
-            w = self.info.takeAt(0).widget()
-            if w:
-                w.deleteLater()
         g = self.current()
+        self.stage.setVisible(bool(g))
         if not g:
-            self.info.addWidget(label(self.T("Select game")))
             return
-        pix = (
-            self.thumbs.get(g.cover, round(246*self.devicePixelRatioF()), round(300*self.devicePixelRatioF()))
-            if g.cover and g.cover != "-"
-            else icon("sword", self.theme.accent, 64).pixmap(64, 64)
-        )
-        if pix is None or pix.isNull():
-            pix = icon("sword", self.theme.accent, 64).pixmap(64, 64)
-        cover = label("")
-        if pix.width() > 128:
-            pix.setDevicePixelRatio(self.devicePixelRatioF())
-        cover.setPixmap(pix)
-        self.info.addWidget(cover, 0, Qt.AlignCenter)
-        title = label(g.title, "brand")
-        title.setWordWrap(True)
-        self.info.addWidget(title)
-        self.info.addWidget(label(g.label, "hint"))
-        play = self.btn("▶   " + self.T("Play"), self.play, "", "primary")
-        play.setEnabled(not self.task)
-        self.info.addWidget(play)
-        last = (
-            time.strftime("%Y-%m-%d %H:%M", time.localtime(g.last_played))
-            if g.last_played
-            else self.T("Never")
-        )
-        self.info.addWidget(label(self.T("Last played") + "   /   " + last, "hint"))
-        self.info.addWidget(label(str(g.play_count) + " " + self.T("plays"), "hint"))
-        self.info.addWidget(self.btn("Favorite", self.favorite, "star"))
-        self.info.addWidget(self.btn("Properties", self.properties, "settings"))
-        self.info.addStretch()
+        self.updatePoster()
+        self.gameTitle.setText(self.gameTitle.fontMetrics().elidedText(g.title, Qt.ElideRight, 284))
+        self.gameTitle.setToolTip(g.title)
+        self.subtitle.setText(f'{g.label}    ·    {g.play_count} {self.T("plays")}')
+        self.launch.setEnabled(not self.task)
+        self.star.setChecked(g.favorite)
+        last = (time.strftime('%Y-%m-%d %H:%M', time.localtime(g.last_played))
+                if g.last_played else self.T('Never'))
+        self.stats.setText(self.T('Last played') + '   /   ' + last + '\n' +
+                           self.T('Notes') + '   /   ' + g.memo[:22])
+        self.stats.setTextFormat(Qt.PlainText)
+        self.stats.setToolTip(g.memo)
 
     def context(self, pos):
         if not self.grid.itemAt(pos):
@@ -505,7 +520,7 @@ class Window(QMainWindow):
 
     def finish(self, value, err):
         callback, self.task = self.task, None
-        self.scan.setText("  " + self.T("Scan"))
+        self.scan.setText("")
         self.running = None
         if err is not None:
             self.refresh()
