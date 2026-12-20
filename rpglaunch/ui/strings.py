@@ -160,3 +160,28 @@ HELP.update(
         "esync": ("Wine event synchronization", "Sincronização de eventos do Wine"),
     }
 )
+
+PT.update({
+    'Cheats': 'Cheats', 'Enable cheats': 'Ativar cheats',
+    'Cycle speed': 'Alternar velocidade', 'Hold turbo': 'Segurar para turbo',
+    'Turbo factor': 'Fator do turbo', 'Speed hud': 'Indicador de velocidade',
+    'Test play': 'Modo de teste', 'Cheat diagnostics': 'Diagnóstico de cheats',
+    'No recent speed events.': 'Nenhum evento recente de velocidade.',
+    'Recent sessions (all games)': 'Sessões recentes (todos os jogos)',
+    'Experimental. Back up your saves first.': 'Experimental. Faça backup dos saves antes de ativar.',
+    'EasyRPG: F / G • F9 in TestPlay': 'EasyRPG: F / G • F9 no modo de teste',
+    'NW.js: speed • standard projects only': 'NW.js: velocidade • apenas projetos padrão',
+    'mkxp-z: speed and turbo': 'mkxp-z: velocidade e turbo',
+    'Unsupported runner': 'Runner sem suporte',
+})
+HELP.update({
+    'enable_cheats': ('Experimental. Back up your saves first.', 'Experimental. Faça backup dos saves antes de ativar.'),
+    'cycle_speed': ('mkxp-z / NW.js • 1x → 2x → 3x → 4x',)*2,
+    'hold_turbo': ('Release to return to the selected rate.', 'Solte para voltar à velocidade selecionada.'),
+    'turbo_factor': ('Target while holding turbo.', 'Velocidade desejada enquanto segura a tecla.'),
+    'speed_hud': ('Show the multiplier over the game.', 'Mostrar o multiplicador sobre o jogo.'),
+    'test_play': ('EasyRPG only. Cheats required. F9 edits game state!', 'Só EasyRPG. Requer cheats. F9 altera o estado do jogo!'),
+})
+PT['Backup saves'] = 'Copiar saves'
+HELP['backup_saves'] = ('Copy standard saves before launch. Custom paths excluded.',
+                        'Copiar saves padrão antes de jogar. Não cobre caminhos personalizados.')

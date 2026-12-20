@@ -112,6 +112,8 @@ def compat(engine, mk):
         (engine in (detect.RMXP, detect.RMVX) and mk.get("legacy_rgss", False)))
 
 
+from . import cheats
+
 def plan_easyrpg(game, cfg, exe):
     env = dict(os.environ)
     rtp = provision.rtp_dirs()
@@ -133,12 +135,12 @@ def plan_easyrpg(game, cfg, exe):
             argv, reason = easy_backend.sandbox(exe, game, cfg, env, sf, encoding)
         except (ValueError, OSError, RuntimeError) as exc:
             return Plan(EASYRPG, [], env, str(game), str(exc))
-        return Plan(EASYRPG, argv, env, str(game), reason)
+        return Plan(EASYRPG, argv + cheats.debug_args(cfg) if argv else argv, env, str(game), reason)
     if encoding.isdecimal():
         argv.extend(["--encoding", encoding])
     if cfg.get("_project"):
         argv.extend(["--project-path", str(cfg["_project"]), "--save-path", str(game)])
-    return Plan(EASYRPG, argv, env, str(game), "easyrpg game cwd")
+    return Plan(EASYRPG, argv + cheats.debug_args(cfg), env, str(game), "easyrpg game cwd")
 
 
 def write_mkxp_json(mkxpz_exe, game, engine, cfg):
@@ -170,6 +172,11 @@ def write_mkxp_json(mkxpz_exe, game, engine, cfg):
     if cfg.get("_audio_root"):
         rtp.insert(0, str(cfg["_audio_root"]))
         data.setdefault("preloadScript", []).append(str(Path(__file__).with_name("audio_map.rb").resolve()))
+    if cheats.contract(cfg):
+        script = Path(__file__).with_name('speed.rb').resolve()
+        if not script.is_file():
+            raise OSError(f'Missing RPGLaunch preload: {script}')
+        data.setdefault('preloadScript', []).append(str(script))
     sf = soundfont(cfg)
     if sf:
         data["midiSoundFont"] = sf
@@ -184,6 +191,9 @@ def plan_mkxpz(game, engine, cfg, exe, dry=False):
     if not dry:
         write_mkxp_json(exe, game, engine, cfg)
     env = dict(os.environ)
+    speed = cheats.contract(cfg)
+    if speed:
+        env['RPGL_SPEED'] = speed
     mk = cfg.get("mkxp", {})
     if compat(engine, mk):
         env['RPGL_DIAG'] = './rpgl diagnose ' + shlex.quote(str(Path(game).resolve()))

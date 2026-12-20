@@ -37,6 +37,7 @@ GROUPS = {
     "Movies": "movies",
     "Casefix": "casefix",
     "Wine": "wine",
+    "Cheats": "cheats",
     "Shortcuts": "shortcuts",
     "Diagnostics": "tools",
 }
@@ -362,10 +363,32 @@ class Settings(Sheet):
         if pair:
             QMessageBox.warning(self, self.T("Conflict"), " / ".join(map(self.T, pair)))
             return
-        cfg = config.validate(self.draft)
+        try:
+            cfg = config.validate(self.draft)
+        except ValueError as exc:
+            QMessageBox.warning(self, self.T('Conflict'), str(exc))
+            return
         config.save(cfg)
         self.w.cfg = cfg
         self.accept()
+
+
+def diagnostics(w):
+    dialog = Sheet(w, 'Cheat diagnostics', 720, 440)
+    dialog.body.addWidget(label(w.T('Recent sessions (all games)'), 'hint'))
+    view = QPlainTextEdit()
+    view.setReadOnly(True)
+    try:
+        with config.LOG_FILE.open('rb') as source:
+            source.seek(max(0, source.seek(0, 2) - 65536))
+            lines = source.read().decode('utf8', 'replace').splitlines()
+    except OSError:
+        lines = []
+    recent = [line for line in lines if '[rpgl-speed]' in line][-40:]
+    view.setPlainText('\n'.join(recent) or w.T('No recent speed events.'))
+    dialog.body.addWidget(view)
+    dialog.body.addWidget(button(w.T('Close'), dialog.accept))
+    dialog.exec()
 
 
 class Properties(Sheet):
@@ -423,20 +446,52 @@ class Properties(Sheet):
                 )
             )
             self.fields.append((group, k, active, get))
+        from ..profiles import selected
+        runner = selected(w.cfg, g)
+        capability = ('Unsupported runner' if runner == 'wine' else
+                      'EasyRPG: F / G • F9 in TestPlay' if g.engine in detect.LCF_ENGINES else
+                      'mkxp-z: speed and turbo' if g.engine in detect.RGSS_ENGINES else
+                      'NW.js: speed • standard projects only' if g.engine in detect.NWJS_ENGINES else
+                      'Unsupported runner')
+        self.body.addWidget(label('Cheats   /   ' + self.T(capability)))
+        self.body.addWidget(label(self.T('Experimental. Back up your saves first.'), 'hint'))
+        group = self.profile.setdefault('cheats', {})
+        self.cheat_fields = []
+        for k, default in w.cfg['cheats'].items():
+            if k not in config.DEFAULTS['cheats']:
+                continue
+            if k not in ('enable_cheats', 'backup_saves') and (k == 'test_play') != (g.engine in detect.LCF_ENGINES):
+                continue
+            ed, get, _, _ = edit(group.get(k, default), k, self.T)
+            row = QHBoxLayout()
+            self.body.addLayout(row)
+            row.addWidget(label(self.T(k.replace('_', ' ').capitalize())), 1)
+            active = QCheckBox(self.T('Override'))
+            active.setChecked(k in group)
+            ed.setEnabled(active.isChecked())
+            active.toggled.connect(ed.setEnabled)
+            row.addWidget(active)
+            ed.setMinimumWidth(210)
+            row.addWidget(ed)
+            self.cheat_fields.append((group, k, active, get))
         self.memo = QLineEdit(g.memo)
         self.memo.setPlaceholderText(self.T("Notes"))
         self.body.addWidget(self.memo)
         self.footer("Save", self.save)
 
     def save(self):
-        for group, k, active, get in self.fields:
+        for group, k, active, get in self.fields + self.cheat_fields:
             if active.isChecked():
                 group[k] = json.loads(get()) if k == "env" else get()
             else:
                 group.pop(k, None)
         cfg = copy.deepcopy(self.w.cfg)
         cfg["profiles"][self.g.gid] = self.profile
-        config.save(config.validate(cfg))
+        try:
+            config.save(config.validate(cfg))
+        except ValueError as exc:
+            QMessageBox.warning(self, self.T('Conflict'), str(exc))
+            return
         self.w.cfg = cfg
         self.g.memo = self.memo.text()
         self.w.persist()

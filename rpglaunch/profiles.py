@@ -9,7 +9,7 @@ def apply(cfg, gid):
     result = dict(cfg)
     if "soundfont" in group.get(gid, {}):
         result["soundfont"] = group[gid]["soundfont"]
-    for key in ('mkxp', 'audio', 'easyrpg'):
+    for key in ('mkxp', 'audio', 'easyrpg', 'cheats'):
         override = group.get(gid, {}).get(key, {})
         if not isinstance(override, dict):
             raise ValueError(f'profiles.{gid}.{key}: esperado objeto JSON')
@@ -24,8 +24,9 @@ def check(cfg):
     for gid, values in cfg['profiles'].items():
         if not isinstance(values, dict):
             raise ValueError(gid)
-        for key in ('mkxp','audio','easyrpg'):
+        for key in ('mkxp','audio','easyrpg','cheats'):
             config.validate(values.get(key,{}),config.DEFAULTS[key])
+        config.cheats.validate(apply(cfg, gid)['cheats'])
         for key in ('runner','soundfont','args'):
             if not isinstance(values.get(key,''),str):
                 raise ValueError(f'{gid}: {key}')

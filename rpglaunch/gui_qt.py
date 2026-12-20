@@ -387,6 +387,8 @@ class Window(QMainWindow):
             "Scan": self.rescan,
             "Add folder": self.add_folder,
             "Settings": self.settings,
+            "Cheats": lambda: self.settings("cheats"),
+            "Cheat diagnostics": self.cheat_diagnostics,
             "Ignored games": self.restore,
             "Clean missing entries": self.clean,
             "Log": lambda: self.open(config.LOG_FILE),
@@ -578,10 +580,17 @@ class Window(QMainWindow):
 
         Palette(self, help_only).exec()
 
-    def settings(self):
-        from .ui.settings import Settings
+    def cheat_diagnostics(self):
+        from .ui.settings import diagnostics
+        diagnostics(self)
 
-        if Settings(self).exec():
+    def settings(self, section=None):
+        from .ui.settings import Settings, GROUPS
+
+        dialog = Settings(self)
+        if section == 'cheats':
+            dialog.nav.setCurrentRow(list(GROUPS.values()).index(section))
+        if dialog.exec():
             self.build()
 
     def properties(self):

@@ -1,5 +1,9 @@
 # RPGLaunch
 
+## Experimental speed controls
+
+Opt in via Ctrl+K → Cheats. Back up first. See [engine support and limitations](docs/CHEATS.md).
+
 ## Atlas desktop (unreleased)
 
 Run `./rpgl gui` with PySide6. Use Ctrl+K for commands, Ctrl+, for settings, F1 for editable bindings. See [Atlas](docs/ATLAS.md) for profiles, removal, recovery and offscreen checks. Tk remains a reduced fallback.

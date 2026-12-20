@@ -126,6 +126,20 @@ def _supervised(game, cfg, wait):
         if not plan.argv:
             log(f"[{game.gid}] not launched: {plan.reason}")
             return -1
+        from . import cheats
+        spec = cheats.contract(cfg)
+        if spec and plan.runner != runners.WINE and cfg['cheats'].get('backup_saves'):
+            copied = cheats.backup(game.path, config.DATA_DIR)
+            log(f'[rpgl-speed] {game.gid} backup={copied or "no standard saves found"}')
+        if spec and plan.runner in (runners.NWJS, runners.NWJS_MV):
+            try:
+                overlay = cheats.nw_overlay(plan.argv[-1], config.CACHE_DIR, spec)
+                plan.argv[-1] = str(overlay)
+                log(f'[rpgl-speed] {game.gid} {spec} cache={overlay}')
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                log(f'[rpgl-speed] disabled: {exc}')
+        elif spec:
+            log(f'[rpgl-speed] {game.gid} runner={plan.runner} test-play={"--test-play" in plan.argv}')
         profiles.extras(plan, cfg, game.gid)
         log(f"[{game.gid}] exec cwd={plan.cwd} argv={plan.argv}")
         if plan.runner == runners.EASYRPG:

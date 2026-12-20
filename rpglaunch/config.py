@@ -32,7 +32,10 @@ MKXPZ_URLS = [
     "mkxp-2.3.0-kk/mkxp-z_2.3.1_x64.tar.xz",
 ]
 
+from . import cheats
+
 DEFAULTS = {
+    "cheats": cheats.DEFAULTS,
     "profiles": {},
     "preferred": {k: "" for k in ("rm2k", "rm2k3", "rmxp", "rmvx", "rmvxace", "rmmv", "rmmz")},
     "soundfont": "",
@@ -90,6 +93,10 @@ OPTIONS = {'theme': ['dark', 'light', 'system'], 'language': ['en', 'pt-BR'],
            'remove': ['ignore', 'once'], 'backend': ['auto', 'system', 'flatpak']}
 
 
+OPTIONS.update(cycle_speed=cheats.KEYS, hold_turbo=cheats.KEYS,
+               turbo_factor=('2x', '3x', '4x'))
+
+
 def validate(user, base=None):
     base = DEFAULTS if base is None else base
     if not isinstance(user, dict):
@@ -108,6 +115,7 @@ def validate(user, base=None):
             result[k] = validate(v, d)
     if base is DEFAULTS:
         from .profiles import check
+        cheats.validate(result['cheats'])
         check(result)
         pair = shortcuts.conflicts({k:result['ui']['shortcuts'][k] for k in shortcuts.DEFAULTS})
         if pair:

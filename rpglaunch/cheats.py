@@ -1,0 +1,95 @@
+"""Versioned launch contract. Pure settings policy and opt-in filesystem adapters."""
+KEYS = ('F7', 'F8', 'F9', 'F10', 'F11', 'Tab')
+DEFAULTS = {'enable_cheats': False, 'backup_saves': False, 'cycle_speed': 'F7', 'hold_turbo': 'F8',
+            'turbo_factor': '4x', 'speed_hud': True, 'test_play': False}
+
+
+def validate(options):
+    merged = {**DEFAULTS, **options}
+    a, b = merged['cycle_speed'], merged['hold_turbo']
+    if a not in KEYS or b not in KEYS or a == b:
+        raise ValueError('cycle_speed / hold_turbo')
+    return merged
+
+
+def contract(cfg):
+    opts = validate(cfg.get('cheats', {}))
+    if opts['enable_cheats'] is not True:
+        return None
+    return 'v1:{cycle_speed}:{hold_turbo}:{turbo_factor}:{hud}'.format(
+        hud=int(opts['speed_hud']), **{k: opts[k] for k in DEFAULTS})
+
+
+def debug_args(cfg):
+    opts = cfg.get('cheats', {})
+    return ['--test-play'] if (opts.get('enable_cheats') is True and
+                               opts.get('test_play') is True) else []
+
+
+def nw_overlay(package, cache, spec):
+    """Create a fresh package outside the project. Never delete unknown saves."""
+    import json
+    import tempfile
+    from pathlib import Path
+    package = Path(package).resolve()
+    cache = Path(cache).resolve()
+    if cache == package or package in cache.parents:
+        raise ValueError('cache inside project')
+    data = json.loads((package / 'package.json').read_text(encoding='utf-8-sig'))
+    main = data['main']
+    if main not in ('index.html', 'www/index.html') or not (package / main).is_file():
+        raise ValueError('nonstandard NW main')
+    if any(k in data for k in ('inject_js_end', 'inject-js-end', 'node-main', 'node_main')):
+        raise ValueError('custom NW initialization')
+    if main == 'index.html' and not (package / 'save').is_dir():
+        raise ValueError('missing save directory; launch normally first')
+    output = Path(tempfile.mkdtemp(prefix='rpgl-speed-', dir=cache))
+    for child in package.iterdir():
+        if child.name != 'package.json':
+            (output / child.name).symlink_to(child)
+    script = 'rpgl-speed.js'
+    with (output / script).open('x', encoding='utf-8') as f:
+        f.write(Path(__file__).with_name('speed.js').read_text(encoding='utf-8'))
+        f.write('(' + json.dumps(spec) + ');\n')
+    data['inject_js_end'] = script
+    (output / 'package.json').write_text(json.dumps(data), encoding='utf-8')
+    return output
+
+
+def backup(root, data):
+    """Copy standard saves only on explicit opt-in. Fail closed on linked paths."""
+    import os
+    import re
+    import shutil
+    import stat
+    import tempfile
+    from pathlib import Path
+    root = Path(root).resolve(strict=True)
+    data = Path(data).resolve()
+    if root == data or root in data.parents:
+        raise ValueError('backup inside project')
+    pattern = re.compile(r'(?:save\d+\.(?:lsd|rxdata|rvdata2?)|(?:file\d+|global|config)\.(?:rpgsave|rmmzsave))', re.I)
+    files = []
+    for rel in ('.', 'Save', 'save', 'www/save'):
+        folder = root / rel
+        if folder.resolve() != folder:
+            raise ValueError(f'linked save path: {rel}')
+        if not folder.is_dir():
+            continue
+        for source in folder.iterdir():
+            if pattern.fullmatch(source.name):
+                if not stat.S_ISREG(source.lstat().st_mode):
+                    raise ValueError(f'not a regular file: {source}')
+                files.append(source)
+    if not files:
+        return None
+    with tempfile.TemporaryDirectory(dir=data) as temp:
+        stage = Path(temp) / 'saves'
+        for source in files:
+            dest = stage / source.relative_to(root)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as reader:
+                with dest.open('xb') as writer:
+                    shutil.copyfileobj(reader, writer)
+        result = Path(tempfile.mkdtemp(dir=data, prefix='cheat-backup-'))
+        return stage.rename(result / 'saves')
