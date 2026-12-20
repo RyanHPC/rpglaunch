@@ -60,3 +60,12 @@ end
 load preload
 targets.each { |c, m| raise unless c.private_method_defined?(m) }
 ''')
+
+    def test_legacy_constants(self):
+        self.ruby(r'''
+%i[NIL TRUE FALSE].each { |c| Object.send(:remove_const, c) if Object.const_defined?(c, false) }
+load preload
+raise 'NIL' unless Object.const_defined?(:NIL) && NIL.nil?
+raise 'TRUE' unless TRUE == true && FALSE == false
+module DataManager; X = NIL; end
+''')

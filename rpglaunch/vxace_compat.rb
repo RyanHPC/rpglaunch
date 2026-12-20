@@ -39,6 +39,11 @@ class Object
   end unless method_defined?(:type) || private_method_defined?(:type)
 end
 
+# Ruby 3 removed NIL/TRUE/FALSE (RGSS3 games were written for Ruby 1.9).
+{NIL: nil, TRUE: true, FALSE: false}.each do |name, value|
+  Object.const_set(name, value) unless Object.const_defined?(name, false)
+end
+
 class Hash
   # Value-to-key lookup (Hash#index was removed in Ruby 3.0; Array#index is untouched).
   def index(value)
