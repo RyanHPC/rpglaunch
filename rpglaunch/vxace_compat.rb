@@ -115,15 +115,25 @@ RPG_END
       s =~ /fmodex(?:64)?\.dll/i && s =~ /LoadLibrary/i && s =~ /(?:FMOD_)?System_Create/i
   end
 
-  def self.mixed?(s, fmod)
+  # Reading a data file with an explicit read-only mode (e.g. FMOD loop times) is harmless.
+  FILE_READ = /\bFile\s*\.\s*open\s*\(\s*[^,\n()]+,\s*(?:"rb?"|'rb?')\s*\)/
+
+  # First construct that makes a section look like game code, or nil.
+  def self.mixed_why(s, fmod)
+    s = s.gsub(FILE_READ, 'File_read_only')
     if fmod
-      return true if s =~ /\bmodule\s+(?!(?:::)?(?:Audio|Kernel|(?i:FMod(?:Ex)?))\b(?!\s*::))/
-      return true if s =~ /^class\s+(?!\s*<<)|\b(?:rgss_main|require|require_relative|eval|load_module)\b/
-      return true if s =~ /\bFile\s*\.\s*(?:open|write|delete)\b/
+      return $& if s =~ /\bmodule\s+(?!(?:::)?(?:Audio|Kernel|(?i:FMod(?:Ex)?))\b(?!\s*::))/
+      return $& if s =~ /^class\s+(?!\s*<<)|\b(?:rgss_main|require|require_relative|eval|load_module)\b/
+      return $& if s =~ /\bFile\s*\.\s*(?:open|write|delete)\b/
     else
-      return true if s =~ /^\s*(?:class\s+(?!<<)|module\s+(?!(?:::)?(?:Audio|Kernel|FmodEx)\b)|rgss_main\b|\$scene\s*=|require\b|eval\b)/
+      return $& if s =~ /^\s*(?:class\s+(?!<<)|module\s+(?!(?:::)?(?:Audio|Kernel|FmodEx)\b)|rgss_main\b|\$scene\s*=|require\b|eval\b)/
     end
-    s =~ /(?:\b(?:Scene_|Game_|DataManager|Graphics\.update|load_data\b|save_data\b)|\$game_|\$scene|\bFile\.(?:open|write|delete))/
+    return $& if s =~ /(?:\b(?:Scene_|Game_|DataManager|Graphics\.update|load_data\b|save_data\b)|\$game_|\$scene|\bFile\.(?:open|write|delete))/
+    nil
+  end
+
+  def self.mixed?(s, fmod)
+    !mixed_why(s, fmod).nil?
   end
 
   # Check consumers only after all replaced sections are empty.
@@ -382,6 +392,8 @@ RPG_END
         row[3] = ''
         fmod ||= i
         log("#{label}: FMOD -> RGSS Audio; extended features unavailable")
+      elsif !linked && fmod_library?(name, code) && (why = mixed_why(code, true))
+        log("#{label}: FMOD não substituído: seção mista (#{why.to_s.strip[0, 60].dump})")
       end
     end
     return unless fmod

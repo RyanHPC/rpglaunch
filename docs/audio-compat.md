@@ -53,3 +53,12 @@ Na raiz do launcher com os patches 01, 02 e 04; Python 3.11 e Ruby com Ripper, m
 | Caminho, caixa e extensão | src/filesystem/filesystem.cpp:561–592,614–652: procura nome inteiro ou prefixo seguido de ponto; normaliza caixa com cache ativo. | audio.py:143–149,204–211 evita colisões e mapeia com e sem extensão; audio_map.rb:3–17 ajusta barras e caixa nos aliases e encaminha argumentos. Não adivinhar entre homônimos. |
 | BGM/BGS, posição, mesmo arquivo | src/audio/audio.cpp:41–42,72–80: streams separados; uso simultâneo do mesmo arquivo não testado. binding/audio-binding.cpp:27–49,90–120,145–147,202–217: quarto argumento pos, bgm_pos e bgs_pos. Segundos: src/audio/alstream.cpp:176–181,303,371. | vxace_compat.rb:80–93,121–189,228–246 preserva ponte de posição. Pos não é ponto de repetição. Sem novo wrapper. |
 | Volume, pitch, ME, fade, SE | src/audio/audiostream.cpp:76–105 limita volume 0–100 e pitch 50–150 nesse caminho. binding/audio-binding.cpp:145–163,202–217 expõe play/stop/fade BGM, BGS e ME, play/stop SE; sem Audio.update nesse registro. src/audio/soundemitter.cpp:93–100,134–160 usa pool e prioridade. | audio_map.rb:8–14 não reajusta parâmetros. Não simular Audio.update, mixer FMOD, efeitos extras ou canais ilimitados. 04 alerta sobre update, inclusive em seções possivelmente removidas. |
+
+## FMOD Ex 1.5 (Hiretsukan) com `File.open` de leitura
+
+A trava de seção mista (`mixed?`) aceita `File.open(arg, "r")` e `"rb"` com modo literal somente leitura,
+usado por esse script para ler `Audio/BGM/Looptimes.txt`. Modos de escrita, `File.open` sem modo literal,
+`File.write` e `File.delete` continuam recusados. Quando uma biblioteca FMOD é recusada, o log traz
+`FMOD não substituído: seção mista (...)` com o trecho que causou a recusa.
+Caso real: Final Fantasy Friendship v0.2 (RMXP), script #0 "FModEx Library", consumidores `FMod.bgm_position`
+em Game_System e Scene_Map (cobertos por `FMod positions`).
