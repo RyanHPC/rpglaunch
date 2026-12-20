@@ -2,318 +2,270 @@
 (function (spec) {
     'use strict';
     var p = spec.split(':'), locked = 1, held = false, rate = 1, down = {}, failed = false;
-    var toggle = p[5] || 'F6', wand = p[6] || 'F10', visible = p[7] === '1';
-    var mode = p[4] === '1' ? p[8] || 'toolbar' : 'off', actor = 0;
+    var toggle = p[5] || 'F6', wand = p[6] || 'F10', visible = false;
+    var mode = p[4] === '1' ? p[8] || 'toolbar' : 'off';
     var floating = p[10] === '1', game = floating, lang = p[11] === 'pt-BR' ? 1 : 0;
-    var canvas, ctx, page, row = 0, toolIndex = 0, scroll = 0, count = 8, timer, toastTimer;
-    var boost, walk = false, note = '', toast = false, query = '', catalog, edit, buffer, field;
-    var steps = {gold:1000, other:1}, repeat, started, pending, focusKey;
-    var dataPages = ['items','weapons','armors','switches','variables'];
-    var groups = {main:['group','level','gold','bag','world','system','speed','numeric'],
-        group:['actor','level','heal','stats'], bag:dataPages.slice(0,3), world:['encounter'],
-        system:['switches','variables','numeric'], speed:['rate']};
-    var BG = '#101A2C', LIGHT = '#EFF6FF', MUTED = '#A6B8D0', MINT = '#5EEAC2';
-    var icons = [[0,36,54,63,54,36,0],[17,56,17,2,4,10,16],[0,54,54,54,54,54,0],[119,65,65,0,65,65,119],[0,127,85,107,65,127,0],[0,34,20,8,20,34,0],[24,26,1,60,126,126,0],[8,28,62,8,8,8,8],[28,34,73,73,73,34,28],[28,20,127,65,93,93,127],[28,42,73,127,73,42,28],[18,127,18,0,36,127,36],[65,69,85,85,85,85,127],[0,16,8,4,8,16,0]];
-    var labels = {
-      "main": ["Cheats", "Cheats"],
-      "group": ["Party", "Grupo"],
-      "level": ["Level", "Nível"],
-      "gold": ["Gold", "Ouro"],
-      "bag": ["Items", "Itens"],
-      "world": ["World", "Mundo"],
-      "system": ["System", "Sistema"],
-      "speed": ["Speed", "Velocidade"],
-      "numeric": ["Numeric panel", "Painel numérico"],
-      "actor": ["Actor", "Personagem"],
-      "heal": ["Heal party", "Curar grupo"],
-      "stats": ["Attributes", "Atributos"],
-      "items": ["Items", "Itens"],
-      "weapons": ["Weapons", "Armas"],
-      "armors": ["Armor", "Armaduras"],
-      "switches": ["Switches", "Switches"],
-      "variables": ["Variables", "Variáveis"],
-      "encounter": ["Encounters", "Encontros"],
-      "pause": ["Resume", "Retomar"],
-      "help": ["Shortcuts", "Atalhos"],
-      "search": ["Search", "Buscar"],
-      "step": ["Step", "Passo"],
-      "game": ["Game", "Jogo"],
-      "blocked": ["Paused", "Pausado"],
-      "empty": ["No results", "Sem resultados"],
-      "start": ["Load a game", "Carregue um jogo"],
-      "unavailable": ["Unavailable", "Indisponível"],
-      "walk": ["Walk through", "Atravessar"],
-      "refill": ["Refill HP/MP", "Repor HP/MP"],
-      "back": ["Back", "Voltar"],
-      "mode": ["Mode", "Modo"]
-    };
-    function t(k) { return labels[k][lang]; }
+    var page, row = 0, toolIndex = 0, bar, shade, toastBox, generic, timer, toastTimer, toast;
+    var autoMode = p[12] || 'double', delay = Number(p[13] || 100), keep = p[14] === '1';
+    var parent, saved, amount, cap, item, message, digits, focusKey, repeat, auto, last, at, started;
+    var win, owner, token, fallback, opacity = 0.78, volume = 100, edit, list = [];
+    var pages = ['level','gold','items','weapons','armors'];
+    var main = ['Level Up','Gain Gold','Get Items','Get Weapons','Get Armors','Cancel'];
+    var levels = ['1 Level','5 Level','10 Level','100 Level','Level Down','Custom','Cancel'];
+    var gold = ['100 G','1K G','10K G','100K G','1M G','Custom','Cancel'];
+    var paths = [
+        'M4 4L20 20M4 20L20 4',
+        'M21 10A9 9 0 1 0 20 16M14 15H21V22',
+        'M2 9H6L11 5V19L6 15H2ZM15 8Q19 12 15 16M19 4Q26 12 19 20',
+        'M2 6H22V18H2ZM6 10h.1M10 10h.1M14 10h.1M18 10h.1M6 14h.1M10 14h8',
+        'M2 4L10 12L2 20ZM13 4L21 12L13 20Z',
+        'M2 18L17 3L21 7L6 22ZM13 7L17 11M6 2V8M3 5H9M19 14V20M16 17H22',
+        'M10 2H14L15 5L18 6L21 5L23 9L20 12L23 15L21 19L18 18L15 19L14 22H10L9 19L6 18L3 19L1 15L4 12L1 9L3 5L6 6L9 5ZM15.5 12A3.5 3.5 0 1 0 8.5 12A3.5 3.5 0 1 0 15.5 12'
+    ];
     function log(msg) {
         try { process.stderr.write('[rpgl-speed] ' + msg + '\n'); }
         catch (_) { console.warn('[rpgl-speed]', msg); }
-    }
-    function notice(s) {
-        note = s; log(s); clearTimeout(timer);
-        timer = setTimeout(function () { note = ''; paint(); },1600);
     }
     function refresh() {
         var old = rate;
         rate = failed ? 1 : held ? parseInt(p[3],10) : locked;
         if (rate === old) return;
         log(rate+'x');
-        if (mode === 'toast' || mode === 'both' || (mode === 'toolbar' && !visible)) {
+        if (mode !== 'off') {
             toast = true; clearTimeout(toastTimer);
             toastTimer = setTimeout(function () { toast = false; paint(); },1000*Number(p[9] || 2));
         }
         paint();
     }
     function cycle() { locked = locked % 4 + 1; refresh(); }
-    function stop() { clearTimeout(repeat); focusKey = null; }
-    function go(next) {
-        stop(); edit = catalog = null; note = query = ''; page = next; row = scroll = 0;
+    function stop() {
+        clearTimeout(repeat); auto = false; focusKey = null;
+    }
+    function go(next, index) {
+        stop(); last = null; page = next; row = index || 0; digits = ''; token = null;
+        if (page) game = false;
+        var data = {items:window.$dataItems,weapons:window.$dataWeapons,armors:window.$dataArmors}[page];
+        list = data ? data.filter(function (v) { return v && v.name; }) : ({
+            main:main, level:levels, gold:gold, quit:['Quit game?', 'Cancel'],
+            help:[toggle+' Toolbar',wand+' Menu',p[1]+' Speed',p[2]+' Turbo','Insert / Delete','Cancel'],
+            volume:['Volume +','Volume -','Cancel'],
+            settings:['Speed '+locked+'x','Volume '+volume+'%', 'Opacity '+Math.round(opacity*100)+'%',
+                'Scroll '+autoMode, 'Delay '+delay+' ms','Keep '+keep,'Cancel']
+        }[page] || []);
+        if (!list.length && pages.indexOf(page)>=2) list = ['Cancel'];
     }
     function show(on, panel) {
-        visible = on; game = floating; go(panel); toolIndex = panel ? 1 : 0;
-        log(on ? 'opened' : 'closed');
+        visible = on; game = floating; go(panel); toolIndex = panel ? 5 : 0;
     }
     function back() {
-        if (!page || page === 'pause') return show(false);
-        var parents = {items:'bag',weapons:'bag',armors:'bag',variables:'system',switches:'system',stats:'group'};
-        go(page === 'main' || page === 'help' ? null : parents[page] || 'main');
-    }
-    function replenish() {
-        if (!boost) return;
-        try {
-            if (!window.$gameParty || window.$gameParty.members().indexOf(boost) < 0) { boost = null; return; }
-            if (boost.hp > 0) {
-                if (boost.hp < boost.mhp) boost.setHp(boost.mhp);
-                if (boost.mp < boost.mmp) boost.setMp(boost.mmp);
-            }
-        } catch (e) { boost = null; log(e.message); }
-    }
-    function numeric(n) {
-        var members = window.$gameParty.members(), player = window.$gamePlayer;
-        if (!members.length) return back();
-        if (n < 4) walk = !walk;
-        else if (n < 6) actor = (actor + members.length + (n === 4 ? -1 : 1)) % members.length;
-        else if (walk) player.setThrough(!player.isThrough());
-        else boost = boost === members[actor] ? null : members[actor];
-        notice(rows()[Math.floor(n/2)-1].slice(1).join(' '));
-    }
-    function safe(s) {
-        return String(s).replace(/[^ -~\u00a0-\u00ff]/g,function (c) {
-            return 'U+' + ('000'+c.charCodeAt(0).toString(16).toUpperCase()).slice(-4);
-        });
-    }
-    function data() {
-        if (catalog) return catalog;
-        var state = page === 'switches' || page === 'variables';
-        var items = state ? window.$dataSystem[page] : window['$data'+page.charAt(0).toUpperCase()+page.slice(1)];
-        catalog = [];
-        items.forEach(function (obj,id) {
-            if (!id || obj == null || (!state && !obj.name)) return;
-            var name = state ? obj : obj.name;
-            if ((id+' '+name+' '+safe(name)).toLowerCase().indexOf(query.toLowerCase()) >= 0)
-                catalog.push([id,id+'  '+safe(name),obj]);
-        });
-        if (!catalog.length) catalog.push(['back',t('empty')]);
-        return catalog;
-    }
-    function rows() {
-        if (!page) return [];
-        if (page === 'pause') return [['pause',t('pause')]];
-        if (page === 'help') return [['back',toggle+'   /   '+wand],['back',p[1]+'   /   '+p[2]],['back','Insert  '+t('mode')+'   /   Delete  '+(lang ? 'Foco' : 'Focus')]];
-        var party = window.$gameParty, members = party && party.members();
-        if (!members || !members.length) return [['back',t('start')]];
-        actor %= members.length;
-        var a = members[actor];
-        if (dataPages.indexOf(page) >= 0) return data();
-        if (page === 'numeric') return [[3,'2/3  '+t(walk ? 'walk' : 'refill')],[5,'4/5  '+safe(a.name())],
-            [6,'6  Status',(walk ? window.$gamePlayer.isThrough() : boost === a) ? 'ON' : 'OFF']];
-        if (page === 'stats') return ['MHP','MMP','ATK','DEF','MAT','MDF','AGI','LUK'].map(function (k,i) {
-            return [i,k,a.param(i)];
-        });
-        return groups[page].map(function (k) {
-            var value;
-            if (k === 'actor') value = safe(a.name());
-            if (k === 'level') value = a.level;
-            if (k === 'gold') value = party.gold();
-            if (k === 'rate') value = rate+'x';
-            if (k === 'encounter') value = window.$gameSystem.isEncounterEnabled() ? 'ON' : 'OFF';
-            return [k,t(k === 'rate' ? 'speed' : k),value];
-        });
-    }
-    function editable(k) {
-        return k !== 'back' && (k === 'level' || k === 'gold' || page === 'stats' ||
-            (page !== 'switches' && dataPages.indexOf(page) >= 0));
-    }
-    function act(entry,dir) {
-        var k = entry[0], label = entry[1], item = entry[2], delta = dir*steps[k === 'gold' ? 'gold' : 'other'];
-        if (k === 'pause' || k === 'back') return back();
-        if (page === 'numeric') return numeric(k);
-        if (groups[k] || dataPages.indexOf(k) >= 0 || k === 'stats' || k === 'numeric') return go(k);
-        var party = window.$gameParty, members = party.members(), a = members[actor], before, sys = window.$gameSystem;
-        if (k === 'actor') {
-            actor = (actor + dir + members.length) % members.length;
-            return notice(safe(members[actor].name()));
-        }
-        if (k === 'level') {
-            before = a.level;
-            a.changeLevel(Math.max(1,Math.min(before+delta,a.maxLevel ? a.maxLevel() : 99)),false);
-            delta = a.level - before;
-        } else if (k === 'gold') {
-            before = party.gold(); party.gainGold(delta); delta = party.gold()-before;
-        } else if (k === 'heal') members.forEach(function (m) { m.recoverAll(); });
-        else if (k === 'encounter') {
-            if (sys.isEncounterEnabled()) sys.disableEncounter(); else sys.enableEncounter();
-        } else if (k === 'rate') cycle();
-        else if (page === 'stats') { a.addParam(k,delta); delta = a.param(k)-item; }
-        else if (page === 'switches') window.$gameSwitches.setValue(k,!window.$gameSwitches.value(k));
-        else if (page === 'variables') {
-            before = window.$gameVariables.value(k);
-            if (typeof before !== 'number') return notice(t('unavailable'));
-            window.$gameVariables.setValue(k,before+delta);
-        } else {
-            before = party.numItems(item); party.gainItem(item,delta,false); delta = party.numItems(item)-before;
-        }
-        notice((editable(k) ? (delta >= 0 ? '+' : '')+delta : 'OK')+' '+label);
+        if (page === 'message') return confirm();
+        if (page === 'number' || page === 'custom') return go(parent,saved);
+        if (pages.indexOf(page) >= 0) return go('main',pages.indexOf(page));
+        show(!!page);
     }
     function tool(i) {
-        toolIndex = i; go(null);
-        if (i === 0) cycle();
-        if (i === 1) go('main');
-        if (i === 2) go('pause');
-        if (i === 3) window.nw.Window.get().toggleFullscreen();
-        if (i === 4) go('help');
-        if (i === 5) show(false);
+        toolIndex = i;
+        if (i === 0) go('quit',1);
+        if (i === 1) window.location.reload();
+        if (i === 2) go('volume');
+        if (i === 3) go('help');
+        if (i === 4) cycle();
+        if (i === 5) go('main');
+        if (i === 6) go('settings');
     }
-    function box(x,y,w,h,c,r) {
-        ctx.fillStyle = c; r = r || 0;
-        ctx.fillRect(x+r,y,w-2*r,h);
-        for (var i=0; i<r; i++) {
-            var dx = r-i-0.5, inset = r-Math.round(Math.sqrt(r*r-dx*dx));
-            ctx.fillRect(x+i,y+inset,1,h-2*inset);
-            ctx.fillRect(x+w-1-i,y+inset,1,h-2*inset);
+    function sound(v) {
+        volume = Math.max(0,Math.min(v,100));
+        if (window.AudioManager) ['bgmVolume','bgsVolume','meVolume','seVolume'].forEach(function(k){window.AudioManager[k]=volume;});
+    }
+    function confirm() {
+        var party = window.$gameParty, n, a, before;
+        if (list[row] === 'Cancel') return back();
+        switch (page) {
+        case 'quit': return window.close();
+        case 'help': return back();
+        case 'volume': return sound(volume+(row ? -10 : 10));
+        case 'settings':
+            if (row === 0) cycle();
+            if (row === 1) sound(volume>=100 ? 0 : volume+10);
+            if (row === 2) opacity = opacity >= 0.95 ? 0.45 : opacity+0.1;
+            if (row === 3) autoMode = {double:'single',single:'off',off:'double'}[autoMode];
+            if (row === 4) delay = delay>=200 ? 50 : delay+50;
+            if (row === 5) keep = !keep;
+            return go(page,row);
+        case 'main': return go(pages[row]);
+        case 'message': return keep ? go(parent,saved) : show(false);
+        case 'items': case 'weapons': case 'armors':
+            item = list[row]; amount = 1;
+            cap = party.maxItems(item)-party.numItems(item);
+            if (cap<1) return;
+            parent = page; saved = row; return go('number');
+        case 'level': case 'gold':
+            parent = page; saved = row;
+            if (row === 5) return go('custom');
+            n = (page === 'level' ? [1,5,10,100,-1] : [100,1000,10000,100000,1000000])[row]; break;
+        case 'custom': n = Number(digits); if (!n) return; break;
+        case 'number': n = amount; break;
+        default: return;
         }
-    }
-    function text(x,y,w,h,str,c,size,align) {
-        size = size || 17;
-        ctx.font = Math.round(size*0.82)+'px "Noto Sans", "DejaVu Sans", Arial, sans-serif';
-        ctx.fillStyle = c || LIGHT; ctx.textBaseline = 'middle';
-        ctx.textAlign = ['left','center','right'][align || 0];
-        ctx.fillText(String(str).slice(0,Math.floor(w/(size*0.49))),x+w*(align || 0)/2,y+h/2,w);
-    }
-    function icon(index,x,y,c) {
-        icons[index].forEach(function (bits,j) {
-            for (var i=0;i<7;i++) if (bits & (64 >> i)) box(x+i*2,y+j*2,2,2,c);
-        });
-    }
-    function panel(list) {
-        var n = Math.min(count,list.length), bottom = 104+32*n;
-        row = Math.max(0, Math.min(row,list.length-1));
-        var target = 32*Math.max(0,Math.min(row-Math.floor(count/2),list.length-n));
-        scroll += Math.abs(target-scroll) < 1 ? target-scroll : (target-scroll)*0.32;
-        if (scroll !== target && !pending) {
-            pending = true; window.requestAnimationFrame(function () { pending = false; paint(); });
+        if (parent === 'level') {
+            a = party.members()[0]; if (!a) return;
+            a.changeLevel(Math.max(1,a.level+n),false);
+            message = (a.name() || 'Player')+' is Level '+a.level+' now.';
+        } else if (parent === 'gold') {
+            before = party.gold(); party.gainGold(n); message = (party.gold()-before)+' G obtained';
+        } else {
+            before = party.numItems(item); party.gainItem(item,n);
+            message = item.name+' x'+(party.numItems(item)-before)+' obtained';
         }
-        box(0,60,348,bottom-18,BG,10);
-        text(16,60,190,44,t(page),LIGHT,21);
-        var focus = game ? t('game') : floating ? 'Menu' : t('blocked');
-        text(210,60,122,44,focus+'  /  '+(game || floating ? 'Del' : 'Ins'),MINT,15,2);
-        var offset = Math.round(scroll), first = Math.floor(offset/32);
-        ctx.save(); ctx.beginPath(); ctx.rect(0,104,348,n*32); ctx.clip();
-        list.slice(first,first+n+1).forEach(function (entry,i) {
-            var j = first+i, k = entry[0], value = entry[2], y = 104+j*32-offset;
-            if (y+30 <= 104 || y >= bottom) return;
-            var active = j === row && !game, c = active ? MINT : LIGHT;
-            if (active) box(9,y,328,30,'#19453F',6);
-            var id = {group:6,level:7,gold:8,bag:9,world:10,system:11,speed:0,numeric:12}[k];
-            icon(id == null ? 13 : id,19,y+8,active ? MINT : MUTED);
-            if (dataPages.indexOf(page) >= 0) value = null;
-            if (page === 'switches' && k !== 'back') value = window.$gameSwitches.value(k) ? 'ON' : 'OFF';
-            if (page === 'variables' && k !== 'back') value = safe(window.$gameVariables.value(k));
-            text(45,y,value != null ? 176 : 258,30,entry[1],c);
-            if (value != null) text(222,y,99,30,value,c,16,2);
-            else if (k !== 'back') icon(13,310,y+8,MUTED);
-        });
-        ctx.restore();
-        if (list.length > n) {
-            var h = Math.max(10,Math.floor(32*n*n/list.length));
-            box(341,104+Math.floor(offset*(32*n-h)/(32*(list.length-n))),2,h,MINT);
-        }
-        box(12,bottom+2,324,1,'#293A51');
-        var k = list[row][0], step = steps[k === 'gold' ? 'gold' : 'other'];
-        var tip = editable(k) ? 'S '+t('step')+' '+step+'   D #   < >' : 'Enter OK    Esc '+t('back');
-        if (dataPages.indexOf(page) >= 0) tip += '   F '+t('search');
-        text(12,bottom+4,324,34,edit ? t(edit)+': '+safe(buffer)+'_' : note || tip,note || edit ? MINT : MUTED,15,1);
+        go('message');
     }
-    function paint() {
-        if (!ctx) return;
-        canvas.style.display = visible || toast ? 'block' : 'none';
-        canvas.style.pointerEvents = visible && !game ? 'auto' : 'none';
-        if (!visible && !toast) return;
-        ctx.clearRect(0,0,348,420);
-        if (visible) {
-            box(0,4,348,48,BG,10);
-            for (var i=0;i<6;i++) {
-                var active = !game && toolIndex === i;
-                if (active) box(8+i*56,10,52,36,'#19453F',6);
-                var badge = !i && (mode === 'toolbar' || mode === 'both');
-                icon(i,(badge ? 13 : 27)+56*i,21,active ? MINT : LIGHT);
-                if (badge) text(30,10,28,36,rate+'x',MINT,16);
-            }
-            if (page) {
-                try { panel(rows()); }
-                catch (e) { log(e.message); go(null); }
-            } else {
-                box(74,57,200,25,BG,6);
-                text(74,57,200,25,game ? 'Del   Menu' : 'Ins   '+t('mode')+'   /   Del   '+t('game'),MUTED,14,1);
-            }
+    function step(k,tap) {
+        var delta, old = row, count = list.length;
+        if (page === 'number') {
+            delta = {ArrowRight:1,ArrowLeft:-1,ArrowUp:10,ArrowDown:-10}[k] || 0;
+            old = amount; amount = Math.max(1,Math.min(cap,amount+delta)); return old!==amount;
         }
-        if (toast && (!visible || mode !== 'toolbar')) {
-            box(146,5,56,34,BG,6); text(146,5,56,34,rate+'x',MINT,18,1);
-        }
-    }
-    function move(delta) { row = Math.max(0,Math.min(rows().length-1,row+delta)); }
-    function start(k,dir) {
-        stop(); move(dir); started = Date.now(); focusKey = k;
-        repeat = setTimeout(function again() {
-            if (!visible || !page || game || focusKey !== k) return;
-            move(dir); paint(); repeat = setTimeout(again,Math.max(35,160/(1+(Date.now()-started)*0.0015)));
-        },320);
+        delta = {Home:-count,End:count,PageUp:-10,PageDown:10,ArrowUp:-1,ArrowDown:1}[k];
+        if (!count || !delta) return false;
+        row = tap && Math.abs(delta)===1 ? (row+delta+count)%count : Math.max(0,Math.min(count-1,row+delta));
+        return old!==row;
     }
     function navigate(k) {
-        if (edit) {
-            if (k === 'Escape') edit = null;
-            else if (k === 'Backspace') buffer = buffer.slice(0,-1);
-            else if (k === 'Enter') {
-                if (edit === 'search') { query = buffer; catalog = null; row = scroll = 0; }
-                else if (+buffer > 0) steps[field] = +buffer;
-                edit = null;
-            } else if (k.length === 1 && (edit === 'search' || /^\d$/.test(k))) buffer = (buffer+k).slice(0,edit === 'search' ? 48 : 7);
-            return;
-        }
-        if (k === 'Escape' || k === 'x') return back();
-        var enter = k === 'Enter' || k === 'z', left = k === 'ArrowLeft', right = k === 'ArrowRight';
+        stop();
+        if (k==='Escape'||k==='x') return back();
+        if (k==='Enter'||k==='z') return page ? confirm() : tool(toolIndex);
         if (!page) {
-            if (enter) return tool(toolIndex);
-            if (left || right) toolIndex = (toolIndex+(left ? 5 : 1))%6;
+            toolIndex = (toolIndex+7+(k==='ArrowLeft'?-1:k==='ArrowRight'?1:0))%7; return;
+        }
+        if (page==='custom') {
+            if (/^\d$/.test(k) && digits.length<7) digits+=k;
+            if (k==='Backspace') digits=digits.slice(0,-1);
             return;
         }
-        var entry = rows()[row], id = entry[0];
-        field = id === 'gold' ? 'gold' : 'other';
-        if (page === 'numeric' && /^[2-6]$/.test(k)) return numeric(+k);
-        if (k === 'ArrowDown' || k === 'ArrowUp') start(k,k === 'ArrowDown' ? 1 : -1);
-        else if (k === 'PageDown' || k === 'PageUp') move(k === 'PageDown' ? count : -count);
-        else if (k === 'Home' || k === 'End') move(k === 'Home' ? -Infinity : Infinity);
-        else if (k === 'f' && dataPages.indexOf(page) >= 0) { edit = 'search'; buffer = query; stop(); }
-        else if (k === 'd' && editable(id)) { edit = 'step'; buffer = ''; stop(); }
-        else if (k === 's' && editable(id)) {
-            var values = field === 'gold' ? [1,10,100,1000,10000,100000,1000000] : [1,10,100];
-            steps[field] = values.filter(function (v) { return v > steps[field]; })[0] || 1;
-        } else if (right && page === 'main' && !row) row = 6;
-        else if (left && !editable(id) && id !== 'actor') back();
-        else if (left || right || enter) act(entry,left ? -1 : 1);
+        started = Date.now();
+        auto = page!=='number' && /^Arrow(Up|Down)$/.test(k) && (autoMode==='single'||(autoMode==='double'&&last===k&&started-at<260));
+        last = k; at = started;
+        if (!step(k,!auto) || !/^Arrow/.test(k)) return stop();
+        focusKey = k;
+        repeat = setTimeout(function again(){
+            if (!step(k,false)) return stop();
+            paint(); repeat = setTimeout(again,auto?delay:Math.max(35,160/(1+(Date.now()-started)/650)));
+        },auto?delay:320);
+    }
+    function removeWindow() {
+        if (win && owner) {
+            owner.removeChild(win);
+            if (win.destroy) win.destroy({children:true,texture:false,baseTexture:false});
+        }
+        win = owner = token = null;
+    }
+    function nativeWindow() {
+        var g = window.Graphics, scene = window.SceneManager._scene;
+        if (!scene || !g) return false;
+        var mz = window.Utils && window.Utils.RPGMAKER_NAME==='MZ';
+        var width = g.boxWidth, height = g.boxHeight, w = Math.round(width*0.47), h = Math.floor(height/3);
+        var key = page+digits;
+        if (token!==key || owner!==scene) {
+            removeWindow();
+            var labels = page==='custom' ? [digits+'|'] : list;
+            var rect = function(x,y,w,h){return new window.Rectangle(x,y,w,h);};
+            if (page==='number') {
+                var Shop = window.Window_ShopNumber;
+                function NumberWindow(){this.initialize.apply(this,arguments);}
+                NumberWindow.prototype = Object.create(Shop.prototype);
+                NumberWindow.prototype.windowWidth = function(){return w;};
+                win = mz ? new NumberWindow(rect(0,height-h,w,h)) : new NumberWindow(0,height-h,h);
+                win.setup(item,cap,0);
+                if (win.setCurrencyUnit) win.setCurrencyUnit(window.TextManager.currencyUnit);
+            } else if (page==='message') {
+                var Message = window.Window_Message;
+                win = mz ? new Message(rect(0,height-h,width,h)) : new Message();
+                win.y = height-win.height; win.openness = 255;
+                // Keep the game's pending events intact; use a private message queue.
+                var queue = new window.Game_Message(); queue.add(message);
+                win.drawTextEx(queue.allText(),0,0,width-48);
+            } else if (typeof list[0]==='object') {
+                var Items = window.Window_ItemList;
+                win = mz ? new Items(rect(0,0,w,2*h)) : new Items(0,0,w,2*h);
+                win.makeItemList = function(){this._data=list;};
+                win.maxCols = function(){return 1;};
+                win.isEnabled = function(){return true;};
+                win.refresh();
+            } else {
+                var Command = window.Window_Command;
+                function Menu(){this.initialize.apply(this,arguments);}
+                Menu.prototype = Object.create(Command.prototype);
+                w = Math.max(Math.floor(width/4),Math.max.apply(null,labels.map(function(s){return s.length;}))*14+42);
+                Menu.prototype.windowWidth = function(){return w;};
+                Menu.prototype.makeCommandList = function(){var self=this;labels.forEach(function(s){self.addCommand(s,'rpgl');});};
+                win = mz ? new Menu(rect(0,0,w,scene.calcWindowHeight(labels.length,true))) : new Menu(0,0);
+            }
+            scene.addChild(win); owner = scene; token = key;
+        }
+        if (page==='number') { win._number=amount; win.refresh(); }
+        else if (page!=='message') {
+            if (win.forceSelect) win.forceSelect(row); else win.select(row);
+            if (win.updateArrows) win.updateArrows();
+        }
+        return true;
+    }
+    function paint() {
+        if (!bar) return;
+        var g = window.Graphics, base = g && g._canvas, bounds = base && base.getBoundingClientRect();
+        var width = bounds ? bounds.width : window.innerWidth, height = bounds ? bounds.height : window.innerHeight;
+        var left = bounds ? bounds.left : 0, top = bounds ? bounds.top : 0;
+        var size = width*0.06;
+        bar.style.display = visible?'flex':'none';
+        bar.style.left = left+width/2+'px'; bar.style.top = top+(page?0:height*0.11)+'px';
+        Array.prototype.forEach.call(bar.children,function(button,i){
+            button.style.cssText = 'box-sizing:border-box;padding:0.5%;display:grid;place-items:center;border:none;border-radius:8%;margin:0 '+width*0.009+'px;width:'+size+'px;height:'+size+'px;background:rgba(39,39,44,'+opacity+');color:'+(i===4&&rate>1?'#15f047':'white')+';cursor:pointer;outline:'+(!page&&!game&&toolIndex===i?'1px solid white':'none');
+        });
+        toastBox.textContent = toast ? rate+'x' : '';
+        generic.style.display='none'; shade.style.display='none';
+        if (!page || !visible) { if (shade._layer) shade._layer.visible=false; removeWindow(); return; }
+        // Put the shade behind native windows, never over the text.
+        var scene = window.SceneManager._scene;
+        if (shade._layer) { shade._layer.visible=false; }
+        try {
+            if (scene && window.PIXI && page!=='message') {
+                if (!shade._layer || shade._layer.parent!==scene) {
+                    shade._layer = new window.PIXI.Graphics();
+                    shade._layer.beginFill(0,0.5); shade._layer.drawRect(0,0,g.width,g.height); shade._layer.endFill();
+                    scene.addChild(shade._layer);
+                }
+                shade._layer.visible=true;
+            }
+            if (nativeWindow()) return;
+        } catch (e) { log('generic: '+e.message); removeWindow(); }
+        if (!fallback) log('generic window'); fallback=true;
+        if (!shade._layer && page!=='message') shade.style.display='block';
+        var lower = page==='message'||page==='number';
+        generic.style.cssText = 'position:fixed;z-index:2147483645;color:white;background:#12182b;border:3px double white;font: '+Math.floor(width/35)+'px/1.35 monospace;padding:8px;box-sizing:border-box;left:'+left+'px;top:'+(lower?top+height*0.68:top)+'px;width:'+width*(page==='message'?1:0.47)+'px;';
+        generic.textContent='';
+        var rows = page==='message'?[message]:page==='number'?[item.name+' × '+amount,'0 G']:page==='custom'?[digits+'|']:list;
+        var first = Math.max(row-9,0);
+        rows.slice(first,first+10).forEach(function(v,i){
+            var line=document.createElement('div');
+            line.textContent = typeof v==='string'?v:v.name+'  '+window.$gameParty.numItems(v);
+            if (!lower && i+first===row) line.style.background='#485671';
+            generic.appendChild(line);
+        });
+    }
+    function mount() {
+        function element(css){var el=document.createElement('div');el.style.cssText=css;document.body.appendChild(el);return el;}
+        bar=element('position:fixed;z-index:2147483647;transform:translateX(-50%);');
+        toastBox=element('position:fixed;bottom:5%;left:50%;color:white;font:bold 20px sans-serif;text-shadow:0 1px 3px black;pointer-events:none;z-index:2147483646');
+        shade=element('position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:2147483644');
+        generic=element('');
+        paths.forEach(function(path,i){
+            var b=document.createElement('button'); b.tabIndex=-1;
+            b.title=['Close','Reset','Volume','Shortcuts','Speed','Cheats','Settings'][i];
+            b.innerHTML='<svg width="82%" height="82%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="'+path+'"/></svg>';
+            b.onclick=function(){tool(i);paint();};bar.appendChild(b);
+        });
+        window.addEventListener('resize',paint);
+        window.addEventListener('wheel',function(e){if(page){e.preventDefault();stop();step(e.deltaY>0?'ArrowDown':'ArrowUp',false);paint();}},{passive:false});
+        paint();
     }
     function key(e) {
         var k = e.key, active = e.type === 'keydown';
@@ -325,47 +277,17 @@
         if (!!down[k] === active) return;
         down[k] = active;
         if (k === p[2]) { held = active; refresh(); }
-        if (!active) { if (focusKey === k) stop(); return; }
+        if (!active) { if (focusKey === k && !auto) stop(); return; }
         try {
+            if (auto) {stop();return;}
             if (k === p[1]) cycle();
             else if (k === toggle) show(!visible);
             else if (k === wand) show(true,'main');
-            else if (k === 'Insert') { floating = !floating; game = floating; edit = null; stop(); }
-            else if (k === 'Delete') { if (floating) game = !game; edit = null; stop(); }
+            else if (k === 'Insert' && !page) { floating = !floating; game = floating; edit = null; stop(); }
+            else if (k === 'Delete' && !page) { if (floating) game = !game; edit = null; stop(); }
             else if (!game) navigate(k.length === 1 ? k.toLowerCase() : k);
-        } catch (err) { log(err.message); notice(t('unavailable')); }
+        } catch (err) { log(err.message); show(false); }
         paint();
-    }
-    function mount() {
-        canvas = document.createElement('canvas');
-        canvas.width = 348; canvas.height = 420;
-        canvas.style.cssText = 'position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:2147483647;width:348px;height:auto;max-width:100vw;margin:0;';
-        ctx = canvas.getContext('2d'); document.body.appendChild(canvas);
-        function resize() {
-            count = Math.min(8,Math.max(2,Math.floor((window.innerHeight-156)/32)));
-            paint();
-        }
-        window.addEventListener('resize',resize); resize();
-        ['mousedown','mouseup','pointerdown','pointerup','wheel','click'].forEach(function (type) {
-            canvas.addEventListener(type,function (e) {
-                if (!visible || game) return;
-                e.stopPropagation(); e.preventDefault();
-                if (edit) return;
-                try {
-                    if (page && type === 'wheel') move(e.deltaY > 0 ? 1 : -1);
-                    if (type === 'click') {
-                        var rect = canvas.getBoundingClientRect(), x = (e.clientX-rect.left)*348/rect.width;
-                        var y = (e.clientY-rect.top)*420/rect.height;
-                        if (y >= 6 && y < 50 && x >= 6 && x < 342) tool(Math.floor((x-6)/56));
-                        else if (page && y >= 104 && y < 104+count*32) {
-                            var i = Math.floor((y-104+Math.round(scroll))/32), list = rows();
-                            if (list[i]) { row = i; act(list[i],1); }
-                        }
-                    }
-                } catch (err) { log(err.message); notice(t('unavailable')); }
-                paint();
-            },false);
-        });
     }
     var attempts = 0;
     function install() {
@@ -379,13 +301,11 @@
         manager.updateScene = function () {
             if (visible && !game) return;
             var scene = this._scene, value = original.apply(this, arguments);
-            replenish();
             for (var i=1; i<rate && scene && this._scene === scene; i++) {
                 try {
                     if (!(this._sceneStarted || (typeof scene.isStarted === 'function' && scene.isStarted())) || this._nextScene || typeof this.updateInputData !== 'function') break;
                     this.updateInputData();
                     original.apply(this, arguments);
-                    replenish();
                 } catch (e) {
                     failed = true; refresh(); log('disabled 1x: '+e.message); break;
                 }
