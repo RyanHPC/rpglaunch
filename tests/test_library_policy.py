@@ -6,7 +6,7 @@ from rpglaunch import catalog, config, library
 from rpglaunch.ui.strings import translate
 
 
-class Atlas(unittest.TestCase):
+class LibraryPolicy(unittest.TestCase):
     def setUp(self):
         self.a = library.Game(
             "a", "/here", "Alpha", "rmxp", favorite=True, alias="Z", play_count=3

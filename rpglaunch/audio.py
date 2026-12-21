@@ -59,7 +59,7 @@ def probe(path, tool):
             codec = stream['codec_name']
             if codec == 'mp3' and not (h.startswith(b'ID3') or
                                        (len(h) > 1 and h[0] == 255 and h[1] & 224 == 224)):
-                return 'mp3 com cabeçalho atípico'
+                return 'mp3 with unusual header'
             return codec + (' multichannel' if stream.get('channels', 0) > 2 else '')
         except (KeyError, IndexError, TypeError, ValueError):
             pass
@@ -68,16 +68,16 @@ def probe(path, tool):
 
 def classify(ext, codec, runner):
     if not codec:
-        return False, 'inconclusivo: ffprobe ausente, arquivo inválido ou sem decoder'
+        return False, 'inconclusive: missing ffprobe, invalid file or unavailable decoder'
     expected = {'wav': ('pcm_u8', 'pcm_s16le'), 'mp3': ('mp3',), 'ogg': ('vorbis',)}
     if runner == runners.EASYRPG:
         expected.update(opus=('opus',), oga=('opus', 'vorbis'), ogg=('opus', 'vorbis'))
     if runner in (runners.NWJS, runners.NWJS_MV):
         expected.update(m4a=('aac',), ogg=('vorbis', 'opus'))
     if runner == runners.WINE:
-        return False, codec + ': suporte depende dos codecs do prefixo Wine'
+        return False, codec + ': support depends on the Wine prefix codecs'
     risk = codec not in expected.get(ext, ())
-    return risk, codec + (': risco de incompatibilidade de codec/extensão/canais' if risk else ': formato usual; depende do build')
+    return risk, codec + (': possible codec, extension or channel mismatch' if risk else ': common format; build-dependent')
 
 
 def convert(path, cache, key, tool, log):
@@ -97,13 +97,13 @@ def convert(path, cache, key, tool, log):
                 return target
             if result:
                 log(f'audio: ffmpeg: {result.stderr[:240]!r}')
-    log(f'audio: ffmpeg ausente/falhou: mantendo {path}')
+    log(f'audio: ffmpeg unavailable or failed: keeping {path}')
 
 
 def project(root, view, replacements, aliases=None):
     # EasyRPG may classify a directory symlink as a regular file.
     if view.is_relative_to(root):
-        raise ValueError('cache dentro do projeto')
+        raise ValueError('cache inside the project')
     view.mkdir()
     for child in root.iterdir():
         dest = view / child.name
@@ -125,13 +125,13 @@ def scan(root, engine, runner, cfg, log, session=None):
     opts = cfg.get('audio', {})
     root = Path(root).resolve()
     if not root.is_dir():
-        raise ValueError(f'diretório inexistente: {root}')
+        raise ValueError(f'directory not found: {root}')
     sf = runners.soundfont(cfg, root if runner == runners.EASYRPG else None)
     if runner in (runners.EASYRPG, runners.MKXPZ):
-        log(f'audio: SF2={sf or "não selecionado; verificar MIDI/FluidSynth ou configuração do player"}')
+        log(f'audio: SF2={sf or "none selected; check MIDI/FluidSynth or player settings"}')
         key = engine if engine in detect.LCF_ENGINES else engine.removeprefix('rm')
         if not provision.rtp_dirs().get(key):
-            log('RTP não encontrado pelo launcher; verificar recursos externos e variáveis *_RTP_PATH')
+            log('launcher could not find RTP; check external resources and environment variables *_RTP_PATH')
     aliases = {}
     # Detects CP437-misdecoded CP932 basenames by default (the GUI cannot
     # pass a flag). Non-destructive: only temporary overlay symlinks. Set
@@ -148,7 +148,7 @@ def scan(root, engine, runner, cfg, log, session=None):
     probe_tool = provision.which('ffprobe', cfg)
     tool = provision.which('ffmpeg', cfg)
     if checking:
-        log(f'runner={runner}; arquivos={len(paths)}; ffprobe={probe_tool}; ffmpeg={tool}')
+        log(f'runner={runner}; files={len(paths)}; ffprobe={probe_tool}; ffmpeg={tool}')
     cache = config.CACHE_DIR / 'audio' / 'v1'
     if not checking:
         cache.mkdir(parents=True, exist_ok=True)
@@ -159,28 +159,28 @@ def scan(root, engine, runner, cfg, log, session=None):
         rel = str(path.relative_to(root))
         ext = path.suffix[1:].lower()
         if not rel.isprintable() or '\\' in rel:
-            log(f'audio: nome inválido ou encoding ambíguo (Shift-JIS?): {ascii(rel)}')
+            log(f'audio: invalid name or ambiguous encoding (Shift-JIS?): {ascii(rel)}')
             continue
         if stems[str(path.with_suffix('')).casefold()] > 1:
-            log(f'audio: referências sem extensão ambíguas; preservado: {rel}')
+            log(f'audio: ambiguous extensionless references; preserved: {rel}')
             continue
         tracker = ext in trackers.EXT
         if tracker:
             if runner != runners.MKXPZ or mode == 'native' or not opts.get('convert', True):
-                log(f'{rel}: tracker; suporte nativo depende do build')
+                log(f'{rel}: tracker; native support depends on the build')
                 continue
             if tools is None:
                 tools = trackers.available(tool)
                 if mode != 'auto':
                     tools = {k: v for k, v in tools.items() if k == mode}
-                log(f'trackers: {list(tools) or "sem decoder; sudo pacman -S --needed ffmpeg libopenmpt"}; '
-                    'primeira execução pode demorar; WAV repete desde o início, sem loop interno')
+                log(f'trackers: {list(tools) or "no decoder; sudo pacman -S --needed ffmpeg libopenmpt"}; '
+                    'first run may take time; WAV repeats from the start without internal loops')
             if checking:
-                log(f'{rel}: tracker; conversão configurada: {mode}')
+                log(f'{rel}: tracker; configured conversion: {mode}')
                 continue
         if ext in ('mid', 'midi', 'ogg_', 'm4a_', 'rpgmvo', 'rpgmvm'):
             if checking:
-                log(f'{rel}: MIDI/SF2' if ext in ('mid', 'midi') else f'{rel}: mídia protegida; não convertido')
+                log(f'{rel}: MIDI/SF2' if ext in ('mid', 'midi') else f'{rel}: protected media; not converted')
             continue
         try:
             stat = path.stat()
@@ -190,7 +190,7 @@ def scan(root, engine, runner, cfg, log, session=None):
                 if out:
                     replacements[path] = out
                 elif mode not in ('auto', 'ffmpeg', 'openmpt123', 'xmp'):
-                    log(f'audio.trackers inválido: {mode!r}; use auto ou native')
+                    log(f'audio.trackers invalid: {mode!r}; use auto or native')
                 continue
             record = cache / (key + '.codec')
             if not checking and record.is_file():
@@ -205,7 +205,7 @@ def scan(root, engine, runner, cfg, log, session=None):
             risk, reason = classify(ext, codec, runner)
             forced = rel in (opts.get('force') or [])
             if checking or risk or not codec or forced:
-                log(f'audio: {rel}: {reason}' + ('; conversão forçada' if forced else ''))
+                log(f'audio: {rel}: {reason}' + ('; forced conversion' if forced else ''))
             if not checking and (risk or forced):
                 out = convert(path, cache, key, tool, log)
                 if out:

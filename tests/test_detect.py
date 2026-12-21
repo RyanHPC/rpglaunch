@@ -162,7 +162,7 @@ class TestScan(Base):
         fx.rm2k(self.mk("A"))
         fx.rmxp(self.mk("B"))
         fx.rmmz(self.mk("C"))
-        nested = self.mk("Colecao")
+        nested = self.mk("Collection")
         fx.rmvxace(nested / "D")
         fx.rmmv(nested / "E")
         fx.rm2k(self.root / "A" / "backup")
@@ -196,7 +196,7 @@ class TestCovers(Base):
         self.assertIsNone(covers.decode_xyz(bad))
 
     def test_placeholder(self):
-        self.assertTrue(covers.placeholder("Teste").startswith(b"\x89PNG"))
+        self.assertTrue(covers.placeholder("Test").startswith(b"\x89PNG"))
 
 
 if __name__ == "__main__":

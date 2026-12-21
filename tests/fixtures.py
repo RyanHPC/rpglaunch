@@ -21,7 +21,7 @@ def rm2k(root, movies=0, movie_size=100_000, junk_movies=False):
     _touch(root / "RPG_RT.ldb")
     _touch(root / "RPG_RT.lmt")
     _touch(root / "RPG_RT.exe", 2048)
-    (root / "RPG_RT.ini").write_text("[RPG_RT]\nGameTitle=Teste\n")
+    (root / "RPG_RT.ini").write_text("[RPG_RT]\nGameTitle=Test\n")
     _touch(root / "Title" / "title.png")
     for i in range(movies):
         _touch(root / "Movie" / f"intro{i}.avi", movie_size)
@@ -79,7 +79,7 @@ def rmmv(root, www=True):
     _mk(root)
     base = root / "www" if www else root
     pkg = {"name": "", "main": "www/index.html" if www else "index.html",
-           "window": {"title": "MV Teste"}}
+           "window": {"title": "MV Test"}}
     (root / "package.json").write_text(json.dumps(pkg))
     _touch(base / "index.html")
     _touch(base / "js" / "rpg_core.js")

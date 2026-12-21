@@ -81,4 +81,4 @@ raise 'consumers changed' unless p1.drop(1).map { |r| r[3] } == before
   raise "replaced: #{read}" unless p1[0][3] == before
 end
 ''')
-        self.assertIn('FMOD não substituído: seção mista', log)
+        self.assertIn('FMOD not replaced: mixed section', log)

@@ -48,25 +48,25 @@ original.each_with_index do |src,i|
       base = dll.to_s.downcase.sub(/\.dll\z/, '')
       key = fn.to_s.downcase
       verdict = if after != src && !lines[line-1].to_s.byteslice(col, 32).to_s.include?('Win32API')
-                  'TROCADO'
+                  'REPLACED'
                 elsif !dll || !fn
-                  'DINÂMICO'
+                  'DYNAMIC'
                 elsif RPGLaunchCompat::SAFE.fetch(base, []).include?(key)
-                  'ACEITO (shim)'
+                  'ACCEPTED (shim)'
                 elsif base == 'user32' && %w[getcursorpos screentoclient].include?(key)
-                  'CONDICIONAL (mouse)'
+                  'CONDITIONAL (mouse)'
                 elsif RPGLaunchCompat::SYSTEM.include?(base)
-                  'RECUSADO (padrão)'
+                  'REJECTED (default)'
                 else
-                  'AVISO (DLL externa)'
+                  'WARNING (external DLL)'
                 end
-      partial = true unless ['TROCADO', 'ACEITO (shim)'].include?(verdict)
+      partial = true unless ['REPLACED', 'ACCEPTED (shim)'].include?(verdict)
       puts "##{i} #{pack[i][1].dump}:#{line}:#{col+1} #{dll.inspect}!#{fn.inspect} #{verdict}"
     end
   rescue SyntaxError, StandardError, SystemStackError => e
     partial = true
-    puts "##{i} #{pack[i][1].dump} PARCIAL #{e.class}"
-    src.each_line.with_index(1) { |s,k| puts "  #{k}: candidato textual" if s.include?('Win32API') }
+    puts "##{i} #{pack[i][1].dump} PARTIAL #{e.class}"
+    src.each_line.with_index(1) { |s,k| puts "  #{k}: text candidate" if s.include?('Win32API') }
   end
 end
 exit(partial ? 2 : 0)
@@ -75,7 +75,7 @@ exit(partial ? 2 : 0)
 
 def targets(root):
     if root.is_symlink():
-        raise ValueError('link ignorado')
+        raise ValueError('symlink skipped')
     if root.is_file():
         yield root
         return
@@ -92,7 +92,7 @@ def check(path):
     print(f'== {str(path)!r}', flush=True)
     if path.is_symlink() or not path.is_file() or path.suffix.lower() not in (
             '.rxdata', '.rvdata', '.rvdata2'):
-        raise ValueError('pacote não aberto ou arquivo não regular')
+        raise ValueError('package not opened or not a regular file')
     rows = list(sections(path))
     script = Path(__file__).with_name('vxace_compat.rb').resolve()
     result = subprocess.run(['ruby', '-EUTF-8', '-e', DRIVER, str(script)],
@@ -111,15 +111,15 @@ def main():
                 found = True
                 try:
                     if not check(path):
-                        raise ValueError('conferir Ruby, codificação e avisos')
+                        raise ValueError('check Ruby, encoding and warnings')
                 except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
                     ok = False
-                    print(f'PARCIAL {str(path)!r}: {exc!r}', file=sys.stderr)
+                    print(f'PARTIAL {str(path)!r}: {exc!r}', file=sys.stderr)
             if not found:
-                raise ValueError('nenhum Scripts padrão; informe o arquivo diretamente')
+                raise ValueError('no standard Scripts file; specify the file directly')
         except (OSError, ValueError) as exc:
             ok = False
-            print(f'PARCIAL {str(root)!r}: {exc!r}', file=sys.stderr)
+            print(f'PARTIAL {str(root)!r}: {exc!r}', file=sys.stderr)
     return 0 if ok else 2
 
 

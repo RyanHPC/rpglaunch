@@ -1,4 +1,4 @@
-"""Orquestra: preparar, lancar, registrar."""
+"""Coordinate preparation, launch and logging."""
 import subprocess
 import fcntl
 import os
@@ -44,7 +44,7 @@ def prepare(game, cfg, log, dry=False, avail=None):
     runner, why = runners.choose(game.engine, game.has_movies,
                                  game.runner_override, avail)
     log(f"[{game.gid}] {game.name}: engine={game.engine} "
-        f"movies={game.movie_count} -> runner={runner or 'NENHUM'} ({why})")
+        f"movies={game.movie_count} -> runner={runner or 'NONE'} ({why})")
     game.runner = runner
     if not runner:
         return runners.Plan("", [], {}, str(root), why)
@@ -55,7 +55,7 @@ def prepare(game, cfg, log, dry=False, avail=None):
     if not dry:
         if (runner == runners.WINE and game.engine in detect.LCF_ENGINES
                 and game.has_movies):
-            log("Wine: mantendo vídeos originais; codecs legados podem não tocar")
+            log("Wine: keeping original videos; legacy codecs may not play")
         if runner in (runners.NWJS, runners.NWJS_MV) and \
                 cfg.get("casefix", {}).get("nwjs", True):
             try:
@@ -118,10 +118,10 @@ def _supervised(game, cfg, wait):
                 overlay = audio.scan(game.path, game.engine, selected, cfg, log, Path(session.name))
                 cfg = {**cfg, **overlay}
             except (OSError, ValueError) as exc:
-                log(f"audio: usando originais: {exc}")
+                log(f"audio: using originals: {exc}")
         if selected == runners.MKXPZ:
             mk = cfg.get("mkxp", {})
-            log(f"mkxp: preload={runners.compat(game.engine, mk)}; opções={mk!r}")
+            log(f"mkxp: preload={runners.compat(game.engine, mk)}; options={mk!r}")
         plan = prepare(game, cfg, log, avail=avail)
         if not plan.argv:
             log(f"[{game.gid}] not launched: {plan.reason}")
@@ -194,5 +194,5 @@ def _supervised(game, cfg, wait):
             try:
                 session.cleanup()
             except OSError as exc:
-                log(f"audio: falha ao limpar sessão: {exc}")
+                log(f"audio: failed to clean up session: {exc}")
         fh.close()

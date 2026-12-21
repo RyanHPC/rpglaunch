@@ -19,7 +19,7 @@ Win32API.new(dll, fn)
                            cwd=Path(__file__).resolve().parents[1], text=True,
                            input=json.dumps([[0, 'Probe', code]]), capture_output=True, timeout=20)
         self.assertEqual(p.returncode, 2, p.stderr)
-        for label in ('ACEITO', 'RECUSADO', 'DINÂMICO'):
+        for label in ('ACCEPTED', 'REJECTED', 'DYNAMIC'):
             self.assertIn(label, p.stdout)
         self.assertNotIn('"x"!"y"', p.stdout)
         for snippet, expected in (

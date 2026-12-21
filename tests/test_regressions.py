@@ -88,17 +88,21 @@ class Regression(unittest.TestCase):
         with patch.object(provision, '_scan_runner_dir', return_value=None), patch.object(provision,'BUNDLED',{}):
             self.assertIsNone(provision.which('nwjs_mv', {'runner_paths':{'nwjs_mv':str(self.p)}}))
 
-    def test_invalid_config_container(self):
+    @patch.object(config, 'PROBLEMS', new_callable=list)
+    def test_invalid_config_container(self, problems):
         f = self.p/'config.json'
         f.write_text('[]')
         with patch.object(config,'CONFIG_FILE',f), patch.object(config,'ensure_dirs'):
             self.assertEqual(config.load(),config.DEFAULTS)
+        self.assertEqual(len(problems), 1)
 
-    def test_partial_library(self):
+    @patch.object(config, 'PROBLEMS', new_callable=list)
+    def test_partial_library(self, problems):
         f = self.p/'lib.json'
         f.write_text(json.dumps({'games':[None, {}, library.Game('id','p','n','rmxp').to_dict()]}))
         with patch.object(config,'LIBRARY_FILE',f):
             self.assertEqual(len(library.load_index()),1)
+        self.assertEqual(len(problems), 2)
 
     def test_ambiguous_run(self):
         games = [library.Game('aaa'+x,'p','n','rmxp') for x in '12']

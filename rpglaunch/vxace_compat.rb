@@ -189,7 +189,7 @@ RPG_END
     source.scan(LOOP_ASSIGN) do
       entries = loop_entries(source, Regexp.last_match.end(0))
       unless entries
-        items << 'expressão não reconhecida'
+        items << 'unrecognized expression'
         next
       end
       entries.each do |name, first, last|
@@ -199,11 +199,11 @@ RPG_END
         items << "#{name.dump}=[#{first},#{last}]"
       end
     end
-    items << 'sem atribuição literal' unless LOOP_ASSIGN.match?(source)
+    items << 'no literal assignment' unless LOOP_ASSIGN.match?(source)
     return if items.empty?
-    log("##{index} LOOP_TABLE FMOD descartada (tags não verificadas): #{items.uniq.join(', ')}")
+    log("##{index} LOOP_TABLE FMOD discarded (tags not verified): #{items.uniq.join(', ')}")
   rescue StandardError => e
-    log("##{index} LOOP_TABLE: leitura inconclusiva (#{e.class})")
+    log("##{index} LOOP_TABLE: inconclusive read (#{e.class})")
   end
 
   # Only whole top-level nodes. MRI offsets are byte columns, not characters.
@@ -234,7 +234,7 @@ RPG_END
                :wrapper if code =~ /\bFMod(?:Ex)?\b/i && code =~ /\bbgm_play\b/
              end
       next unless kind
-      raise ArgumentError, 'conteúdo misto dentro do módulo' if code =~ /\b(?:Game_|Scene_|DataManager|rgss_main|require|eval|load_module)|\$game_|\bFile\s*\.\s*(?:write|delete)\b/
+      raise ArgumentError, 'mixed content inside module' if code =~ /\b(?:Game_|Scene_|DataManager|rgss_main|require|eval|load_module)|\$game_|\bFile\s*\.\s*(?:write|delete)\b/
       [kind, first...last, code]
     end
   end
@@ -244,7 +244,7 @@ RPG_END
     rows = pack.each_index.select { |i| section(pack[i]) =~ /\bfmodex(?:64)?\.dll\b/i && section(pack[i]) =~ /LoadLibrary/i }
     return if rows.empty? || linked
     if ENV['RPGL_FMOD_FALLBACK'] != '1' || !defined?(Audio) || !Audio.respond_to?(:bgm_play)
-      return log('FMOD: verificar RPGL_FMOD_FALLBACK=1 e Audio.bgm_play')
+      return log('FMOD: check RPGL_FMOD_FALLBACK=1 and Audio.bgm_play')
     end
     # Leave established, unmixed layouts on the original path.
     candidates = pack.each_index.select do |i|
@@ -266,27 +266,27 @@ RPG_END
         kinds << kind
         text[range] = text[range].gsub(/[^\r\n]/, ' ')
       end
-      raise ArgumentError, "##{i}: limites ou dependência FMOD" if ranges.empty? || section([0, '', nil, text]) =~ /\bFMod(?:Ex)?\b|\bAudio\s*\.\s*update\b/i
+      raise ArgumentError, "##{i}: bounds or FMOD dependency" if ranges.empty? || section([0, '', nil, text]) =~ /\bFMod(?:Ex)?\b|\bAudio\s*\.\s*update\b/i
       text.force_encoding(original.encoding)
       audio_nodes(text)
       pending[i] = [text, ranges]
     end
-    raise ArgumentError, 'assinatura da biblioteca ambígua' unless kinds.count(:library) == 1
+    raise ArgumentError, 'ambiguous library signature' unless kinds.count(:library) == 1
     pack.each_with_index do |row, i|
       next if pending.key?(i)
-      raise ArgumentError, "consumidor em ##{i}" if section(row) =~ /\bFMod(?:Ex)?\b/i
+      raise ArgumentError, "consumer in ##{i}" if section(row) =~ /\bFMod(?:Ex)?\b/i
     end
     pending.each do |i, (text, ranges)|
       ranges.each { |_, _, code| report_loops(code, i) }
       pack[i][3] = text
-      log("##{i} #{pack[i][1].to_s.dump}: FMOD -> Audio nativo; #{ranges.map(&:first).join(', ')}; restante preservado")
+      log("##{i} #{pack[i][1].to_s.dump}: FMOD -> native Audio; #{ranges.map(&:first).join(', ')}; remainder preserved")
     end
     pending.keys
   rescue StandardError, SyntaxError, SystemStackError => e
     why = e.is_a?(ArgumentError) ? e.message.dump : e.class.to_s
     rows.each do |i|
       line = pack[i][3].b.lines.find_index { |s| s =~ /LoadLibrary/i }
-      @audio_notes[i] = "FMOD ##{i} #{pack[i][1].to_s.dump}:#{line.to_i + 1}: #{why}; revisar módulos e consumidores; usar cópia solta para diagnóstico"
+      @audio_notes[i] = "FMOD ##{i} #{pack[i][1].to_s.dump}:#{line.to_i + 1}: #{why}; review modules and consumers; use a loose copy for diagnostics"
       log(@audio_notes[i])
     end
     # A refusal keeps the previous behaviour: the original path still handles what it handled before.
@@ -311,7 +311,7 @@ RPG_END
     end
     wrappers = audio - libraries
     group = (links + uses + audio).uniq.sort
-    reason = 'estrutura não reconhecida'
+    reason = 'unrecognized structure'
     ok = links.one? && uses.one? && wrappers.one? && links.first < uses.first && !wrappers.include?(links.first)
     ok &&= libraries.empty? || (libraries.one? && uses == wrappers)
     if ok
@@ -332,17 +332,17 @@ RPG_END
       extra = s =~ /\b(?:FmodEx|RGSS_Linker|load_module)\b/i
       if group.include?(i) ? (mixed || s.scan(/\bload_module\s*\(?\s*['"]/).size > (uses.include?(i) ? 1 : 0)) : extra
         ok = false
-        reason = "seção mista ou referência adicional em ##{i} #{pack[i][1].inspect}"
+        reason = "mixed section or additional reference in ##{i} #{pack[i][1].inspect}"
         break
       end
     end
     unless ok
-      @linker_error = "#{reason}; revisar mkxp.linker e #{ENV['RPGL_DIAG']} --show #{group.join(' ')}"
+      @linker_error = "#{reason}; review mkxp.linker and #{ENV['RPGL_DIAG']} --show #{group.join(' ')}"
       log(@linker_error)
       return :linked
     end
     group.each do |i|
-      log("##{i} #{pack[i][1].inspect} Linker/FmodEx -> Audio nativo; sem API FMOD")
+      log("##{i} #{pack[i][1].inspect} Linker/FmodEx -> native Audio; no FMOD API")
       report_loops(src[i], i)
       pack[i][3] = ''
     end
@@ -400,7 +400,7 @@ RPG_END
         fmod ||= i
         log("#{label}: FMOD -> RGSS Audio; extended features unavailable")
       elsif !linked && fmod_library?(name, code) && (why = mixed_why(code, true))
-        log("#{label}: FMOD não substituído: seção mista (#{why.to_s.strip[0, 60].dump})")
+        log("#{label}: FMOD not replaced: mixed section (#{why.to_s.strip[0, 60].dump})")
       end
     end
     return unless fmod
@@ -429,7 +429,7 @@ RPG_END
       when 'getkeyboardstate'
         return 0 unless a[0].is_a?(String) && a[0].bytesize >= 256
         if a[0].frozen?
-          RPGLaunchCompat.used("user32!#{@fn}: buffer congelado; retorno 0")
+          RPGLaunchCompat.used("user32!#{@fn}: frozen buffer; returning 0")
           return 0
         end
         256.times { |k| a[0].setbyte(k, RPGLaunchInput.read(:pressex?, k) ? 128 : 0) }
@@ -449,7 +449,7 @@ RPG_END
       when 'getclientrect'
         return 0 unless a[1].is_a?(String) && a[1].bytesize >= 16
         if a[1].frozen?
-          RPGLaunchCompat.used("user32!#{@fn}: buffer congelado; retorno 0")
+          RPGLaunchCompat.used("user32!#{@fn}: frozen buffer; returning 0")
           return 0
         end
         bytes = [0, 0, Graphics.width, Graphics.height].pack('l<4')
@@ -476,7 +476,7 @@ RPG_END
       base = dll.tr(92.chr, '/').split('/').last.to_s.sub(/\.dll\z/, '')
       rule = RULES[base + '!' + fn]
       if rule && rule != 'fail' && !SYSTEM.include?(base) && !%w[rgss linker fmodex].any? { |w| base.include?(w) }
-        RPGLaunchCompat.log("stub explícito #{base}!#{fn}=#{rule} em #{caller(1, 1).first}")
+        RPGLaunchCompat.log("explicit stub #{base}!#{fn}=#{rule} at #{caller(1, 1).first}")
         obj = Constant.new(Integer(rule))
         return block ? block.call(obj) : obj
       end
@@ -488,10 +488,10 @@ RPG_END
               RPGLaunchInput.available?(:mouse_x) && RPGLaunchInput.available?(:mouse_y)
       if rule || !(mouse || SAFE.fetch(base, []).include?(fn))
         reason = base == 'advapi32' && fn.start_with?('reg') ? 'Windows registry' : 'no safe RGSS equivalent'
-        reason = 'regra mkxp.functions' if rule
-        reason = 'acesso à memória do processo Windows não emulado' if fn.include?('processmemory')
-        reason = 'coordenadas globais não disponíveis; avaliar mkxp.mouse=client' if %w[getcursorpos screentoclient].include?(fn)
-        reason = 'vídeo ou MCI: verifique codec e Graphics.play_movie' if fn.start_with?('mcisend')
+        reason = 'mkxp.functions rule' if rule
+        reason = 'Windows process memory access not emulated' if fn.include?('processmemory')
+        reason = 'global coordinates unavailable; consider mkxp.mouse=client' if %w[getcursorpos screentoclient].include?(fn)
+        reason = 'video or MCI: check codec and Graphics.play_movie' if fn.start_with?('mcisend')
         place = caller(1, 24).find { |line| line =~ /\A\d{3,}:.+:\d+/ } || caller(1, 1).first
         RPGLaunchCompat.failure(dll, fn, reason, place)
       end

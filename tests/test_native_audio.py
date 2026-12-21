@@ -73,7 +73,7 @@ class NativeAudio(unittest.TestCase):
         with patch.object(audio, 'probe') as probe:
             self.assertFalse(self.scan())
             probe.assert_not_called()
-        self.assertIn('ambíguas', str(self.logs))
+        self.assertIn('ambiguous extensionless references; preserved', str(self.logs))
 
     def test_disabled(self):
         self.cfg['audio']['convert'] = False
@@ -86,7 +86,7 @@ class NativeAudio(unittest.TestCase):
         with patch.object(audio, 'probe', return_value='adpcm_ms'), patch.object(audio.movies, '_run', return_value=None):
             self.assertFalse(self.scan())
         self.assertEqual(self.sound.read_bytes(), b'bad')
-        self.assertIn('mantendo', str(self.logs))
+        self.assertIn('keeping', str(self.logs))
 
     def test_easy_project(self):
         src = self.root / 'Music/test.wma'

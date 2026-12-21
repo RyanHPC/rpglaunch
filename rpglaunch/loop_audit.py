@@ -13,17 +13,17 @@ def expectations(path):
         result = {}
         for key, value in pairs:
             if key in result:
-                raise ValueError(f'chave duplicada: {key!r}')
+                raise ValueError(f'duplicate key: {key!r}')
             result[key] = value
         return result
 
     data = json.loads(path.read_text(encoding='utf8'), object_pairs_hook=unique)
     if not isinstance(data, dict):
-        raise ValueError('esperado objeto JSON por caminho relativo')
+        raise ValueError('expected a JSON object keyed by relative path')
     for key, pair in data.items():
         if not (isinstance(pair, list) and len(pair) == 2 and
                 all(type(n) is int and n > 0 for n in pair)):
-            raise ValueError(f'{key!r}: esperado [início, comprimento] em frames positivos')
+            raise ValueError(f'{key!r}: expected [start, length] in positive frames')
     return data
 
 
@@ -36,14 +36,14 @@ def inspect(tags, info, expected=None):
     for key in ('LOOPSTART', 'LOOPLENGTH'):
         values = [v for k, v in fields if k == key]
         if len(values) != 1 or not re.fullmatch('[0-9]{1,10}', values[0]):
-            return dict(row, status=f'{key}: ausente, duplicado ou não canônico')
+            return dict(row, status=f'{key}: missing, duplicate or noncanonical')
         pair.append(int(values[0]))
     if not all(pair) or sum(pair) > row['frames'] or info.channels not in (1, 2):
-        return dict(row, status='zero, fora da duração estimada ou canais incompatíveis')
+        return dict(row, status='zero, beyond estimated duration or incompatible channels')
     if expected is not None:
         row['expected'] = expected
         row['matches'] = expected == pair
-    return dict(row, status='par plausível; reprodução não testada', points=pair)
+    return dict(row, status='plausible pair; playback not tested', points=pair)
 
 
 def audit(root, expected):
@@ -67,17 +67,17 @@ def audit(root, expected):
                     audio = OggVorbis(stream)
                     row = inspect(audio.tags or [], audio.info, expected.get(key))
             except (MutagenError, OSError, ValueError, OverflowError, ZeroDivisionError) as exc:
-                row = dict(status='leitura inconclusiva', error=str(exc))
+                row = dict(status='inconclusive read', error=str(exc))
             yield dict(path=key, **row)
     for key in sorted(missing):
-        yield dict(path=key, status='não encontrado na varredura')
+        yield dict(path=key, status='not found during scan')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('audio', type=Path)
-    parser.add_argument('--expected', type=Path, help='JSON caminho relativo -> [start, length] em frames')
-    parser.add_argument('--scripts', type=Path, help='mostrar pistas textuais sem executar Ruby')
+    parser.add_argument('--expected', type=Path, help='JSON relative path -> [start, length] in frames')
+    parser.add_argument('--scripts', type=Path, help='show textual clues without executing Ruby')
     args = parser.parse_args()
     try:
         expected = expectations(args.expected) if args.expected else {}
@@ -89,7 +89,7 @@ def main():
         for row in audit(args.audio, expected):
             print(json.dumps(row))
     except ImportError:
-        parser.error('instale python3-mutagen para inspecionar Vorbis')
+        parser.error('install python3-mutagen to inspect Vorbis')
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
 

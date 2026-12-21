@@ -1,0 +1,44 @@
+# Configuration reference
+
+Use Settings for global changes and Properties for one game. The JSON file is created with defaults on first load. Close the desktop before editing it externally. Keep a copy before importing changes. Unknown keys are not a promise of runtime support.
+
+## Default locations
+
+| Environment root | Default RPGLaunch location | Contents |
+| --- | --- | --- |
+| `XDG_CONFIG_HOME` | `~/.config/rpglaunch` | `config.json` |
+| `XDG_DATA_HOME` | `~/.local/share/rpglaunch` | `library.json`, `runners/`, `rtp/`, `wineprefix/` |
+| `XDG_STATE_HOME` | `~/.local/state/rpglaunch` | `rpglaunch.log` |
+| `XDG_CACHE_HOME` | `~/.cache/rpglaunch` | covers, audio and session data |
+
+## Keys and defaults
+
+The [configuration module](../rpglaunch/config.py) defines types, ranges and saved values. UI labels need not match storage keys.
+
+- `library_paths`: list of roots, initially `~/Games/RPG` expanded to an absolute path. `scan_max_depth`: 4 (0–64).
+- `ui`: `language` is `en` or optional `pt-BR`. `theme` accepts `dark`, `light`, `system` or `contrast`; `accent` retains `amber` and `mint`. `density` is `normal` or `compact`. `view` accepts `grid` or `list`; `order` accepts `name`, `recent`, `plays`, `engine` or `added`. `cover_w` and `cover_h` default to 180 and 240. `maximized` and `reduce_motion` start false. `remove` defaults to `ignore`. `shortcuts` maps action names to single strokes.
+- `runner_paths`: executable overrides for `easyrpg`, `mkxpz`, `nwjs`, `nwjs_mv`, `wine`, `ffmpeg`, `ffprobe`. Empty entries use discovery. `mkxpz_urls`, `nwjs_version` and optional `nwjs_mv_version` affect downloads, not existing binaries.
+- `preferred`: engine keys `rm2k`, `rm2k3`, `rmxp`, `rmvx`, `rmvxace`, `rmmv`, `rmmz`. Empty preferences leave selection automatic.
+- `easyrpg`: `backend` defaults to `auto`, `encoding` to empty. `warn_formats` and `fix_asset_names` default to true. See [Flatpak paths](EASYRPG_FLATPAK.md).
+- `wine`: `enabled` and `esync` start true. `prefix` defaults to the data directory's `wineprefix`; `locale` starts empty.
+- `mkxp`: `smooth_scaling`, `fullscreen` and `appdata` start false. `fixed_aspect_ratio`, `win_resizable`, `force_egl`, `win32_compat`, `legacy_rgss`, `zeus` and `fmod_fallback` start true. `font_sub` starts empty. See [Ruby compatibility](ruby-compat.md) before changing preload settings.
+- `audio`: `convert` and `auto_soundfont` start true. `force` contains relative paths. `soundfont` is a separate top-level SF2 path. See [audio](audio-compat.md).
+- `casefix.nwjs` defaults to true. `casefix.rgss` is a retained key, not a request to apply NW.js repairs to RGSS. `movies.min_bytes` defaults to 16384. The retained `normalize` and `keep_originals` settings do not imply movie replacement at launch.
+- `cheats`: see [controls](CHEATS.md) and the [saved defaults](../rpglaunch/cheats.py). Launcher shortcut names and cheat keys belong to different groups.
+
+## Per-game overrides
+
+Get the exact game ID from `./rpgl list --json`. Merge this fragment into the existing file, replacing `GAME_ID`:
+
+```json
+{
+  "profiles": {
+    "GAME_ID": {
+      "audio": {"convert": false},
+      "cheats": {"enable_cheats": false}
+    }
+  }
+}
+```
+
+[Profiles](../rpglaunch/profiles.py) overlay `audio`, `mkxp`, `easyrpg` and `cheats`. They can set `soundfont`, `runner`, an `args` string split with shell quoting rules, and `env` as string pairs. A profile runner takes precedence over the library override, then the engine preference. An explicit empty profile runner requests automatic selection. Remove an override to inherit again. Only use trusted arguments and environment variables.

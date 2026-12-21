@@ -1,20 +1,8 @@
-# EasyRPG: backend Linux
+# EasyRPG Player on Linux
 
-Em ~/.config/rpglaunch/config.json, dentro de `easyrpg`, acrescente
-`"backend": "flatpak"`. Preserve encoding e os demais campos. Reinicie a GUI.
-`auto` (padrão) procura o executável nativo primeiro, depois org.easyrpg.player.
-`system` e `flatpak` exigem o backend selecionado. Um override de Wine continua
-valendo. `warn_formats: false` desliga o aviso do nativo (3 erros Sound na mesma
-execução supervisionada). Nunca há nova tentativa automática.
+Use `./rpgl doctor` to inspect availability. To install the Flatpak manually, use `flatpak install flathub org.easyrpg.player`. In [configuration](OPTIONS.md), set `easyrpg.backend` to `flatpak` and restart the desktop. Preserve the other keys.
 
-O Flatpak precisa do jogo com escrita e dos destinos reais dos RTPs em leitura.
-Coloque os RTPs na home ou use links em ~/.local/share/rpglaunch/rtp/{2000,2003}.
-Para MIDI copie um SF2 de /usr para ~/.local/share/soundfonts e ajuste soundfont.
-A preparação de áudio existente continua ativa; o projeto temporário e o cache
-PCM são compartilhados em leitura. Confira o log se houver links externos no jogo.
-As permissões são por execução, sem flatpak override.
-
-Na raiz: `python3 -m unittest discover -s tests`, `./rpgl doctor`,
-`./rpgl run "$HOME/RPG maker G/dreamdevour" --runner easyrpg --dry-run`.
-Repita sem --dry-run, teste efeitos, salve em slot novo, feche e recarregue.
-O dry-run não cria o projeto de conversão. Testes sintéticos não validam áudio.
+- `auto` checks the native player first, then Flatpak. `system` and `flatpak` require the chosen backend. An explicit Wine selection is separate.
+- The launcher passes filesystem permissions for that process, not a global Flatpak override. Saves need a writable game directory; prepared projects, cache and RTP resources need read access. Check the real targets of symlinks.
+- Put accessible RTPs under `~/.local/share/rpglaunch/rtp/2000` or `2003`. For MIDI, copy a readable SF2 into `~/.local/share/soundfonts` and set `soundfont`. Host paths under `/usr` may be inaccessible in the sandbox.
+- Leave `encoding` empty unless the project needs a specific code page. `932` is for CP932, not a universal fix. `warn_formats` controls the native player's warning after repeated format errors; it does not switch runners or restart a game.

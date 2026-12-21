@@ -1,4 +1,4 @@
-"""Orbit library. File operations are limited to the XDG catalog and cover cache."""
+"""Qt library. File operations are limited to the XDG catalog and cover cache."""
 
 import copy
 import sys
@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QInputDialog,
 )
 from . import config, covers, launcher, library, catalog, detect
-from .ui.atlas import Theme, Cards, ROLE, button, icon
+from .ui.widgets import Theme, Cards, ROLE, button, icon
 from .ui.thumbs import Thumbs
 from .ui.dialogs import Entries, Sheet, label
 from .ui.strings import translate
@@ -72,7 +72,7 @@ class Window(QMainWindow):
     def error(self, exc):
         try:
             with config.LOG_FILE.open("a", encoding="utf-8") as log:
-                print("Atlas:", exc, file=log)
+                print("Qt:", exc, file=log)
         except OSError:
             pass
         from PySide6.QtWidgets import QPlainTextEdit

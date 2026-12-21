@@ -5,14 +5,14 @@ from . import config
 def apply(cfg, gid):
     group = cfg.get('profiles', {})
     if not isinstance(group, dict) or not isinstance(group.get(gid, {}), dict):
-        raise ValueError('profiles e profiles.<id> devem ser objetos JSON')
+        raise ValueError('profiles and profiles.<id> must be JSON objects')
     result = dict(cfg)
     if "soundfont" in group.get(gid, {}):
         result["soundfont"] = group[gid]["soundfont"]
     for key in ('mkxp', 'audio', 'easyrpg', 'cheats'):
         override = group.get(gid, {}).get(key, {})
         if not isinstance(override, dict):
-            raise ValueError(f'profiles.{gid}.{key}: esperado objeto JSON')
+            raise ValueError(f'profiles.{gid}.{key}: expected a JSON object')
         if override:
             result[key] = {**cfg.get(key, {}), **override}
     return result

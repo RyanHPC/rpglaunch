@@ -41,7 +41,7 @@ def render(path, cache, key, tools, log):
         log(f'tracker: cache {path.name}')
         return target
     if path.stat().st_size > 32 * 1024**2 or shutil.disk_usage(cache).free < 180 * 1024**2:
-        log(f'tracker: {path}: excede 32 MiB ou menos de 180 MiB livres')
+        log(f'tracker: {path}: exceeds 32 MiB or less than 180 MiB free')
         return
     for name, exe in tools.items():
         with tempfile.TemporaryDirectory(dir=cache) as tmp:
@@ -60,6 +60,6 @@ def render(path, cache, key, tools, log):
                 dest.replace(target)
                 log(f'tracker: {name} {path} -> {target}')
                 return target
-            log(f'tracker: {name}: {path}: falha, PCM inválido ou >= {LIMIT}s: '
-                f'{result.stderr[:180] if result else "timeout ou erro de execução"!r}')
-    log(f'tracker: mantendo {path}; teste reprodução nativa ou sudo pacman -S --needed ffmpeg libopenmpt')
+            log(f'tracker: {name}: {path}: failure, invalid PCM or >= {LIMIT}s: '
+                f'{result.stderr[:180] if result else "timeout or execution error"!r}')
+    log(f'tracker: keeping {path}; try native playback or sudo pacman -S --needed ffmpeg libopenmpt')

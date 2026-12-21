@@ -1,7 +1,7 @@
 from PySide6.QtWidgets import QLineEdit, QListWidget, QListWidgetItem
 from PySide6.QtCore import Qt
 from .dialogs import Sheet
-from .atlas import ROLE, icon, button
+from .widgets import ROLE, icon, button
 from PySide6.QtWidgets import QHBoxLayout, QButtonGroup
 from .dialogs import label
 from PySide6.QtWidgets import QStyledItemDelegate, QStyle

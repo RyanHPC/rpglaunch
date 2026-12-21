@@ -2,7 +2,7 @@
 from collections import OrderedDict
 from hashlib import sha256
 from pathlib import Path
-from PySide6.QtCore import QObject, Signal, QRunnable, QThreadPool, Qt, QSize, QSaveFile, QIODevice
+from PySide6.QtCore import QObject, Signal, QRunnable, QThreadPool, Qt, QSaveFile, QIODevice
 from PySide6.QtGui import QImage, QImageReader, QPixmap, QPainter, QPainterPath
 from .. import config
 

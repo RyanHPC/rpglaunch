@@ -2,14 +2,14 @@
 from pathlib import Path
 import time
 
-from PySide6.QtCore import Qt, QUrl, QTimer
+from PySide6.QtCore import QUrl, QTimer
 from PySide6.QtGui import QShortcut, QKeySequence
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtWidgets import QListWidget, QListWidgetItem, QPushButton, QLineEdit, QLabel
 
 from .. import catalog, config, detect
 from ..gui_qt import Window
-from .atlas import Theme, ROLE
+from .widgets import Theme, ROLE
 
 
 class LibraryWindow(Window):

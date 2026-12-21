@@ -33,12 +33,12 @@ rows = ->(*ss) { ss.each_with_index.map { |s,i| [i, i.zero? ? 'FModEx Library' :
 raise unless RPGLaunchCompat.mixed?(lib, true)
 [rows.call(lib), rows.call(lib + wrapper + keep), rows.call(lib + keep, wrapper)].each do |pack|
   before = pack.map { |r| r[3].dup }
-  pack[0][1] = 'Biblioteca XP' if pack.size > 1
+  pack[0][1] = 'XP Library' if pack.size > 1
   RPGLaunchCompat.inspect_pack(pack)
   pack.each_with_index do |r,i|
-    raise 'DLL ou wrapper restante' if r[3] =~ /LoadLibrary|bgm_play/
-    raise 'classe perdida' if before[i].include?(keep) && !r[3].include?(keep)
-    raise 'linha alterada' unless before[i].count("\n") == r[3].count("\n")
+    raise 'remaining DLL or wrapper' if r[3] =~ /LoadLibrary|bgm_play/
+    raise 'class lost' if before[i].include?(keep) && !r[3].include?(keep)
+    raise 'line changed' unless before[i].count("\n") == r[3].count("\n")
   end
 end
 [lib + "class Broken\n", lib + "FModEx.init(32)\n", lib.sub('System_Create','Other')].each do |src|

@@ -131,7 +131,7 @@ def _nwjs_flavor(root, d):
             return RMMV, ev + [f"{rel}/rpg_*.js"]
     for base in bases:
         if (base / "effects").is_dir():
-            return RMMZ, ev + ["effects/ (tipico de MZ)"]
+            return RMMZ, ev + ["effects/ (typical of MZ)"]
     return UNKNOWN, []
 
 
@@ -146,8 +146,8 @@ def _lcf_flavor(root, d):
         except OSError:
             text = ""
         if "2003" in text:
-            return RM2K3, "low", ["RPG_RT.ini menciona 2003"]
-    return RM2K, "low", ["sem marcador de 2003, assumido 2000"]
+            return RM2K3, "low", ["RPG_RT.ini mentions 2003"]
+    return RM2K, "low", ["no 2003 marker; assuming 2000"]
 
 
 def _exe_is_nwjs_package(path):
@@ -188,7 +188,7 @@ def detect(root):
     forced = _read_override(root)
     if forced:
         return Detection(engine=forced, confidence="high",
-                         evidence=[f"{OVERRIDE_FILE} forca {forced}"])
+                         evidence=[f"{OVERRIDE_FILE} forces {forced}"])
     d = _Dir(root)
 
     www = d.dir("www")
@@ -243,7 +243,7 @@ def detect(root):
                         evidence=["RPG_RT.ldb"] + ev, entry="RPG_RT.ldb")
         if not d.has_file("RPG_RT.lmt"):
             det.notes.append("RPG_RT.lmt is missing; project may be incomplete")
-        det.notes.append("2000 vs 2003 e heuristica; o runner autodetecta")
+        det.notes.append("2000 vs 2003 is a heuristic; the runner detects the version")
         return det
 
     for name in d.files_with_ext(".exe"):
@@ -254,7 +254,7 @@ def detect(root):
             big = False
         if big and _exe_is_nwjs_package(exe):
             return Detection(engine=RMMV, confidence="low",
-                             evidence=[f"{name} e pacote NW.js zipado"],
+                             evidence=[f"{name} is a zipped NW.js package"],
                              entry=name,
                              notes=["archive must be extracted before running"])
 

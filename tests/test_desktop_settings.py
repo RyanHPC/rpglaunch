@@ -5,7 +5,7 @@ from unittest.mock import patch
 from rpglaunch import config
 
 
-class Noctis(unittest.TestCase):
+class DesktopSettings(unittest.TestCase):
     def test_disk_hit(self):
         try:
             from rpglaunch.ui import thumbs

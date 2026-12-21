@@ -54,7 +54,7 @@ def inspect(root, log):
 
     def visit(folder, level=0):
         if level > 32:
-            log('assets: limite de profundidade; inspeção parcial')
+            log('assets: depth limit reached; partial inspection')
             return
         proposals = []
         occupied = set()
@@ -83,7 +83,7 @@ def inspect(root, log):
                             for n, routes in hits.items()):
                         hits = good
                     if len(hits) != 1:
-                        log('assets: reversão ambígua; preservado')
+                        log('assets: ambiguous reversal; preserved')
                         continue
                     stem, routes = next(iter(hits.items()))
                     alias = stem + path.suffix
@@ -91,14 +91,14 @@ def inspect(root, log):
                             and len(os.fsencode(alias)) <= 255):
                         proposals.append((path, alias, key(alias)))
                     else:
-                        log('assets: somente diagnóstico')
+                        log('assets: diagnostics only')
         counts = Counter(k for _, _, k in proposals)
         for path, alias, k in proposals:
             if k in occupied or counts[k] != 1:
-                log(f'assets: colisão; preservado: {alias!r}')
+                log(f'assets: collision; preserved: {alias!r}')
             else:
                 aliases[path] = alias
 
     visit(root)
-    log(f'assets: {len(aliases)} alias(es) elegível(is) para EasyRPG')
+    log(f'assets: {len(aliases)} eligible alias(es) for EasyRPG')
     return aliases

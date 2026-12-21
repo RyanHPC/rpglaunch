@@ -1,4 +1,4 @@
-"""Capas sem dependencia: PNG escrito na mao, XYZ decodificado na mao."""
+"""Dependency-free cover art: built-in PNG writer and XYZ decoder."""
 import struct
 import zlib
 from pathlib import Path
@@ -36,7 +36,7 @@ def _ci_path(root, rel):
 
 
 def rtp_fingerprints(engine):
-    """(nome, tamanho) das imagens de titulo que vem do RTP instalado.
+    """Name and size of title images from the installed RTP.
     Used to avoid generic RTP artwork as the game cover."""
     key = RTP_KEY.get(engine)
     if not key:
@@ -71,7 +71,7 @@ def _png(rows, w, h):
 
 
 def decode_xyz(path):
-    """'XYZ1' | w u16 LE | h u16 LE | zlib(paleta 768 | indices w*h)."""
+    """'XYZ1' | w u16 LE | h u16 LE | zlib(palette 768 | indices w*h)."""
     try:
         raw = Path(path).read_bytes()
     except OSError:

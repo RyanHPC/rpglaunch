@@ -5,7 +5,7 @@ from rpglaunch import config, library
 from rpglaunch.ui.sections import section, GROUPS
 
 
-class Orbit(unittest.TestCase):
+class SettingsGroups(unittest.TestCase):
     def test_existing_format(self):
         old = {'ui': {'shortcuts': {'Search': 'Ctrl+J'}, 'accent': 'amber'},
                'cheats': {'scroll_delay': 150}, 'custom': [1]}

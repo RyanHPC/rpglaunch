@@ -31,4 +31,4 @@ raise unless rect.call(1, buf) == 1 && buf.unpack('l<4') == [0, 0, 640, 480]
 ''')
         self.assertEqual(proc.returncode, 0, proc.stderr)
         for fn in ('getkeyboardstate', 'getclientrect'):
-            self.assertEqual(proc.stderr.count(f'{fn}: buffer congelado'), 1)
+            self.assertEqual(proc.stderr.count(f'{fn}: frozen buffer'), 1)

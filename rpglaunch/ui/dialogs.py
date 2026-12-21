@@ -1,5 +1,5 @@
 from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QListWidget
-from .atlas import button
+from .widgets import button
 
 
 def label(text, style=""):

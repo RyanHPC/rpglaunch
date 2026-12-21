@@ -1,7 +1,6 @@
 # Python
 __pycache__/
 *.py[cod]
-*.pyo
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
@@ -30,17 +29,19 @@ dist/
 library.json
 config.json
 *.log
-*.terminal.log
 *.window.json
 *.png
 *.jpg
 *.jpeg
 *.webp
+!/rpglaunch/ui/lumen/*.png
+!/rpglaunch/ui/lumen/*.jpg
+!/rpglaunch/ui/lumen/*.jpeg
+!/rpglaunch/ui/lumen/*.webp
 
 # Backups made during live debugging
 *.bak
 *.before-*
-*.antes-*
 *.tmp
 *.part
 

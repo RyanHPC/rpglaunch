@@ -18,7 +18,7 @@ class Reader:
 
     def take(self, n):
         if n < 0 or self.pos + n > len(self.raw):
-            self.error(f'truncado ou tamanho inválido ({n})')
+            self.error(f'truncated or invalid size ({n})')
         self.pos += n
         return self.raw[self.pos-n:self.pos]
 
@@ -34,13 +34,13 @@ class Reader:
     def count(self, cap):
         n = self.number()
         if not 0 <= n <= cap:
-            self.error(f'índice/tamanho {n}, máximo {cap}')
+            self.error(f'index/size {n}, maximum {cap}')
         return n
 
     def read(self, depth=0):
         self.nodes += 1
         if depth > 24 or self.nodes > 250000:
-            self.error('limite de profundidade ou objetos')
+            self.error('depth or object limit')
         t = self.take(1)
         if t in (b'0', b'T', b'F'):
             return {b'0': None, b'T': True, b'F': False}[t]
@@ -58,7 +58,7 @@ class Reader:
             for _ in range(self.count(32)):
                 key = self.read(depth+1)
                 if not isinstance(key, tuple):
-                    self.error('ivar sem símbolo')
+                    self.error('ivar without symbol')
                 self.read(depth+1)  # E/encoding metadata, never transcode zlib data
             return value
         if t == b'[':
@@ -72,12 +72,12 @@ class Reader:
         elif t == b'l':
             sign = self.take(1)
             if sign not in (b'+', b'-'):
-                self.error('Bignum inválido')
+                self.error('invalid Bignum')
             value = int.from_bytes(self.take(2*self.count(8)), 'little')
             if sign == b'-':
                 value = -value
         else:
-            self.error(f'tag {t!r} não aceita em Scripts; posição após a tag')
+            self.error(f'tag {t!r} not accepted in Scripts; position after tag')
         self.objects.append(value)
         return value
 
@@ -93,27 +93,27 @@ def sections(path):
     with Path(path).open('rb') as f:
         raw = f.read(32*M+1)
     if len(raw) > 32*M or not raw.startswith(b'\x04\x08'):
-        raise ValueError(f'esperado Marshal 4.8 solto até 32 MiB; início={raw[:4]!r}')
+        raise ValueError(f'expected loose Marshal 4.8 up to 32 MiB; start={raw[:4]!r}')
     r = Reader(raw)
     r.take(2)
     rows = r.read()
     if not isinstance(rows, list) or r.pos != len(raw):
-        r.error('raiz não é array ou dados extras')
+        r.error('root is not an array or trailing data found')
     budget = 64*M
     compressed = 64*M
     for i, row in enumerate(rows):
         if not (isinstance(row, list) and len(row) == 3 and type(row[0]) is int
                 and isinstance(row[1], bytes) and len(row[1]) <= 1024 and isinstance(row[2], bytes)):
-            raise ValueError(f'#{i}: esperado [id, nome, zlib]')
+            raise ValueError(f'#{i}: expected [id, name, zlib]')
         name = text(row[1])
         compressed -= len(row[2])
         if compressed < 0:
-            raise ValueError('limite agregado de dados comprimidos')
+            raise ValueError('aggregate compressed data limit')
         obj = zlib.decompressobj()
         try:
             code = obj.decompress(row[2], min(4*M, budget)+1)
             if not obj.eof or obj.unused_data or len(code) > min(4*M, budget):
-                raise zlib.error('fluxo incompleto, dados extras ou limite 4 MiB/seção, 64 MiB total')
+                raise zlib.error('incomplete stream, trailing data or limit of 4 MiB/section, 64 MiB total')
         except zlib.error as exc:
             raise ValueError(f'#{i} {name!r}: zlib: {exc}') from exc
         budget -= len(code)
@@ -141,4 +141,4 @@ if __name__ == '__main__':
     try:
         report(a.path, a.show)
     except (ValueError, OSError) as exc:
-        p.exit(1, f'Inspeção parcial: {exc}. Confira Game.ini e a cópia original.\n')
+        p.exit(1, f'Partial inspection: {exc}. Check Game.ini and the original copy.\n')

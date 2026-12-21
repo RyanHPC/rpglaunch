@@ -4,7 +4,7 @@ from PySide6.QtCore import Qt, QUrl, QEvent
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QKeySequenceEdit,
-    QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout)
+    QLabel, QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout)
 from .settings import Settings, Properties, GROUPS
 
 

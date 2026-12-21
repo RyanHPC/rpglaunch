@@ -24,4 +24,4 @@ raise 'never execute'
 
     def test_partial(self):
         rows = [(0, 'broken', 'def f('), (1, 'ok', 'Audio.update')]
-        self.assertEqual([r[3] for r in scan(rows, rgss_only=True)], ['PARCIAL', 'AVISO'])
+        self.assertEqual([r[3] for r in scan(rows, rgss_only=True)], ['PARTIAL', 'WARNING'])

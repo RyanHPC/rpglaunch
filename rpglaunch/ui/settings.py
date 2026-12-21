@@ -23,8 +23,8 @@ from PySide6.QtWidgets import (
 )
 from .. import config, detect, provision, runners
 from .dialogs import Sheet, label
-from .atlas import button
-from .strings import HELP
+from .widgets import button
+from .strings import HELP, PT
 
 from .sections import GROUPS, section as classify
 
@@ -279,7 +279,7 @@ class Settings(Sheet):
         def update():
             d[k] = get()
             if path=='ui' and k in ('accent','theme','density') and self.isVisible():
-                from .atlas import Theme
+                from .widgets import Theme
                 self.setStyleSheet(Theme(self.draft['ui']).css())
             heading.setText(
                 name + ("   • " + self.T("Modified") if d[k] != default else "")
@@ -412,7 +412,7 @@ class Settings(Sheet):
         v.addWidget(log)
         self.layoutRows.addWidget(box)
         self.rows.append(
-            ("tools", "doctor log config json import export diagnóstico", box, None)
+            ("tools", "doctor log config json import export diagnostics " + PT["Diagnostics"], box, None)
         )
 
     def save(self):

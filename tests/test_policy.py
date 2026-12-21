@@ -19,7 +19,7 @@ class TestChoose(unittest.TestCase):
                          runners.EASYRPG)
 
     def test_rm2k3_with_video_uses_easyrpg(self):
-        # Politica invertida em 2026-12-09 (ver comentario em choose()).
+        # Policy reversed on 2026-12-09 (see comment in choose()).
         r, why = runners.choose(detect.RM2K3, True, "", ALL)
         self.assertEqual(r, runners.EASYRPG)
         self.assertIn("skips", why)

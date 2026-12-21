@@ -1,4 +1,4 @@
-"""Noctis: dusk, starlight and lavender."""
+"""Shared Qt styling, icons, buttons and the library card delegate."""
 
 from PySide6.QtCore import Qt, QSize, QRect, QPoint
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygon, QLinearGradient, QPainterPath

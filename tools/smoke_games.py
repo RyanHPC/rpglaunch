@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Smoke tests reais do RPGLaunch.
+"""Real-game RPGLaunch smoke tests.
 
 Does not prove image, sound, controls, or gameplay.
 Checks detection, launch plan, startup, survival for a few seconds,
@@ -68,7 +68,7 @@ def run_capture(argv, timeout=30, cwd=ROOT):
         out = exc.stdout or ""
         if isinstance(out, bytes):
             out = out.decode("utf-8", "replace")
-        return 124, out + "\n[coleta excedeu o limite de tempo]\n"
+        return 124, out + "\n[collection timed out]\n"
     except OSError as exc:
         return 127, f"{type(exc).__name__}: {exc}\n"
 
@@ -76,9 +76,9 @@ def run_capture(argv, timeout=30, cwd=ROOT):
 def version(command):
     exe = shutil.which(command)
     if not exe:
-        return "AUSENTE"
+        return "MISSING"
 
-    # ffmpeg/ffprobe usam -version. A maioria dos demais usa --version.
+    # ffmpeg/ffprobe use -version. Most other tools use --version.
     candidates = (
         ([exe, "-version"], [exe, "--version"])
         if command in ("ffmpeg", "ffprobe")
@@ -189,12 +189,12 @@ def capture_screen(destination):
     )
 
     title = window.get("title") or "(untitled)"
-    window_class = window.get("class") or "(sem class)"
+    window_class = window.get("class") or "(no class)"
 
     return (
         f"OK: active window {title!r}, class {window_class!r}, "
-        f"{width}x{height} em {x},{y}; imagem={destination}; "
-        f"metadados={metadata_path}"
+        f"{width}x{height} at {x},{y}; image={destination}; "
+        f"metadata={metadata_path}"
     )
 
 
@@ -242,9 +242,9 @@ def smoke(case, seconds, output_dir):
     game = case["path"]
     runner = case["runner"]
     report = []
-    report.append(f"TESTE: {name}")
-    report.append(f"Jogo: {game}")
-    report.append(f"Runner solicitado: {runner}")
+    report.append(f"TEST: {name}")
+    report.append(f"Game: {game}")
+    report.append(f"Requested runner: {runner}")
 
     if not game.is_dir():
         report.append("RESULT: NOT RUN, folder missing")
@@ -310,7 +310,7 @@ def smoke(case, seconds, output_dir):
 
         if early_exit is None:
             status = (
-                f"SOBREVIVEU {elapsed:.1f}s sem encerrar ou abortar; "
+                f"SURVIVED {elapsed:.1f}s without exiting or aborting; "
                 "technically positive result, but VISUALLY INCONCLUSIVE"
             )
             try:
@@ -334,7 +334,7 @@ def smoke(case, seconds, output_dir):
                 )
             elif early_exit < 0:
                 status = (
-                    f"CRASHOU em {elapsed:.1f}s por sinal {-early_exit} "
+                    f"CRASHED after {elapsed:.1f}s from signal {-early_exit} "
                     f"(Python code {early_exit})"
                 )
             else:
@@ -351,11 +351,11 @@ def smoke(case, seconds, output_dir):
         if before.get(path) != after.get(path):
             changed.append(path)
 
-    report.append(f"\nRESULTADO: {status}")
+    report.append(f"\nRESULT: {status}")
     report.append(f"Full output: {raw_log}")
-    report.append(f"Captura: {screenshot_result}")
+    report.append(f"Screenshot: {screenshot_result}")
     if screenshot.is_file():
-        report.append(f"Arquivo de imagem: {screenshot}")
+        report.append(f"Image file: {screenshot}")
 
     try:
         terminal_text = raw_log.read_text(
@@ -365,16 +365,16 @@ def smoke(case, seconds, output_dir):
         terminal_text = f"[error reading output: {exc}]"
 
     report.append("\n--- TERMINAL OUTPUT ---")
-    report.append(terminal_text.rstrip() or "(vazia)")
+    report.append(terminal_text.rstrip() or "(empty)")
 
-    report.append("\n--- NOVAS LINHAS DO LOG DO RPGLaunch ---")
+    report.append("\n--- NEW RPGLaunch LOG LINES ---")
     report.append(log_delta(log_offset).rstrip() or "(none)")
 
     report.append("\n--- VIDEO INTEGRITY ---")
     report.append(f"Videos before: {len(before)}")
     report.append(f"Videos after: {len(after)}")
     if changed:
-        report.append("ALTERADOS:")
+        report.append("CHANGED:")
         report.extend(f"  {path}" for path in changed)
     else:
         report.append("OK: no video was changed")
@@ -407,8 +407,8 @@ def main():
         action="append",
         default=[],
         help=(
-            "executa somente casos cujo nome contenha este texto; "
-            "pode ser repetido"
+            "run only cases whose name contains this text; "
+            "repeatable"
         ),
     )
     args = parser.parse_args()
@@ -420,10 +420,10 @@ def main():
     report_path = output_dir / "report.txt"
     sections = [
         "RPGLaunch - automatic smoke test report",
-        f"Data local: {datetime.now().isoformat(timespec='seconds')}",
-        f"Projeto: {ROOT}",
+        f"Local date: {datetime.now().isoformat(timespec='seconds')}",
+        f"Project: {ROOT}",
         f"Python: {sys.version.splitlines()[0]}",
-        f"Sistema: {platform.platform()}",
+        f"System: {platform.platform()}",
         f"Session: {os.environ.get('XDG_SESSION_TYPE', 'unknown')}",
         f"DISPLAY: {os.environ.get('DISPLAY', 'missing')}",
         f"WAYLAND_DISPLAY: {os.environ.get('WAYLAND_DISPLAY', 'missing')}",
@@ -472,7 +472,7 @@ def main():
         for number, case in enumerate(selected, 1):
             print(
                 f"[{number}/{len(selected)}] {case['name']}: "
-                f"abrindo por {args.seconds}s"
+                f"opening for {args.seconds}s"
             )
             sections.extend([
                 "=" * 72,
@@ -488,7 +488,7 @@ def main():
 
     print()
     print(f"REPORT: {report_path}")
-    print(f"PASTA:     {output_dir}")
+    print(f"FOLDER:     {output_dir}")
     print()
     print(report_path.read_text(encoding="utf-8"))
 

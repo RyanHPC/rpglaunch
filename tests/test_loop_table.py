@@ -78,5 +78,5 @@ SRC
 RPGLaunchCompat.inspect_pack(rows)
 raise unless rows.last[3].empty?
 ''')
-        self.assertIn('expressão não reconhecida', log)
+        self.assertIn('unrecognized expression', log)
         self.assertNotIn('"x"=', log)

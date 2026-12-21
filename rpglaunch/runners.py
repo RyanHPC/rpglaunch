@@ -205,19 +205,19 @@ def plan_mkxpz(game, engine, cfg, exe, dry=False):
         if isinstance(mode, list) and 2 <= len(mode) <= 3 and all(type(i) is int and 0 <= i < 20000 for i in mode):
             mode = ','.join(map(str, sorted(mode)))
         elif mode not in ('off', 'auto'):
-            raise ValueError('mkxp.linker: auto, off ou lista de 2/3 índices revisados')
+            raise ValueError('mkxp.linker: auto, off or a list of 2/3 reviewed indices')
         env['RPGL_LINKER'] = mode
         rules = mk.get('functions', {})
         if not isinstance(rules, dict) or len(rules) > 128:
-            raise ValueError('mkxp.functions: objeto com até 128 entradas')
+            raise ValueError('mkxp.functions: object with up to 128 entries')
         lines = []
         for name, value in rules.items():
             if not re.fullmatch(r'[a-zA-Z0-9_ .-]{1,90}![a-zA-Z0-9_@]{1,90}', name):
-                raise ValueError('mkxp.functions: use DLL!Função')
+                raise ValueError('mkxp.functions: use DLL!Function')
             if value == 'stub':
                 value = 0
             if value != 'fail' and not (type(value) is int and -(2**31) <= value < 2**31):
-                raise ValueError('mkxp.functions: fail, stub ou inteiro de 32 bits')
+                raise ValueError('mkxp.functions: fail, stub or 32-bit integer')
             lines.append(name.lower().replace('.dll!', '!') + '=' + str(value))
         env['RPGL_RULES'] = '\n'.join(lines)
         env["RPGL_FMOD_FALLBACK"] = "1" if mk.get("fmod_fallback", True) else "0"

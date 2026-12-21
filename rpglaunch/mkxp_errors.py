@@ -20,12 +20,12 @@ def diagnose(start, gid, log):
     except OSError:
         return
     hints = [
-        (rb'format not supported|SDL_sound|unsupported audio', f'execute rpgl audio-check {gid}; verifique audio.force'),
-        (rb'ALC_INVALID|OpenAL.*(?:error|fail)|AL lib:.*error', 'verifique OpenAL e a saída PipeWire; conversão não repara o dispositivo'),
-        (rb'SyntaxError|ArgumentError|NoMethodError|NameError|undefined method|uninitialized constant', 'script Ruby incompatível ou dependência ausente; confira a seção/linha no log'),
-        (rb'No such file|ENOENT|File not found|[a-z]:\\|%APPDATA%', 'verifique RTP, caixa, caminhos Windows e diretório de saves'),
-        (rb'invalid byte sequence|Encoding::|incompatible character encodings', 'verifique Shift-JIS/CP932 e nomes na extração'),
-        (rb'font.*(?:missing|not found|failed)', 'confira Fonts/ e mkxp.font_sub'),
+        (rb'format not supported|SDL_sound|unsupported audio', f'run ./rpgl audio-check {gid}; check audio.force'),
+        (rb'ALC_INVALID|OpenAL.*(?:error|fail)|AL lib:.*error', 'check OpenAL and PipeWire output; conversion cannot fix the device'),
+        (rb'SyntaxError|ArgumentError|NoMethodError|NameError|undefined method|uninitialized constant', 'incompatible Ruby script or missing dependency; check the section and line in the log'),
+        (rb'No such file|ENOENT|File not found|[a-z]:\\|%APPDATA%', 'check RTP, path case, Windows paths and save directory'),
+        (rb'invalid byte sequence|Encoding::|incompatible character encodings', 'check Shift-JIS/CP932 and extracted names'),
+        (rb'font.*(?:missing|not found|failed)', 'check Fonts/ and mkxp.font_sub'),
     ]
     for pattern, hint in hints:
         if re.search(pattern, data, re.I):
@@ -34,8 +34,8 @@ def diagnose(start, gid, log):
     if not match:
         return
     detail = data[match.start():].splitlines()[0][:768].decode('utf8', 'replace')
-    message = (f'[{gid}] mkxp-z: possível dependência Windows: {detail!r}. '
-               f'Confira ./rpgl diagnose {gid} (se indexado). Somente se a dependência for indispensável: rpgl run {gid} --runner wine')
+    message = (f'[{gid}] mkxp-z: possible Windows dependency: {detail!r}. '
+               f'Check ./rpgl diagnose {gid} (if indexed). Only if the dependency is essential: ./rpgl run {gid} --runner wine')
     log(message)
     if sys.stderr is not None:
         try:

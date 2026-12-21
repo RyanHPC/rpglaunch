@@ -73,7 +73,7 @@ def normalize(game_root, cfg, log):
         codec = probe_codec(ffprobe, video)
         if codec is None or codec in SAFE_VIDEO or codec not in NEEDS_TRANSCODE:
             if codec is None:
-                log(f"movies: ffprobe could not read {video.name}, mantido")
+                log(f"movies: ffprobe could not read {video.name}, preserved")
             s["kept"] += 1
             continue
         # Never put an AVI container behind another extension.

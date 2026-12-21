@@ -39,7 +39,7 @@ def installed():
         info = query([tool, 'info', APP])
         if info is not None:
             match = re.search(r'^\s*Version:[ \t]*(\S+)', info, re.M)
-            return Flatpak(tool, match[1] if match else 'versão desconhecida')
+            return Flatpak(tool, match[1] if match else 'unknown version')
 
 
 def mode(cfg):
@@ -57,12 +57,12 @@ def select(native, cfg):
 
 def describe(player, cfg):
     if not player:
-        return f'indisponível (backend={mode(cfg)}; opções: auto, system, flatpak)'
+        return f'unavailable (backend={mode(cfg)}; options: auto, system, flatpak)'
     if isinstance(player, Flatpak):
         return f'flatpak · {APP} · {player.version}'
     text = query([str(player), '--version']) or ''
     version = re.search(r'\d+(?:\.\d+)+', text)
-    return 'system · ' + (version[0] if version else 'versão desconhecida')
+    return 'system · ' + (version[0] if version else 'unknown version')
 
 
 def sandbox(player, game, cfg, env, sf, encoding):
@@ -73,7 +73,7 @@ def sandbox(player, game, cfg, env, sf, encoding):
 
     def share(path, writable=False):
         if path in (Path('/'), Path.home()) or ':' in str(path):
-            raise ValueError(f'caminho inadequado para o sandbox: {path}')
+            raise ValueError(f'unsuitable sandbox path: {path}')
         flag = f'--filesystem={path}' + ('' if writable else ':ro')
         if flag not in argv:
             argv.append(flag)
@@ -92,7 +92,7 @@ def sandbox(player, game, cfg, env, sf, encoding):
                 continue
             path = Path(raw).expanduser().resolve()
             if not path.is_dir() or path.is_relative_to('/usr'):
-                notes.append(f'{name}: {path} inacessível; use um RTP na home')
+                notes.append(f'{name}: {path} inaccessible; use an RTP in your home directory')
                 continue
             if path != game:
                 share(path)
@@ -107,7 +107,7 @@ def sandbox(player, game, cfg, env, sf, encoding):
     if sf:
         font = Path(sf).expanduser().resolve()
         if font.is_relative_to('/usr') or not font.is_file():
-            notes.append(f'SF2 {font} indisponível; copie para ~/.local/share/soundfonts/ e ajuste soundfont')
+            notes.append(f'SF2 {font} unavailable; copy to ~/.local/share/soundfonts/ and set soundfont')
             argv.append('--unset-env=SDL_SOUNDFONTS')
         else:
             share(font)
@@ -128,9 +128,9 @@ def monitor(proc, fh, gid, log):
             if WARNING.search(line):
                 count += 1
                 if count == 3 and installed():
-                    message = (f'[{gid}] EasyRPG system: 3 falhas de som. '
-                               f'Teste "backend": "flatpak" em easyrpg ({config.CONFIG_FILE}). '
-                               'Nenhuma troca automática.')
+                    message = (f'[{gid}] EasyRPG system: 3 sound failures. '
+                               f'Try "backend": "flatpak" in easyrpg ({config.CONFIG_FILE}). '
+                               'No automatic switch.')
                     log(message)
                     if sys.stderr is not None:
                         try:
