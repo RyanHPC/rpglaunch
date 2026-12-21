@@ -501,6 +501,8 @@ class Window(QMainWindow):
         self.thumbs.clear()
         self.persist()
 
+    entry_dialog = Entries
+
     def remove(self, rows=None):
         if self.task:
             self.error(self.T("Close the game or finish scanning first."))
@@ -511,7 +513,7 @@ class Window(QMainWindow):
         if not rows:
             self.statusBar().showMessage(self.T("No matches"))
             return
-        if Entries(self, rows).exec():
+        if self.entry_dialog(self, rows).exec():
             if not clean and self.cfg["ui"]["remove"] == "ignore":
                 library.save_ignored(library.ignored() + rows)
             self.games = catalog.exclude(self.games, rows)
@@ -524,7 +526,7 @@ class Window(QMainWindow):
         if self.task:
             return
         rows = library.ignored()
-        d = Entries(self, rows, True)
+        d = self.entry_dialog(self, rows, True)
         if d.exec():
             chosen = [rows[i.row()] for i in d.items.selectedIndexes()]
             library.save_ignored(catalog.exclude(rows, chosen))
@@ -684,7 +686,12 @@ class Window(QMainWindow):
 def main(cfg):
     app = QApplication([])
     app.setStyle("Fusion")
-    win = Window(cfg)
+    try:
+        from .ui.lumen_window import LibraryWindow
+        win = LibraryWindow(cfg)
+    except Exception as exc:
+        print(f"Qt Quick unavailable: {exc}", file=sys.stderr)
+        win = Window(cfg)
     sys.excepthook = lambda typ, e, tb: win.error(e)
     win.showMaximized() if cfg["ui"]["maximized"] else win.show()
     return app.exec()
