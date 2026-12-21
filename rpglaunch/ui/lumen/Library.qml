@@ -1,151 +1,160 @@
 import QtQuick
+import QtQuick.Controls
 
 Rectangle {
-    id: screen
-    property int listStart: 0
-    color: '#070810'
+    id: root
+    color: '#040b15'
     property var games: []
     property int selected: -1
-    property var game: games[selected] || ({})
+    property int listStart: 0
     property var stateInfo: ({})
-    property var channels: []
+    property string progress: ''
+    property string query: ''
+    property bool details: false
+    property bool searching: false
     property bool commandSearch: false
     property string caption: ''
-    property string query: ''
-    property bool searching: false
-    property bool details: false
-    property string progress: ''
-    property real zoom: Math.min(width/1200, height/675)
+    property var channels: []
+    property var shown: []
+    property var activeGame: selected>=0 && selected<games.length ? games[selected] : null
+    readonly property color gold: stateInfo.accent==='mint'?'#89f5d5':'#ffda80'
+    readonly property bool narrow: width < height*.95
+    readonly property real zoom: Math.min(1,width/(narrow?420:900),height/(narrow?710:575))
+    readonly property real unit: Math.min(1.6,Math.max(.86,stage.height/820))
     signal request(string action, int row)
-    function go(action, row=-1) { request(action, row) }
-    function reveal() { if (selected>=0) grid.positionViewAtIndex(selected, GridView.Contain) }
-    function search() { searching=true; entry.forceActiveFocus() }
-    function hideSearch() { searching=false; screen.forceActiveFocus() }
-    Keys.onEscapePressed: { channels=[]; hideSearch() }
-    function filterMenu() { filter.clear(); filter.forceActiveFocus() }
-    component Label: Text {
-        font.family: 'Lato'; font.pixelSize: 15; color: '#eff4ff'
-        textFormat: Text.PlainText; verticalAlignment: Text.AlignVCenter
-        renderType: Text.QtRendering
+    function go(key){request(key,-1)}
+    function search(){if(details)go("Details");searching=true; field.text=query; field.forceActiveFocus(); field.selectAll()}
+    function hideSearch(){searching=false;root.forceActiveFocus()}
+    function reveal(){if(selected>=0) gamesList.positionViewAtIndex(selected,ListView.Contain)}
+    function filterMenu(){menuField.clear(); applyFilter()}
+    function applyFilter(){shown=channels.filter(c=>!commandSearch||c.title.toLowerCase().includes(menuField.text.toLowerCase()))}
+    onChannelsChanged: { filterMenu(); if(channels.length && commandSearch)menuField.forceActiveFocus() }
+    Keys.onEscapePressed: {if(details && !channels.length && !searching)go('Details');else if(channels.length||searching)go('back');else if(games.length)go('reset')}
+    FontLoader {id: pixel; source:'Jersey.ttf'}
+    component Ink: Text {
+        color:'#fff8e7'; font.pixelSize:Math.round(17*root.unit); textFormat:Text.PlainText
+        elide:Text.ElideRight; verticalAlignment:Text.AlignVCenter
     }
-    component Action: Label {
-        property string command
-        property bool hot: pointer.containsMouse
-        color: hot ? 'white' : '#b4bed9'
-        MouseArea {
-            id: pointer; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-            onClicked: screen.go(parent.command)
+    component Rune: Ink {font.family:pixel.name; font.pixelSize:32*root.unit}
+    component Key: Rectangle {
+        id:k
+        property string label
+        property string action
+        property bool big:false
+        property bool lit:false
+        property bool framed:false
+        property color ink:lit?'#241e19':hit.containsMouse?root.gold:'#fff8e7'
+        signal fired()
+        onFired:if(action)root.go(action)
+        width:Math.max(40,textItem.implicitWidth+22);height:42*unit
+        color:lit?(hit.containsMouse?'#ffeabb':root.gold):hit.containsMouse?'#294055':framed?'#101d2b':'transparent'
+        border.width:framed?2:0;border.color:lit?'#fff0b8':'#8293a3';radius:3
+        Ink {id:textItem;anchors.fill:parent;anchors.margins:4;horizontalAlignment:Text.AlignHCenter;text:k.label;color:k.ink;font.family:k.big?pixel.name:'DejaVu Sans';font.pixelSize:(k.big?33:17)*root.unit}
+        MouseArea {id:hit;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:k.fired()}
+    }
+    component Input: Rectangle {
+        property alias text: edit.text
+        property alias hint: hint.text
+        property alias entry: edit
+        color:'#ee081725';border.color:root.gold
+        TextInput {id:edit; anchors.fill:parent;anchors.margins:9;clip:true;selectByMouse:true;color:'white';font.pixelSize:17*unit;verticalAlignment:TextInput.AlignVCenter
+            Ink {id:hint;visible:!edit.text;opacity:.6;anchors.fill:parent}
         }
+        function clear(){edit.clear()}
+        function selectAll(){edit.selectAll()}
+        onActiveFocusChanged:if(activeFocus)edit.forceActiveFocus()
     }
-    Image { anchors.fill: parent; source: 'sky.jpg'; sourceClipRect: Qt.rect(1400,0,1000,1350); visible: !screen.channels.length }
     Item {
-        width: 1200; height: 675; anchors.centerIn: parent; scale: screen.zoom
-        visible: !screen.channels.length
-        Image { anchors.fill: parent; source: 'sky.jpg' }
-        MouseArea { anchors.fill: parent; onClicked: screen.hideSearch(); onDoubleClicked: screen.go('Commands') }
-        Repeater {
-            model: screen.stateInfo.nav || []
-            Action {
-                property int distance: index-(screen.stateInfo.tab || 0)
-                x: 365-Math.abs(distance)*32; y: 137+distance*(Math.abs(distance)>1?49:59)
-                height: 44; width: 163; minimumPixelSize: 14; fontSizeMode: Text.Fit
-                font.pixelSize: distance===0?31:Math.abs(distance)===1?24:18
-                opacity: hot || !distance?1:Math.abs(distance)===1?.74:.45
-                color: hot || !distance?'#ffffff':'#9bbaf1'
-                text: modelData; command: ['Recently played','Favorites','All games','Settings'][index]
-                Image { z:-2; source:'halo.webp'; width:parent.implicitWidth*2; height:83; x:-parent.implicitWidth/2; y:-20; opacity:.12; visible:!distance }
-                Text { z:-1; visible:!distance; anchors.fill:parent; text:parent.text; font:parent.font; verticalAlignment:Text.AlignVCenter; style:Text.Outline; styleColor:'#506481cd'; color:'white'; scale:1.025; opacity:.54 }
-                style: Text.Outline; styleColor: !distance?'#446a82ba':'transparent'
+        id:stage;scale:root.zoom;transformOrigin:Item.TopLeft;width:root.width/Math.max(.01,scale);height:root.height/Math.max(.01,scale)
+        Image {width:parent.width;height:parent.height*(narrow?.65:.87);source:'grove.jpg';opacity:stateInfo.theme==='contrast'?.24:1;smooth:false;fillMode:narrow?Image.PreserveAspectCrop:Image.Stretch;clip:true}
+        Rectangle {anchors.fill:parent;gradient:Gradient {orientation:Gradient.Horizontal;GradientStop{position:0;color:'#f0030913'} GradientStop{position:.32;color:'#98030913'} GradientStop{position:.64;color:'transparent'}}}
+        Rectangle {anchors.fill:parent;gradient:Gradient {GradientStop{position:0;color:'#92030913'} GradientStop{position:.2;color:'transparent'} GradientStop{position:narrow?.33:.55;color:'transparent'} GradientStop{position:narrow?.64:.86;color:'#fa040b15'} GradientStop{position:1;color:'#040b15'}}}
+        Rectangle {anchors.fill:parent;color:'#24ffecbf';visible:stateInfo.theme==='light'||(stateInfo.theme==='system' && Qt.styleHints.colorScheme===Qt.Light)}
+        Repeater {model:stateInfo.motion?35:0
+            Rectangle {x:(index*73%99)*stage.width/100;y:(index*47%90)*stage.height/100;width:3;height:3;color:'#ffdf7c'
+                SequentialAnimation on opacity {loops:Animation.Infinite;NumberAnimation{to:.08;duration:1250+index*94} NumberAnimation{to:.9;duration:1700+index*46}}
+                SequentialAnimation on y {loops:Animation.Infinite;NumberAnimation{to:(index*47%90)*stage.height/100-36;duration:4200+index*157} NumberAnimation{to:(index*47%90)*stage.height/100;duration:5600+index*189}}
             }
         }
-        Action { x: 58; y: 304; height: 24; text: screen.game.label || ''; command: 'Properties' }
-        Action {
-            x: 58; y: 326; width: 278; height: 26; elide: Text.ElideRight
-            font.pixelSize: 20; text: (screen.game.favorite?'★ ':'')+(screen.game.title || '')
-            color: 'white'; command: 'Game'
-            Image { z:-1; x:-38; y:-12; source:'halo.webp'; width:Math.min(310,parent.implicitWidth+80); height:49; opacity:.08 }
-        }
-        Label { x: 58; y: 364; width: 360; height: 240; visible: screen.details; wrapMode: Text.Wrap; elide: Text.ElideRight; text: screen.game.info || '' }
-        Repeater {
-            model: screen.details || screen.selected<0 ? 0 : Math.min(12,screen.games.length-screen.listStart)
-            Label {
-                property int row: screen.listStart+index
-                property bool active: row===screen.selected
-                x: 58; y: 359+index*20.6; height: 21; width: 305; elide: Text.ElideRight
-                text: (screen.games[row] || {}).title || ''; font.pixelSize: 14
-                opacity: active?1:.34; color: active?'white':'#b3b9df'; font.bold: active
-                Row { visible:parent.active; x:-24; y:4; spacing:2
-                    Repeater { model:[6,12,8,11]; Rectangle { y:12-modelData; width:2; height:modelData; color:'white' } }
-                }
-                MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                    onPositionChanged: if (screen.selected!==parent.row) screen.go('pick',parent.row)
-                    onClicked: screen.go('Game',parent.row)
-                }
+        Rune {x:stage.width*.045;y:stage.height*.04;font.pixelSize:(narrow?34:48)*unit;textFormat:Text.RichText;text:'<font color="#ffda80">⚔</font> RPG<font color="#ffda80">Launch</font>'}
+        Row {anchors.right:parent.right;anchors.rightMargin:stage.width*.045;y:stage.height*.04;spacing:9
+            Key {label:'⌕';action:'Search';big:false; Ink{anchors.centerIn:parent;text:'⚲';rotation:-42;font.pixelSize:26*unit} ink:'transparent'}
+            Key {label:'⚙';action:'Settings';width:43; Ink{anchors.centerIn:parent;text:'⚙';font.pixelSize:24*unit} ink:'transparent'}
+            Key {label:'☰';action:'Commands'}
+            Rune {id:clock;visible:!narrow;height:42*unit;text:Qt.formatTime(new Date(),'hh:mm');color:gold
+                Timer {running:true;repeat:true;interval:10000;onTriggered:clock.text=Qt.formatTime(new Date(),'hh:mm')}
             }
         }
-        Action { x:605; y:73; height:42; width:300; elide: Text.ElideRight; command:'Commands'; visible: !screen.searching; color: 'white'; text: screen.query || screen.stateInfo.heading || '' }
-        TextInput {
-            id: entry; visible: screen.searching; x:605; y:82; width:310; font.pixelSize:18; color:'white'; clip:true
-            text: screen.query; onTextEdited: screen.go('query:'+text); onAccepted: screen.hideSearch()
-            Label { visible: !entry.text; text: screen.stateInfo.placeholder || ''; opacity:.6 }
-        }
-        Action { x:920; y:73; width:250; height:42; horizontalAlignment: Text.AlignRight; command:'order'; text:(screen.stateInfo.order || '')+'  ⌄' }
-        GridView {
-            id:grid; x:595; y:120; width:586; height:530; clip:false
-            property bool tiles: screen.stateInfo.tiles!==false
-            property int cols: tiles?(screen.stateInfo.cols || 6):1
-            cellWidth: width/cols; cellHeight: tiles?cellWidth*Math.max(1,1.2*(screen.stateInfo.ratio || 1)):65
-            boundsBehavior: Flickable.StopAtBounds; model:screen.games; cacheBuffer:180
-            delegate: Item {
-                id:cell; width:grid.cellWidth; height:grid.cellHeight
-                property real cy: y+height/2-grid.contentY
-                property bool active: index===screen.selected
-                z: active?4:0
-                opacity: Math.min(1,Math.max(0,cy/48),Math.max(0,(544-cy)/190))*(active?1:.84)
-                Item {
-                    width: grid.tiles?cell.width*.8:50; height:width; x:grid.tiles?(cell.width-width)/2:8; y:(cell.height-height)/2
-                    rotation: cell.active && grid.tiles?-4:0; scale: cell.active && grid.tiles?1.66:1
-                    Behavior on scale { NumberAnimation { duration: screen.stateInfo.motion?135:0; easing.type:Easing.OutCubic } }
-                    Image { visible: cell.active; width: parent.width*2.3; height:width; anchors.centerIn:parent; source:'halo.webp' }
-                    Rectangle { visible: cover.status!==Image.Ready; anchors.fill:parent; radius:6; color:'#191d47'; border.color: cell.active?'#e4d8ff':'#303258'
-                        Label { anchors.fill:parent; anchors.margins:4; font.pixelSize:12; wrapMode:Text.Wrap; elide:Text.ElideRight; horizontalAlignment:Text.AlignHCenter; text:modelData.title }
+        Item {
+            id:shelf;x:stage.width*.05;y:stage.height*.155;width:stage.width*(narrow?.9:.33);height:stage.height*(narrow?.45:.72)
+            Row {width:parent.width;height:46*unit
+                Key {visible:!searching;width:parent.width-sort.width-clear.width;big:true;ink:gold;label:(root.query||stateInfo.collection||'')+'   ▾';action:'shelf'}
+                Input {id:field;visible:searching;width:parent.width-sort.width-clear.width;height:parent.height;hint:stateInfo.placeholder||'';entry.onTextEdited:root.go('query:'+text);entry.onAccepted:root.hideSearch()}
+                Key {id:clear;width:(searching||query||stateInfo.filtered)?42:0;visible:width>0;label:'×';action:'reset'}
+                Key {id:sort;width:48;label:'⇅';action:'order'}
+            }
+            Rectangle {width:parent.width;height:1;y:47*unit;color:'#88ffda80'}
+            ListView {
+                id:gamesList;objectName:'groveList';width:parent.width;y:55*unit;height:parent.height-y-40*unit;clip:true
+                model:root.games;currentIndex:-1;boundsBehavior:Flickable.StopAtBounds
+                property real step:height/(narrow?5:stateInfo.tiles?Math.max(5,Math.min(9,(stateInfo.cols||6)+1)):10)
+                ScrollBar.vertical:ScrollBar {policy:ScrollBar.AsNeeded}
+                delegate:Item {
+                    id:entry;width:gamesList.width;height:gamesList.step
+                    property bool chosen:index===root.selected
+                    Rectangle {anchors.fill:parent;anchors.topMargin:2;anchors.bottomMargin:2;visible:entry.chosen;color:stateInfo.accent==='mint'?'#10352f':'#302b20';border.color:root.gold;border.width:2;radius:4}
+                    Ink {visible:entry.chosen;text:'▶';color:gold;anchors.verticalCenter:parent.verticalCenter;x:8;font.pixelSize:12*unit}
+                    Item {id:art;x:26*unit;height:parent.height*Math.min(.85,Math.max(.5,.71*(stateInfo.ratio||1)));width:stateInfo.tiles?height:0;visible:width>0;anchors.verticalCenter:parent.verticalCenter;clip:true
+                        Image {id:cover;anchors.fill:parent;source:stateInfo.tiles?modelData.art:'';fillMode:Image.PreserveAspectCrop;sourceSize.width:Math.round(art.height*2);asynchronous:true}
+                        Rectangle {visible:cover.status!==Image.Ready;anchors.fill:parent;color:Qt.hsla((index*.171+.52)%1,.42,.26,1);Rune {anchors.centerIn:parent;text:modelData.title.slice(0,1);font.pixelSize:art.height*.85}}
                     }
-                    Image { id:cover; anchors.fill:parent; source:modelData.art; sourceSize.width:320; sourceSize.height:320; cache:false; asynchronous:true; fillMode: Image.PreserveAspectCrop; visible:status===Image.Ready }
+                    Ink {x:art.x+art.width+12;height:parent.height;width:parent.width-x-35*unit;text:modelData.title;color:entry.chosen?root.gold:'#edf2f6';font.bold:entry.chosen}
+                    Ink {visible:modelData.favorite;anchors.right:parent.right;anchors.rightMargin:14;height:parent.height;text:'♥';color:'#ff7774'}
+                    MouseArea {anchors.fill:parent;hoverEnabled:true;acceptedButtons:Qt.LeftButton|Qt.RightButton;cursorShape:Qt.PointingHandCursor
+                        onPositionChanged:if(!gamesList.moving && !entry.chosen)root.request('pick',index)
+                        onClicked:mouse=>root.request(mouse.button===Qt.RightButton?'Game':'pick',index)
+                        onDoubleClicked:mouse=>{if(mouse.button===Qt.LeftButton)root.request('Play',index)}
+                    }
                 }
-                Label { visible: !grid.tiles; x:80; height:parent.height; width:470; elide:Text.ElideRight; text:modelData.title; font.pixelSize:cell.active?22:17 }
-                MouseArea {
-                    anchors.fill:parent; hoverEnabled:true; cursorShape: Qt.PointingHandCursor; acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    onEntered: if (!cell.active && !grid.moving) screen.go('pick',index)
-                    onPositionChanged: if (!cell.active && !grid.moving) screen.go('pick',index)
-                    onPressed: screen.go('pick',index)
-                    onClicked: mouse=>{ if(mouse.button===Qt.RightButton)screen.go('Game',index) }
-                    onDoubleClicked: mouse=>{ if(mouse.button===Qt.LeftButton)screen.go('Play',index) }
+            }
+            Key {anchors.centerIn:parent;visible:!games.length;label:stateInfo.empty||'';action:'reset';framed:true}
+            Row {anchors.bottom:parent.bottom;anchors.horizontalCenter:parent.horizontalCenter
+                Key {label:'⌃';onFired:gamesList.contentY=Math.max(gamesList.originY,gamesList.contentY-gamesList.step)}
+                Ink {height:42*unit;text:games.length+'  '+(stateInfo.count||'');opacity:.76}
+                Key {label:'⌄';onFired:gamesList.contentY=Math.min(gamesList.originY+Math.max(0,gamesList.contentHeight-gamesList.height),gamesList.contentY+gamesList.step)}
+            }
+        }
+        Column {
+            id:hero;visible:!!activeGame;width:stage.width*(narrow?.92:.55);x:stage.width*(narrow?.5:.69)-width/2;anchors.bottom:parent.bottom;anchors.bottomMargin:stage.height*.115;spacing:8*unit
+            Ink {width:parent.width;text:'─────   ◆   ─────';horizontalAlignment:Text.AlignHCenter;color:gold;font.pixelSize:13*unit}
+            Rune {width:parent.width;text:activeGame?activeGame.title:'';horizontalAlignment:Text.AlignHCenter;font.pixelSize:(narrow?51:79)*unit;minimumPixelSize:22;fontSizeMode:Text.HorizontalFit;style:Text.Outline;styleColor:'#020812';onTextChanged:if(stateInfo.motion)fade.restart()
+                NumberAnimation on opacity {id:fade;from:.45;to:1;duration:190;running:false}
+            }
+            Ink {width:parent.width;horizontalAlignment:Text.AlignHCenter;text:activeGame?activeGame.label+'   ◆   '+activeGame.info.split('\n')[0]:'';color:'#e4edf1'}
+            Item {height:5*unit;width:1}
+            Row {anchors.horizontalCenter:parent.horizontalCenter;spacing:11*unit
+                Key {label:'▶  '+(stateInfo.play||'');big:true;lit:true;framed:true;width:198*unit;height:55*unit;action:'Play'}
+                Key {label:activeGame&&activeGame.favorite?'♥':'♡';ink:activeGame&&activeGame.favorite?'#ff7774':'white';framed:true;width:55*unit;height:width;action:'Favorite'}
+                Key {label:'•••';framed:true;width:55*unit;height:width;action:'Game'}
+            }
+        }
+        Key {x:shelf.x;anchors.bottom:parent.bottom;anchors.bottomMargin:stage.height*.02;label:'☰   '+(stateInfo.commands||'');action:'palette'}
+        Ink {x:shelf.x+170*unit;anchors.bottom:parent.bottom;anchors.bottomMargin:stage.height*.02;height:42*unit;width:parent.width-x-24;text:progress||(!narrow?(stateInfo.hints||''):'');opacity:.8}
+        Rectangle {
+            anchors.fill:parent;color:'#ce020913';visible:channels.length>0||details
+            MouseArea {anchors.fill:parent;onClicked:if(channels.length)root.go('back');else root.go('Details')}
+            Rectangle {anchors.centerIn:parent;width:Math.min(550*unit,stage.width*.9);height:Math.min(stage.height*.82,Math.max(details?390:240,125*unit+shown.length*44*unit+(commandSearch?56:0)));color:'#0a1a28';border.color:gold;border.width:2
+                MouseArea {anchors.fill:parent}
+                Rune {x:24;y:14;width:parent.width-90;color:gold;text:channels.length?caption:activeGame?activeGame.title:''}
+                Key {anchors.right:parent.right;anchors.margins:10;y:10;label:'×';action:channels.length?'back':'Details'}
+                Input {id:menuField;x:22;y:64*unit;visible:channels.length>0&&commandSearch;width:parent.width-44;height:46*unit;entry.onTextEdited:applyFilter()}
+                ListView {x:20;y:menuField.visible?120*unit:65*unit;width:parent.width-40;height:parent.height-y-16;clip:true;model:shown;visible:channels.length>0;ScrollBar.vertical:ScrollBar{}
+                    delegate:Key {width:ListView.view.width;label:modelData.title;action:modelData.key}
+                }
+                ScrollView {x:24;y:65*unit;width:parent.width-48;height:parent.height-y-20;visible:!channels.length;contentWidth:availableWidth
+                    TextArea {background:Rectangle{color:'#102535'} font.pixelSize:16*unit;text:activeGame?activeGame.title+'\n'+activeGame.label+'\n\n'+activeGame.info:'';wrapMode:TextEdit.Wrap;readOnly:true;selectByMouse:true;color:'white'}
                 }
             }
         }
-        Image { x:0; y:360; width:1200; height:285; source:'tide.webp' }
-        Image {
-            id:beam; property real dx: grid.x+(screen.selected%grid.cols+.5)*grid.cellWidth-195
-            property real dy: grid.y+(Math.floor(screen.selected/grid.cols)+.5)*grid.cellHeight-grid.contentY-330
-            visible: screen.selected>=0 && grid.tiles && dy>-210 && dy<320
-            x:195; y:330; width:600; height:215; source:'beam.webp'; transformOrigin:Item.TopLeft
-            transform: [Translate{x:-35;y:-85},Scale{xScale: Math.hypot(beam.dx,beam.dy)/547;yScale:1},Rotation{angle:Math.atan2(beam.dy,beam.dx)*57.296+3.6}]
-        }
-        Action { x:600; y:250; width:560; height:90; horizontalAlignment:Text.AlignHCenter; visible: !screen.games.length; text:screen.stateInfo.empty || ''; font.pixelSize:22; command:'reset' }
-        Action { x:58; y:620; height:34; text:screen.progress; command:'Scan' }
-    }
-    Image { anchors.fill:parent; visible:screen.channels.length>0; source:'channels.jpg' }
-    Item {
-        width:1200; height:675; anchors.centerIn:parent; scale:screen.zoom; visible: screen.channels.length>0
-        Label { x:52; y:50; text:'◆   RPGLaunch'; font.pixelSize:27 }
-        Label { x:78; y:125; width:525; horizontalAlignment:Text.AlignHCenter; text:screen.caption; font.pixelSize:28; color:'#fff8a9'; elide:Text.ElideRight }
-        TextInput { id:filter; x:640; y:60; width:450; color:'white'; font.pixelSize:22; clip:true; visible:screen.commandSearch
-            onTextChanged: options.contentY=0
-            Label { text:screen.stateInfo.placeholder || ''; visible:!filter.text; opacity:.75; font.pixelSize:19 }
-        }
-        ListView { id:options; x:62; y:187; width:560; height:375; clip:true; model:screen.channels.filter(item=>!screen.commandSearch || item.title.toLowerCase().includes(filter.text.toLowerCase()))
-            delegate: Action { width:560; height:41; horizontalAlignment:Text.AlignHCenter; font.pixelSize:screen.commandSearch?20:25; font.letterSpacing:1.5; minimumPixelSize:14; fontSizeMode:Text.Fit; text:modelData.title; command:modelData.key; color:hot?'white':'#c9bdff'; font.bold:true }
-        }
-        Action { x:500; y:585; width:200; height:54; horizontalAlignment:Text.AlignHCenter; font.pixelSize:22; text:'×   '+(screen.stateInfo.back || 'Back'); command:'back' }
     }
 }

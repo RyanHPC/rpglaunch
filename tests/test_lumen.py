@@ -60,8 +60,16 @@ class QuickTests(unittest.TestCase):
         w.games = [library.Game(str(i),'/missing',str(i),'rmxp') for i in range(9)]
         w.refresh()
         QTest.qWait(80)
-        for i in (0,1,3,7,8):
-            QTest.mouseMove(w.windowHandle(),QPoint(644+98*(i%6),179+117*(i//6)))
+        from PySide6.QtQuick import QQuickItem
+        from PySide6.QtCore import QPointF
+        view = w.scene.findChild(QQuickItem, 'groveList')
+        for i in (0,1,3,4,7,8):
+            if i == 7:
+                view.setProperty('contentY',view.property('contentHeight')-view.height())
+                QTest.qWait(50)
+            y = view.property('step')*(i+.5)-view.property('contentY')
+            target = view.mapToScene(QPointF(view.width()/2,y))
+            QTest.mouseMove(w.windowHandle(),target.toPoint())
             QTest.qWait(30)
             self.assertEqual(w.grid.currentRow(),i)
             self.assertEqual(len(w.grid.selectedItems()),1)

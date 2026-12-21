@@ -27,10 +27,10 @@ class LibraryWindow(Window):
             raise RuntimeError('; '.join(e.toString() for e in view.errors()))
         self.setCentralWidget(view)
         self.setStyleSheet(self.theme.css() + '''
-            QDialog {background: qradialgradient(cx:.22,cy:.32,radius:.87,fx:.22,fy:.32,stop:0 #39305c,stop:1 #070817);color:#f2efff}
+            QDialog {background: qradialgradient(cx:.22,cy:.32,radius:.87,fx:.22,fy:.32,stop:0 #183846,stop:1 #040b15);color:#f2efff}
             QDialog QLabel {background:transparent;color:#e0dcff}
-            QDialog QLabel#title {color:#fff7b5}
-            QDialog QListWidget::item:selected {background:#423c79;color:white}
+            QDialog QLabel#title {color:#ffda80}
+            QDialog QListWidget::item:selected {background:#28505a;color:white}
         ''')
         self.statusBar().hide()
         self.scene = view.rootObject()
@@ -149,10 +149,14 @@ class LibraryWindow(Window):
         self.scene.setProperty('selected', selected)
         self.scene.setProperty('query', self.search.text())
         self.scene.setProperty('stateInfo', dict(
+            accent=ui['accent'], theme=ui['theme'], count=self.T('games'),
+            collection=self.T({'recent':'Recents','favorites':'Favorites','all':'All games'}[self.shelf]),
+            filtered=bool(self.engine or self.shelf != 'all'), play=self.T('Play'), commands=self.T('Commands'),
+            hints='      '.join(ui['shortcuts'].get(k,'')+'   '+self.T(k) for k in ('Search','Favorite','Help') if ui['shortcuts'].get(k)),
             nav=[self.T(k) for k in ('Recents','Favorites','Games','Settings')],
             tab=list(self.navigation).index(self.shelf), tiles=self.tiles,
             cols=max(4,min(9,round(1080/ui['cover_w']) + int(ui['density']=='compact'))),
-            ratio=ui['cover_h']/240, heading=self.T('All games').lower()+' - rpglaunch',
+            ratio=ui['cover_h']/240, heading=self.T('All games'),
             order=self.T(('Name','Last played','Most played','Engine','Date added')[self.order]).lower(),
             back=self.T('Cancel'), placeholder=self.T('Search games…'),
             empty=self.T('Clear filters' if self.games else 'Add folder'), motion=not ui['reduce_motion']))
@@ -187,8 +191,10 @@ class LibraryWindow(Window):
             return
         self.scene.setProperty('channels', [])
         self.scene.hideSearch()
-        if action == 'Game' and self.current():
-            self.channels(self.current().title, [(k,k) for k in list(self.actions())[:9]])
+        if action == 'shelf':
+            self.channels(self.T('Library'),[(k,k) for k in ('All games','Favorites','Recently played')]+[('engines','ENGINES')])
+        elif action == 'Game' and self.current():
+            self.channels(self.current().title, [('Details','Details')] + [(k,k) for k in list(self.actions())[:9]])
         elif action == 'Commands':
             self.channels(self.T('Commands'), [(k,'Commands' if k=='palette' else 'ENGINES' if k=='engines' else k) for k in ('Search','Add folder','Scan','engines','Grid','List','Details','Settings','palette','Help','Quit')])
         elif action == 'palette':

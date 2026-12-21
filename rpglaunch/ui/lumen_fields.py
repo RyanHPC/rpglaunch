@@ -46,6 +46,8 @@ class Fields(QDialog):
             kind = 'input'
             if isinstance(editor,QComboBox):
                 kind, value = 'choice', editor.currentText()+'  ›'
+                if editor.currentData() == 'amber':
+                    value = ('Dourado' if self.parent().cfg['ui']['language'] == 'pt-BR' else 'Gold') + '  ›'
             elif isinstance(editor,QCheckBox):
                 kind, value = 'check', '✓' if editor.isChecked() else '○'
             elif isinstance(editor,QKeySequenceEdit):
