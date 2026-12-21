@@ -3,7 +3,7 @@ import QtQuick.Controls
 
 Rectangle {
     id: pane
-    color: '#070913'
+    color: '#090811'
     property var headings: []
     property var rows: []
     property int current: 0
@@ -14,23 +14,23 @@ Rectangle {
     function send(row, command, value='') { edit(row, command, value) }
     function refresh() { recording=-1; body.contentY=0 }
     FontLoader {id: runes; source:'Jersey.ttf'}
-    Image {anchors.fill:parent;source:'grove.jpg';fillMode:Image.PreserveAspectCrop;opacity:.28}
-    Rectangle {anchors.fill:parent;gradient:Gradient {GradientStop{position:0;color:'#85030c17'} GradientStop{position:1;color:'#f0040c16'}}}
-    Rectangle {x:28;y:72;height:1;width:parent.width-56;color:'#89ffd77d'}
+    Signal {anchors.fill:parent;opacity:.19}
+    Rectangle {x:0;y:0;height:73;width:parent.width;color:'#d9120e20'}
+    Rectangle {x:28;y:72;height:1;width:parent.width-56;color:'#966abc'}
     component Copy: Text {
-        color:'#eae7ff'; font.pixelSize:16; font.family:'DejaVu Sans'; verticalAlignment:Text.AlignVCenter
+        color:'#f5f0ff'; font.pixelSize:16; font.family:'DejaVu Sans'; verticalAlignment:Text.AlignVCenter
         elide:Text.ElideRight; textFormat:Text.PlainText
     }
     component Link: Copy {
         signal trigger()
         property bool selected:false
-        color: hotspot.containsMouse?'white':selected?'#ffd779':'#a8dbdb'
+        color: hotspot.containsMouse?'white':selected?'#c6a5ff':'#d2baff'
         height:38; font.bold:hotspot.containsMouse || selected
         MouseArea { id:hotspot; anchors.fill:parent; hoverEnabled:true; cursorShape:Qt.PointingHandCursor; onClicked:parent.trigger() }
     }
-    Copy { x:32; y:20; width:parent.width*.45; height:40; text: '◆  '+(pane.words.title || ''); font.family:runes.name; font.pixelSize:38; color:'#ffda80' }
+    Copy { x:32; y:20; width:parent.width*.45; height:40; text: '/// '+(pane.words.title || ''); font.family:runes.name; font.pixelSize:34; color:'#c6a5ff' }
     Rectangle {
-        x:pane.width*.56; y:23; width:pane.width*.40; height:37; color:'#da102636'; radius:0
+        x:pane.width*.56; y:23; width:pane.width*.40; height:37; color:'#ff2b203d'; radius:0
         TextInput {
             id:search; anchors.fill:parent; anchors.margins:7; color:'white'; font.pixelSize:16; clip:true; selectByMouse:true
             onTextChanged: body.contentY=0
@@ -39,11 +39,12 @@ Rectangle {
     }
     ListView {
         id:groups; x:66; y:78; height:47; width:pane.width-132
+        onCurrentIndexChanged: Qt.callLater(function(){if(groups && groups.currentIndex>=0)groups.positionViewAtIndex(groups.currentIndex,ListView.Contain)})
         orientation:ListView.Horizontal; spacing:24
         model:pane.headings; clip:true; currentIndex:pane.current; visible:model.length>0
         delegate: Link {
             width:implicitWidth+4; text:modelData; selected:pane.current===index && !search.text
-            Rectangle {width:parent.width;height:2;y:37;visible:parent.selected;color:'#ffda80'}
+            Rectangle {width:parent.width;height:2;y:37;visible:parent.selected;color:'#c6a5ff'}
             onTrigger: { search.clear(); pane.current=index; pane.refresh() }
         }
     }
@@ -57,9 +58,9 @@ Rectangle {
             id:line
             property bool match: search.text?modelData.terms.toLowerCase().includes(search.text.toLowerCase()):modelData.group===pane.current
             width:body.width; height:match?88:0; visible:match
-            Rectangle { anchors.fill:parent; anchors.bottomMargin:3; radius:0; color:index%2?'#d40c1f2c':'#d4122935' }
+            Rectangle { anchors.fill:parent; anchors.bottomMargin:3; radius:0; color:index%2?'#f1110e1d':'#f11c162b' }
             Copy { x:12; y:5; height:29; width:Math.max(70,line.width-tools.width-36); text:modelData.name; font.pixelSize:17 }
-            Copy { x:12; y:39; width:line.width-24; height:41; font.pixelSize:13; color:'#c7d9de'; wrapMode:Text.Wrap; maximumLineCount:2; text:modelData.note }
+            Copy { x:12; y:39; width:line.width-24; height:41; font.pixelSize:13; color:'#c6bed8'; wrapMode:Text.Wrap; maximumLineCount:2; text:modelData.note }
             Row {
                 id:tools; anchors.right:parent.right; anchors.rightMargin:10; y:3; spacing:10
                 Link { visible:modelData.override; text:modelData.enabled?'☑':'☐'; onTrigger:pane.send(index,'override') }
@@ -77,7 +78,7 @@ Rectangle {
                     }
                 }
                 Rectangle {
-                    visible:modelData.kind==='input'; width:line.width*.28; height:32; radius:0; color:'#1b3946'; enabled:modelData.enabled; opacity:enabled?1:.65
+                    visible:modelData.kind==='input'; width:line.width*.28; height:32; radius:0; color:'#382a4e'; enabled:modelData.enabled; opacity:enabled?1:.65
                     TextInput { anchors.fill:parent; anchors.margins:6; text:modelData.value; clip:true; selectByMouse:true; color:'white'; font.pixelSize:15; onTextEdited:pane.send(index,'write',text) }
                 }
                 Repeater {
@@ -92,11 +93,11 @@ Rectangle {
         x:30; y:parent.height-62; spacing:20
         Repeater {
             model:pane.words.commands || []
-            Link { font.family:runes.name; font.pixelSize:pane.width<790?21:26;selected:index===0;text:modelData; onTrigger:pane.send(-1,'command',String(index)) }
+            Link { font.family:runes.name; font.pixelSize:pane.width<790?20:26;selected:index===0;text:modelData; onTrigger:pane.send(-1,'command',String(index)) }
         }
     }
     Rectangle {
-        anchors.fill:parent; anchors.margins:30; color:'#fc0a1825'; visible:!!pane.output
+        anchors.fill:parent; anchors.margins:30; color:'#fc100d1d'; visible:!!pane.output
         MouseArea { anchors.fill:parent }
         Flickable { anchors.fill:parent; anchors.margins:25; anchors.bottomMargin:60; contentHeight:report.height; clip:true
             TextEdit { id:report; width:parent.width; wrapMode:TextEdit.Wrap; text:pane.output; color:'white'; readOnly:true; selectByMouse:true }

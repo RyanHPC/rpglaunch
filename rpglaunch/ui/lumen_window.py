@@ -27,10 +27,13 @@ class LibraryWindow(Window):
             raise RuntimeError('; '.join(e.toString() for e in view.errors()))
         self.setCentralWidget(view)
         self.setStyleSheet(self.theme.css() + '''
-            QDialog {background: qradialgradient(cx:.22,cy:.32,radius:.87,fx:.22,fy:.32,stop:0 #183846,stop:1 #040b15);color:#f2efff}
-            QDialog QLabel {background:transparent;color:#e0dcff}
-            QDialog QLabel#title {color:#ffda80}
-            QDialog QListWidget::item:selected {background:#28505a;color:white}
+            QDialog {background:#100d1c;color:#f3eeff;font-family:monospace}
+            QDialog QLabel {background:transparent;color:#ece6ff}
+            QDialog QLabel#title {color:#c5a5ff}
+            QDialog QLineEdit, QDialog QPlainTextEdit, QDialog QListWidget {
+                background:#1b1629;color:#eeeaff;border:1px solid #695387;selection-color:white;selection-background-color:#533880}
+            QDialog QPushButton {background:#302342;border:1px solid #9879c3;color:white;padding:7px}
+            QDialog QPushButton:hover, QDialog QListWidget::item:selected {background:#553580;color:white}
         ''')
         self.statusBar().hide()
         self.scene = view.rootObject()
@@ -152,7 +155,6 @@ class LibraryWindow(Window):
             accent=ui['accent'], theme=ui['theme'], count=self.T('games'),
             collection=self.T({'recent':'Recents','favorites':'Favorites','all':'All games'}[self.shelf]),
             filtered=bool(self.engine or self.shelf != 'all'), play=self.T('Play'), commands=self.T('Commands'),
-            hints='      '.join(ui['shortcuts'].get(k,'')+'   '+self.T(k) for k in ('Search','Favorite','Help') if ui['shortcuts'].get(k)),
             nav=[self.T(k) for k in ('Recents','Favorites','Games','Settings')],
             tab=list(self.navigation).index(self.shelf), tiles=self.tiles,
             cols=max(4,min(9,round(1080/ui['cover_w']) + int(ui['density']=='compact'))),
