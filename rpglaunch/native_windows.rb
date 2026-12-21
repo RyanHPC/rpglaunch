@@ -8,14 +8,30 @@ module RPGLaunchSpeed
     {items: :item,weapons: :weapon,armors: :armor}.fetch(@page == :number ? @parent : @page)
   end
 
+  # No party exists before a game is loaded (title screen); show zero owned.
   def owned(item)
+    return 0 unless $game_party
     return $game_party.item_number(item) unless xp?
     $game_party.public_send("#{category}_number",item.id)
   end
 
   def add(item,n)
+    return unless $game_party
     return $game_party.gain_item(item,n) unless xp?
     $game_party.public_send("gain_#{category}",item.id,n)
+  end
+
+  # Remember a window the moment it exists. If the game's scripts then make it
+  # raise before render_window stores it, render_window disposes it.
+  def track(win)
+    @partial = win
+  end
+
+  def discard_partial
+    win, @partial = @partial, nil
+    win.dispose if win && !win.disposed?
+  rescue StandardError => e
+    log("dispose #{@page}: #{e.message}")
   end
 
   def command_window(labels,width)
@@ -37,11 +53,11 @@ module RPGLaunchSpeed
         def enable?(_); true; end
         define_method(:make_item_list) { @data = data }
       end
-      list = klass.new(0,0,width,height)
+      list = track(klass.new(0,0,width,height))
       list.refresh
       return list
     end
-    list = Window_Selectable.new(0,0,width,height)
+    list = track(Window_Selectable.new(0,0,width,height))
     list.instance_variable_set(:@column_max,1)
     list.instance_variable_set(:@item_max,data.length)
     if xp?
@@ -63,7 +79,7 @@ module RPGLaunchSpeed
 
   def shop_window(width,height)
     klass = Class.new(Window_ShopNumber) { define_method(:window_width) { width } }
-    win = xp? ? klass.new : klass.new(0,Graphics.height-height,height)
+    win = track(xp? ? klass.new : klass.new(0,Graphics.height-height,height))
     win.y = Graphics.height-height
     win.height = height
     win.width = width
@@ -73,7 +89,7 @@ module RPGLaunchSpeed
   end
 
   def message_window
-    win = Window_Message.new
+    win = track(Window_Message.new)
     win.y = Graphics.height-win.height
     win.openness = 255 if win.respond_to?(:openness=)
     if win.respond_to?(:draw_text_ex)
@@ -102,6 +118,7 @@ module RPGLaunchSpeed
       else
         command_window(@list,[@list.map(&:size).max*11+32,Graphics.width/4].max)
       end
+      @partial = nil
       @window.z = 95000
       @window.visible = true
       @token = token
@@ -119,6 +136,7 @@ module RPGLaunchSpeed
   rescue StandardError => e
     log("generic #{@page}: #{e.message}")
     close_native
+    discard_partial
     false
   end
 

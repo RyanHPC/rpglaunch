@@ -21,6 +21,10 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 
 - Unreferenced background artwork superseded by cover loading and the drawn skyline.
 
+### Fixed
+
+- In-game cheat tool (RGSS and NW.js): non-UTF-8 hero or item names, cheat actions with no game loaded, and variables holding text no longer disable the tool or write NaN. The toolbar Reset icon now closes the toolbar, and windows that fail while being built are disposed instead of staying on screen.
+
 ## [0.1.8] - 2026-12-20
 
 ### Added

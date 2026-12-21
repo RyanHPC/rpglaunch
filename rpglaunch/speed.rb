@@ -144,14 +144,24 @@ module RPGLaunchSpeed
     end
   end
 
+  # The reset restarts the game inside this same Ruby process. Leave no modal
+  # toolbar behind, or the new game would wait for F6/Esc before running.
+  def dismiss
+    @open = false
+    @game = @float
+    go(nil)
+  end
+
   def tool(i)
     @index = i
     case i
     when 0 then go(:quit,1)
     when 1
       if defined?(RGSSReset)
+        dismiss
         raise RGSSReset
       elsif defined?(Reset)
+        dismiss
         raise Reset
       else
         log('reset unavailable; use F12')
@@ -190,10 +200,11 @@ module RPGLaunchSpeed
       $game_switches[@row+1] = !$game_switches[@row+1]
       go(@page,@row)
     when :variables
-      $game_variables[@row+1] += 1
+      step_variable(@row+1,1)
       go(@page,@row)
     when :main then go(PAGES[@row])
     when :items,:weapons,:armors
+      return log('no game loaded; item ignored') unless $game_party
       @item = @list[@row]
       @max = ($game_party.respond_to?(:max_item_number) ? $game_party.max_item_number(@item) : 99) - owned(@item)
       return if @max <= 0
@@ -210,18 +221,42 @@ module RPGLaunchSpeed
       @keep ? back_to_list : go(nil)
     end
   end
+  # Variables can hold text or other objects: leave those untouched.
+  def step_variable(id,delta)
+    value = $game_variables[id]
+    return log("variable #{id} is not a number; left unchanged") unless value.is_a?(Numeric)
+    $game_variables[id] = value + delta
+  end
+
   def back_to_list
     go(@parent,@saved)
   end
+  # The name when it is plain Latin text, nil otherwise. Binary and Shift_JIS
+  # strings cannot be matched against a UTF-8 pattern (Encoding::CompatibilityError).
+  def latin_name(name)
+    text = name.to_s
+    text if text.match?(/\A[ -~À-ÿ]+\z/)
+  rescue EncodingError
+    nil
+  end
+
+  # Joins text pieces; falls back to raw bytes when the encodings cannot mix.
+  def join_text(*parts)
+    parts.map(&:to_s).join
+  rescue EncodingError
+    parts.map { |part| part.to_s.b }.join
+  end
+
   def grant(n)
     p = $game_party
+    return log('no game loaded; cheat ignored') unless p
     case @parent
     when :level
       a = (p.respond_to?(:members) ? p.members : p.actors).first
       return unless a
       target = [a.level+n,1].max
       a.respond_to?(:change_level) ? a.change_level(target,false) : a.level = target
-      name = a.name.to_s.match?(/\A[ -~À-ÿ]+\z/) ? a.name : 'Player'
+      name = latin_name(a.name) || 'Player'
       @message = "#{name} is Level #{a.level} now."
     when :gold
       old = p.gold.to_i
@@ -278,7 +313,7 @@ module RPGLaunchSpeed
       elsif [:RETURN,:Z].include?(tapped)
         @page ? confirm : tool(@index)
       elsif @page == :variables && [:LEFT,:RIGHT].include?(tapped) && @list[@row] != 'Cancel'
-        $game_variables[@row+1] += tapped == :LEFT ? -1 : 1
+        step_variable(@row+1,tapped == :LEFT ? -1 : 1)
         go(@page,@row)
       elsif @page == :custom
         @digits.chop! if tapped == :BACKSPACE
@@ -330,7 +365,7 @@ module RPGLaunchSpeed
     @generic = true
     rows = @list.map { |i| i.is_a?(String) ? i : "#{i.name}  #{owned(i)}" }
     rows = [@message] if @page == :message
-    rows = ["#{@item.name} × #{@amount}", '0 G'] if @page == :number
+    rows = [join_text(@item.name,' × ',@amount), '0 G'] if @page == :number
     rows = [@digits+'▏'] if @page == :custom
     start = [@row-9,0].max
     h = [rows.size,10].min*28+16

@@ -83,6 +83,12 @@
         volume = Math.max(0,Math.min(v,100));
         if (window.AudioManager) ['bgmVolume','bgsVolume','meVolume','seVolume'].forEach(function(k){window.AudioManager[k]=volume;});
     }
+    // A variable can hold text. Number('abc')+1 is NaN, which saves as null.
+    function bump(id, delta) {
+        var value = window.$gameVariables.value(id);
+        if (typeof value === 'number' && isFinite(value)) window.$gameVariables.setValue(id, value + delta);
+        else log('variable '+id+' is not a number; left unchanged');
+    }
     function confirm() {
         var party = window.$gameParty, n, a, before;
         if (list[row] === 'Cancel') return back();
@@ -103,7 +109,7 @@
         case 'switches':
             window.$gameSwitches.setValue(row+1,!window.$gameSwitches.value(row+1));return go(page,row);
         case 'variables':
-            window.$gameVariables.setValue(row+1,Number(window.$gameVariables.value(row+1))+1);return go(page,row);
+            bump(row+1,1);return go(page,row);
         case 'main': return go(pages[row]);
         case 'message': return keep ? go(parent,saved) : show(false);
         case 'items': case 'weapons': case 'armors':
@@ -150,7 +156,7 @@
             toolIndex = (toolIndex+7+(k==='ArrowLeft'?-1:k==='ArrowRight'?1:0))%7; return;
         }
         if (page==='variables' && list[row]!=='Cancel' && (k==='ArrowLeft'||k==='ArrowRight')) {
-            window.$gameVariables.setValue(row+1,Number(window.$gameVariables.value(row+1))+(k==='ArrowLeft'?-1:1));return go(page,row);
+            bump(row+1,k==='ArrowLeft'?-1:1);return go(page,row);
         }
         if (page==='custom') {
             if (/^\d$/.test(k) && digits.length<7) digits+=k;
