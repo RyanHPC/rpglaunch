@@ -396,7 +396,19 @@ def cmd_gui(args, cfg):
     return gui_qt.main(cfg)
 
 
+def _widen_stdio():
+    """Let game names whose bytes are not valid UTF-8 print instead of
+    raising UnicodeEncodeError on a strict UTF-8 locale. StringIO and other
+    test streams are left alone."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="surrogateescape")
+        except (AttributeError, OSError, ValueError):
+            pass
+
+
 def main(argv=None):
+    _widen_stdio()
     cfg = config.load()
     p = argparse.ArgumentParser(prog="rpgl",
                                 description="RPG Maker launcher for Linux")

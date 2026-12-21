@@ -385,7 +385,8 @@ class Settings(Sheet):
                     != QMessageBox.Yes
                 ):
                     return
-                self.draft = config.validate(json.loads(Path(path).read_text()))
+                self.draft = config.validate(json.loads(Path(path).read_text(
+                    encoding="utf-8-sig", errors="surrogateescape")))
                 self.populate()
             else:
                 if any(
@@ -397,7 +398,7 @@ class Settings(Sheet):
 
         def copylog():
             QApplication.clipboard().setText(
-                config.LOG_FILE.read_text(errors="replace")
+                config.LOG_FILE.read_text(encoding="utf-8", errors="replace")
             )
 
         for k, slot in [

@@ -51,7 +51,7 @@ def apply(game_root, log):
                 log(f"casefix: {alias}: {exc}")
     if made:
         reg.parent.mkdir(parents=True, exist_ok=True)
-        with reg.open("a", encoding="utf-8") as fh:
+        with reg.open("a", encoding="utf-8", errors="surrogateescape") as fh:
             fh.write("\n".join(made) + "\n")
     return len(made)
 
@@ -62,7 +62,7 @@ def undo(game_root):
     if not reg.exists():
         return 0
     n = 0
-    for line in reg.read_text(encoding="utf-8").splitlines():
+    for line in reg.read_text(encoding="utf-8", errors="surrogateescape").splitlines():
         link = game_root / line
         if not link.parent.resolve().is_relative_to(game_root.resolve()):
             continue

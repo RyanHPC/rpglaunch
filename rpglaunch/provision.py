@@ -110,15 +110,37 @@ def _extract(archive, target, exe_names):
     return None
 
 
+def _install(url, target, exe_names):
+    """Extract the cached archive, downloading it first when it is absent.
+
+    An archive that cannot be extracted is truncated or corrupt: the remains
+    of a download that was interrupted. It used to be reused forever, so
+    `rpgl doctor --net` never recovered until the file was deleted by hand.
+    Discard it and download it once more, and never keep an archive that
+    could not be unpacked.
+    """
+    arc = config.CACHE_DIR / Path(url).name
+    cached = arc.exists()
+    if not cached and not _download(url, arc):
+        return None
+    got = _extract(arc, target, exe_names)
+    if got:
+        return got
+    arc.unlink(missing_ok=True)
+    if cached and _download(url, arc):
+        got = _extract(arc, target, exe_names)
+        if got:
+            return got
+        arc.unlink(missing_ok=True)
+    return None
+
+
 def fetch_mkxpz(cfg):
     config.ensure_dirs()
     target = config.RUNNER_DIR / "mkxp-z"
     target.mkdir(parents=True, exist_ok=True)
     for url in cfg.get("mkxpz_urls", config.MKXPZ_URLS):
-        arc = config.CACHE_DIR / Path(url).name
-        if not arc.exists() and not _download(url, arc):
-            continue
-        got = _extract(arc, target, ("mkxp-z", "mkxp-z.x86_64"))
+        got = _install(url, target, ("mkxp-z", "mkxp-z.x86_64"))
         if got:
             return got
     return None
@@ -128,12 +150,9 @@ def fetch_nwjs(cfg):
     v = cfg.get("nwjs_version", "0.120.0")
     url = f"https://dl.nwjs.io/v{v}/nwjs-v{v}-linux-x64.tar.gz"
     config.ensure_dirs()
-    arc = config.CACHE_DIR / Path(url).name
-    if not arc.exists() and not _download(url, arc):
-        return None
     target = config.RUNNER_DIR / "nwjs"
     target.mkdir(parents=True, exist_ok=True)
-    return _extract(arc, target, ("nw",))
+    return _install(url, target, ("nw",))
 
 
 def fetch_nwjs_mv(cfg):
@@ -141,12 +160,9 @@ def fetch_nwjs_mv(cfg):
     v = cfg.get("nwjs_mv_version", "0.29.4")
     url = f"https://dl.nwjs.io/v{v}/nwjs-v{v}-linux-x64.tar.gz"
     config.ensure_dirs()
-    arc = config.CACHE_DIR / Path(url).name
-    if not arc.exists() and not _download(url, arc):
-        return None
     target = config.RUNNER_DIR / "nwjs-mv"
     target.mkdir(parents=True, exist_ok=True)
-    return _extract(arc, target, ("nw",))
+    return _install(url, target, ("nw",))
 
 
 def rtp_dirs():

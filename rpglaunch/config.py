@@ -151,7 +151,11 @@ def load():
         save(DEFAULTS)
         return _copy(DEFAULTS)
     try:
-        return validate(json.loads(CONFIG_FILE.read_text(encoding='utf-8')))
+        # utf-8-sig accepts a BOM added by a Windows editor; surrogateescape
+        # keeps paths whose bytes are not valid UTF-8 readable instead of
+        # discarding the whole file.
+        return validate(json.loads(CONFIG_FILE.read_text(
+            encoding='utf-8-sig', errors='surrogateescape')))
     except (OSError, ValueError, RecursionError) as exc:
         warn(CONFIG_FILE, exc)
         return _copy(DEFAULTS)
@@ -176,4 +180,5 @@ def save(cfg):
     if CONFIG_FILE.exists() and not backup.exists():
         original = CONFIG_FILE.read_bytes()
         atomic(backup,original)
-    atomic(CONFIG_FILE, json.dumps(cfg, indent=2, ensure_ascii=False).encode())
+    atomic(CONFIG_FILE, json.dumps(cfg, indent=2, ensure_ascii=False)
+          .encode("utf-8", "surrogateescape"))

@@ -54,8 +54,12 @@ class Game:
 
 
 def make_gid(path):
+    # Game folders are often shipped with Shift-JIS bytes, which Python
+    # surfaces as lone surrogates. Hash the raw bytes with surrogateescape so
+    # those names scan instead of raising UnicodeEncodeError. For every path
+    # that is valid UTF-8 the result is identical, so existing ids hold.
     real = str(Path(path).resolve())
-    return hashlib.sha1(real.encode("utf-8")).hexdigest()[:12]
+    return hashlib.sha1(real.encode("utf-8", "surrogateescape")).hexdigest()[:12]
 
 
 def pretty_name(path):
@@ -114,7 +118,8 @@ def read_rows(path):
         return []
     games = {}
     try:
-        rows = json.loads(path.read_text(encoding='utf-8'))['games']
+        rows = json.loads(path.read_text(
+            encoding='utf-8', errors='surrogateescape'))['games']
         if not isinstance(rows, list):
             raise ValueError('games')
         for row in rows:
@@ -155,7 +160,8 @@ def save_index(games):
     config.ensure_dirs()
     payload = {'version': 1, 'updated': time.time(),
                'games': [g.to_dict() for g in catalog.exclude(games, ignored())]}
-    config.atomic(config.LIBRARY_FILE, json.dumps(payload, indent=2, ensure_ascii=False).encode())
+    config.atomic(config.LIBRARY_FILE, json.dumps(
+        payload, indent=2, ensure_ascii=False).encode("utf-8", "surrogateescape"))
 
 
 def merge(old, new):
