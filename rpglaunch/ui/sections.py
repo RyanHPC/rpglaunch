@@ -20,7 +20,8 @@ def section(path, key):
             return 'toolbar'
         if key == 'integer_scaling':
             return 'mkxp'
-    if path == 'casefix' or (path == 'mkxp' and key in (
+    # `video` is configured in config.json only; it adds no settings page.
+    if path in ('casefix', 'video') or (path == 'mkxp' and key in (
             'win32_compat', 'legacy_rgss', 'zeus', 'appdata', 'force_egl')):
         return 'advanced'
     if key == 'soundfont':

@@ -96,11 +96,30 @@ def _download(url, dest):
         return False
 
 
+def safe_extract(archive, dest):
+    """Unpack a tar archive, refusing paths, links and devices that escape `dest`.
+    Works on Pythons without tarfile extraction filters (before 3.11.4)."""
+    root = dest.resolve()
+    with tarfile.open(archive) as tf:
+        members = tf.getmembers()
+        for m in members:
+            target = (root / m.name).resolve()
+            if not target.is_relative_to(root):
+                raise ValueError(f"unsafe path in archive: {m.name}")
+            if m.isdev() or m.isfifo():
+                raise ValueError(f"special file in archive: {m.name}")
+            if m.issym() and not (target.parent / m.linkname).resolve().is_relative_to(root):
+                raise ValueError(f"unsafe link in archive: {m.name}")
+            if m.islnk() and not (root / m.linkname).resolve().is_relative_to(root):
+                raise ValueError(f"unsafe link in archive: {m.name}")
+        kw = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+        tf.extractall(root, members=members, **kw)
+
+
 def _extract(archive, target, exe_names):
     try:
-        with tarfile.open(archive) as tf:
-            tf.extractall(target, filter="data")
-    except (tarfile.TarError, OSError, TypeError):
+        safe_extract(archive, Path(target))
+    except (tarfile.TarError, OSError, ValueError):
         return None
     for name in exe_names:
         for f in target.rglob(name):

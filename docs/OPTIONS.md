@@ -24,6 +24,7 @@ The [configuration module](../rpglaunch/config.py) defines types, ranges and sav
 - `mkxp`: `smooth_scaling`, `fullscreen` and `appdata` start false. `fixed_aspect_ratio`, `win_resizable`, `force_egl`, `win32_compat`, `legacy_rgss`, `zeus` and `fmod_fallback` start true. `font_sub` starts empty. See [Ruby compatibility](ruby-compat.md) before changing preload settings.
 - `audio`: `convert` and `auto_soundfont` start true. `force` contains relative paths. `soundfont` is a separate top-level SF2 path. See [audio](audio-compat.md).
 - `casefix.nwjs` defaults to true. `casefix.rgss` is a retained key, not a request to apply NW.js repairs to RGSS. `movies.min_bytes` defaults to 16384. The retained `normalize` and `keep_originals` settings do not imply movie replacement at launch.
+- `video`: cutscene bridge for RM2000/2003 videos, JSON only. `bridge`, `fullscreen`, `allow_skip`, `refocus` and `use_managed` start true; `player` is `auto`; `pause_game` is `stop`; `volume` is 100; `timeout` is 7200 seconds. `managed` (`url`, `sha256`, `accepted`) is empty and nothing is downloaded unless all three are set. See [cutscenes](CUTSCENES.md).
 - `cheats`: see [controls](CHEATS.md) and the [saved defaults](../rpglaunch/cheats.py). Launcher shortcut names and cheat keys belong to different groups.
 
 ## Per-game overrides

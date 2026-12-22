@@ -49,6 +49,11 @@ DEFAULTS = {
     "mkxpz_urls": MKXPZ_URLS,
     "nwjs_version": "0.120.0",
     "movies": {"normalize": True, "keep_originals": True, "min_bytes": 16384},
+    "video": {"bridge": True, "player": "auto", "player_path": "",
+              "pause_game": "stop", "fullscreen": True, "volume": 100,
+              "allow_skip": True, "refocus": True, "timeout": 7200,
+              "use_managed": True,
+              "managed": {"url": "", "sha256": "", "accepted": False}},
     "casefix": {"nwjs": True, "rgss": False},
     "wine": {"enabled": True, "prefix": str(WINEPREFIX), "locale": "",
              "esync": True},
@@ -86,11 +91,13 @@ def ensure_dirs():
 
 PROBLEMS = []
 LIMITS = {'cover_w': (110, 320), 'cover_h': (140, 420), 'scan_max_depth': (0, 64),
-          'min_bytes': (0, 2147483647)}
+          'min_bytes': (0, 2147483647), 'volume': (0, 100),
+          'timeout': (5, 86400)}
 OPTIONS = {'theme': ['dark', 'light', 'system', 'contrast'], 'language': ['en', 'pt-BR'],
            'view': ['grid', 'list'], 'order': ['name', 'recent', 'plays', 'engine', 'added'],
            'accent': ['amber', 'mint'], 'density': ['normal', 'compact'],
-           'remove': ['ignore', 'once'], 'backend': ['auto', 'system', 'flatpak']}
+           'remove': ['ignore', 'once'], 'backend': ['auto', 'system', 'flatpak'],
+           'player': ['auto', 'mpv', 'ffplay'], 'pause_game': ['stop', 'none']}
 
 
 OPTIONS['auto_scroll'] = ('double','single','off')

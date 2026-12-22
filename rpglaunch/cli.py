@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from . import (__version__, casefix, config, covers, detect, launcher,
-               library, movies, provision)
+               library, movies, provision, video)
 
 RUNNER_CHOICES = ("easyrpg", "mkxpz", "nwjs", "nwjs_mv", "wine")
 
@@ -333,6 +333,17 @@ def _doctor_download_missing(rep, cfg):
             print(f"    failed: could not install {kind}")
 
 
+def _doctor_download_video(cfg):
+    """Optional video-capable Player: only when the user configured a build
+    (https URL + SHA-256 + accepted). Nothing is downloaded otherwise."""
+    managed = cfg.get("video", {}).get("managed", {})
+    if not managed.get("url") or video.managed_player(cfg)[0]:
+        return
+    print("  downloading the configured video-capable EasyRPG Player (SHA-256 verified)...")
+    result = video.fetch_managed(cfg, print)
+    print(f"    installed: {result}" if result else "    failed: see messages above")
+
+
 def cmd_doctor(args, cfg):
     rep = provision.report(cfg)
 
@@ -356,6 +367,12 @@ def cmd_doctor(args, cfg):
                 f"{config.RTP_DIR / subdir}"
             )
 
+    try:
+        for line in video.doctor_lines(cfg, rep.get("easyrpg")):
+            print(line)
+    except Exception as exc:  # diagnostics must never fail the doctor
+        print(f"Cutscenes: check failed: {exc}")
+
     for line in _doctor_gui_lines():
         print(line)
 
@@ -365,6 +382,7 @@ def cmd_doctor(args, cfg):
 
     if args.net:
         _doctor_download_missing(rep, cfg)
+        _doctor_download_video(cfg)
 
     return 0
 
@@ -382,8 +400,39 @@ def cmd_movies(args, cfg):
         print("In-place restore disabled; original files left untouched.", file=sys.stderr)
         return 2
     else:
-        print(json.dumps(movies.normalize(root, cfg, print), indent=2))
+        out = movies.normalize(root, cfg, print)
+        st = video.status(cfg, provision.report(cfg).get("easyrpg"))
+        out["cutscenes"] = {
+            "native_video": st["player"].native_video,
+            "bridge": bool(st["bridge_enabled"] and st["external"]
+                           and not st["player"].native_video),
+            "external_player": st["external"].path if st["external"] else None}
+        print(json.dumps(out, indent=2))
     return 0
+
+
+def cmd_video(args, cfg):
+    exe = provision.report(cfg).get("easyrpg")
+    if args.action == "status":
+        for line in video.doctor_lines(cfg, exe):
+            print(line)
+        return 0
+    if args.action == "clear-cache":
+        gone = video.clear_cache(runner=args.runner)
+        print("removed: " + (", ".join(gone) if gone else "nothing to remove"))
+        return 0
+    # play: try the bridge player on one file, without opening a game
+    if not args.path or not Path(args.path).is_file():
+        print("video play needs an existing video file", file=sys.stderr)
+        return 2
+    player = video.find_external_player(cfg)
+    if player is None:
+        print("no external player: sudo pacman -S mpv", file=sys.stderr)
+        return 1
+    result = video.play_file(player, Path(args.path).resolve(), cfg)
+    print(f"{player.kind}: {'ok' if result.played else 'failed'} "
+          f"{result.reason} ({result.seconds:.1f}s)")
+    return 0 if result.played else 1
 
 
 def cmd_gui(args, cfg):
@@ -447,11 +496,16 @@ def main(argv=None):
     s = sub.add_parser("movies", help="test video conversion without installing the result")
     s.add_argument("path")
     s.add_argument("--restore", action="store_true")
+    s = sub.add_parser("video", help="cutscene bridge: status, test playback, cache")
+    s.add_argument("action", choices=("status", "play", "clear-cache"))
+    s.add_argument("path", nargs="?")
+    s.add_argument("--runner", action="store_true",
+                   help="clear-cache: also remove the managed video Player")
     sub.add_parser("gui", help="open the graphical interface")
     args = p.parse_args(argv)
     handlers = {"scan": cmd_scan, "list": cmd_list, "detect": cmd_detect,
                 "run": cmd_run, "audio-check": cmd_run, "diagnose": cmd_run, "set-runner": cmd_set_runner,
                 "clear-runner": cmd_clear_runner, "doctor": cmd_doctor,
-                "casefix": cmd_casefix, "movies": cmd_movies,
+                "casefix": cmd_casefix, "movies": cmd_movies, "video": cmd_video,
                 "gui": cmd_gui, None: cmd_gui}
     return handlers[args.cmd](args, cfg)

@@ -118,14 +118,19 @@ def sandbox(player, game, cfg, env, sf, encoding):
 WARNING = re.compile(rb'Warning:\s*Sound\s+.*?:\s*Format not supported', re.I)
 
 
-def monitor(proc, fh, gid, log):
+def monitor(proc, fh, gid, log, warn=True, hook=None):
     # Drain before wait. Never attribute a concurrent game's messages to this one.
     count = 0
     with proc.stdout as stream:
         for line in iter(lambda: stream.readline(65536), b''):
             fh.buffer.write(line)
             fh.flush()
-            if WARNING.search(line):
+            if hook is not None:
+                try:
+                    hook(line)
+                except Exception as exc:  # the game must outlive any hook failure
+                    log(f'[{gid}] output hook failed: {exc}')
+            if warn and WARNING.search(line):
                 count += 1
                 if count == 3 and installed():
                     message = (f'[{gid}] EasyRPG system: 3 sound failures. '

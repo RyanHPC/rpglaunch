@@ -22,7 +22,7 @@ Wine is a fallback when native choices are missing and `wine.enabled` is true, n
 
 ## 2000 and 2003
 
-Detection can be heuristic; EasyRPG handles both. Check `rtp/2000` or `rtp/2003` under the data directory. The [Flatpak guide](EASYRPG_FLATPAK.md) covers permissions. Verify cutscenes separately: EasyRPG may skip AVI files. With Burial, Wine DirectDraw scaling failed on the maintainer's XWayland setup. The launcher keeps original movies; `./rpgl movies /path/to/game` tests conversion in temporary storage, not an installed replacement.
+Detection can be heuristic; EasyRPG handles both. Check `rtp/2000` or `rtp/2003` under the data directory. The [Flatpak guide](EASYRPG_FLATPAK.md) covers permissions. EasyRPG has no video decoder, so the launcher plays AVI/MPG cutscenes itself through an external player (mpv or ffplay) and pauses the game meanwhile; see [cutscenes](CUTSCENES.md). Without such a player the videos are skipped. With Burial, Wine DirectDraw scaling failed on the maintainer's XWayland setup. The launcher keeps original movies; `./rpgl movies /path/to/game` tests conversion in temporary storage, not an installed replacement, and summarizes the cutscene bridge status.
 
 ## XP, VX and VX Ace
 

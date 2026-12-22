@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from . import easy_backend
-from . import audio, casefix, config, detect, provision, runners
+from . import audio, casefix, config, detect, provision, runners, video
 
 
 def _logger():
@@ -84,10 +84,11 @@ def _supervised(game, cfg, wait):
     from . import profiles
     log, fh = _logger()
     session = guard = backup = target = None
-    proc = None
+    proc = bridge = None
     try:
         # mkxp-z reads a single configuration beside its binary.
         avail = available_runners(cfg)
+        avail = video.with_managed(avail, game, cfg, log)
         selected, _ = runners.choose(game.engine, game.has_movies,
                                      game.runner_override, avail)
         if selected == runners.MKXPZ:
@@ -144,9 +145,16 @@ def _supervised(game, cfg, wait):
         log(f"[{game.gid}] exec cwd={plan.cwd} argv={plan.argv}")
         if plan.runner == runners.EASYRPG:
             log(plan.reason)
-        watch = (wait and plan.runner == runners.EASYRPG
-                 and not isinstance(avail.get(runners.EASYRPG), easy_backend.Flatpak)
-                 and cfg.get('easyrpg', {}).get('warn_formats', True))
+        warn = (wait and plan.runner == runners.EASYRPG
+                and not isinstance(avail.get(runners.EASYRPG), easy_backend.Flatpak)
+                and cfg.get('easyrpg', {}).get('warn_formats', True))
+        if (wait and plan.runner == runners.EASYRPG and game.has_movies
+                and game.engine in detect.LCF_ENGINES):
+            try:
+                bridge = video.setup(game, cfg, avail.get(runners.EASYRPG), log)
+            except Exception as exc:  # fall back to the previous behaviour
+                log(f'[{game.gid}] movies: bridge unavailable: {exc}')
+        watch = warn or bridge is not None
         offset = os.fstat(fh.fileno()).st_size if plan.runner == runners.MKXPZ else None
         try:
             proc = subprocess.Popen(plan.argv, cwd=plan.cwd, env=plan.env,
@@ -160,15 +168,22 @@ def _supervised(game, cfg, wait):
         game.play_count += 1
         if not wait:
             return 0
+        if bridge is not None:
+            bridge.attach(proc)
         if watch:
             try:
-                easy_backend.monitor(proc, fh, game.gid, log)
+                easy_backend.monitor(proc, fh, game.gid, log, warn=warn,
+                                     hook=bridge.on_line if bridge else None)
             except Exception as exc:
                 log(f'monitor: {exc}')
                 if proc.stdout:
                     proc.stdout.close()
+        if bridge is not None:
+            bridge.close()
         code = proc.wait()
         game.last_exit_code = code
+        if bridge is not None and bridge.stats['requested']:
+            log(f'[{game.gid}] {bridge.summary()}')
         if offset is not None:
             from .mkxp_errors import diagnose
             diagnose(offset, game.gid, log)
@@ -179,6 +194,8 @@ def _supervised(game, cfg, wait):
         game.last_exit_code = -1
         return -1
     finally:
+        if bridge is not None:
+            bridge.close()  # never leave a frozen game behind
         # Never release a shared mkxp.json while a supervised process is alive.
         if guard is not None and proc is not None and proc.poll() is None:
             proc.wait()

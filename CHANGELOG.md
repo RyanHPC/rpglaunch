@@ -6,6 +6,10 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 
 ### Added
 
+- Cutscenes for RPG Maker 2000/2003 under EasyRPG: EasyRPG has no movie decoder upstream, so a supervised launch now watches for the Play Movie command, freezes the Player, plays the file from `Movie/` fullscreen with mpv or ffplay (skip with Esc/Enter/q), resumes the game and refocuses it (Hyprland). Any failure falls back to the old behaviour. Original files are never modified.
+- Capability detection of the installed Player (version, FFmpeg linkage, "not implemented" stub) in the launcher log, `./rpgl doctor` and the new `./rpgl video status|play|clear-cache`; `./rpgl movies` reports the bridge state.
+- Optional managed native video Player slot (`runners/easyrpg-video`), with install-manifest integrity checks and a download that needs an https URL, a SHA-256 and explicit `video.managed.accepted`. Nothing is downloaded by default.
+- `video` configuration section ([cutscenes guide](docs/CUTSCENES.md)).
 - Qt Quick library with a selected-cover backdrop, skyline fallback, command search and task-based settings. Qt Widgets and Tk remain available as fallbacks.
 - Background scanning, cancellation, favorites, aliases, cover controls, persistent exclusions and per-game properties.
 - Configurable shortcuts, contrast and motion settings, thumbnail caching, a UI benchmark and offscreen checks.
@@ -23,6 +27,7 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 
 ### Fixed
 
+- Runner archive extraction no longer fails on Python versions without tar extraction filters (before 3.11.4); paths, links and device files that escape the target folder are rejected on every version.
 - In-game cheat tool (RGSS and NW.js): non-UTF-8 hero or item names, cheat actions with no game loaded, and variables holding text no longer disable the tool or write NaN. The toolbar Reset icon now closes the toolbar, and windows that fail while being built are disposed instead of staying on screen.
 
 ## [0.1.8] - 2026-12-20

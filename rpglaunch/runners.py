@@ -49,8 +49,9 @@ def choose(engine, has_movies, override, available):
         # without cutscenes beats an unreadable game with them.
         if available.get(EASYRPG):
             return EASYRPG, ("RM2k/2k3 without cutscenes" if not has_movies else
-                             "RM2k/2k3 with cutscenes: EasyRPG skips "
-                             "videos, but Wine does not scale the screen")
+                             "RM2k/2k3 with cutscenes: the Player itself skips "
+                             "videos (the movie bridge plays them), but Wine "
+                             "does not scale the screen")
         if available.get(WINE):
             return WINE, "EasyRPG missing, Wine fallback"
         return "", "no runner for RM2k/2k3"

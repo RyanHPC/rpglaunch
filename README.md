@@ -47,7 +47,7 @@ For a terminal-only inspection, replace the example path with a project folder:
 
 ## Settings
 
-Open Settings with **Ctrl+,** or Properties with **Alt+Return**. English is the default; Brazilian Portuguese remains optional. [Configuration](docs/OPTIONS.md) covers XDG paths, runner preferences and profiles. Scans update the index, not game files. During play, NW.js case correction can create lowercase symlinks in the project. Wine keeps original movies.
+Open Settings with **Ctrl+,** or Properties with **Alt+Return**. English is the default; Brazilian Portuguese remains optional. [Configuration](docs/OPTIONS.md) covers XDG paths, runner preferences and profiles. Scans update the index, not game files. During play, NW.js case correction can create lowercase symlinks in the project. Wine keeps original movies. For RM2000/2003 cutscenes EasyRPG has no decoder, so the launcher plays them with mpv or ffplay at the right moment ([cutscenes](docs/CUTSCENES.md)).
 
 ## In-game tools
 
