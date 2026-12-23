@@ -8,8 +8,13 @@ module RPGLaunchAudio
   [:bgm_play, :bgs_play, :me_play, :se_play].each do |method|
     next unless Audio.respond_to?(method)
     define_method(method) do |name, *args|
-      key = name.to_s.tr(92.chr, '/').sub(/\A\.\//, '')
-      mapped = MAP[key.downcase] if key.valid_encoding?
+      key = name.to_s
+      mapped = nil
+      # tr/sub raise ArgumentError on bytes that are not valid in the string's
+      # encoding (a Shift-JIS name tagged UTF-8); leave such names untouched.
+      if key.valid_encoding?
+        mapped = MAP[key.tr(92.chr, '/').sub(/\A\.\//, '').downcase]
+      end
       super(mapped || name, *args)
     end
   end

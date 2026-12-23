@@ -2,7 +2,11 @@
 import hashlib
 import json
 import os
+import re
+import shutil
 import tempfile
+import time
+import unicodedata
 from collections import Counter
 from pathlib import Path
 
@@ -11,6 +15,73 @@ from . import trackers, config, detect, movies, provision, runners
 EXT = set('wav wave mp3 ogg oga opus flac wma aac m4a mid midi mod it s3m xm rpgmvo rpgmvm ogg_ m4a_'.split())
 FORMATS = 'wav,mp3,ogg,flac,asf,aac,mov,mp4,m4a,3gp,3g2,mj2'
 INPUT = ['-v', 'error', '-protocol_whitelist', 'file', '-format_whitelist', FORMATS]
+
+
+STALE_TEMP = 3600       # ffmpeg is limited to 300 s, so an hour-old scratch folder is dead
+STALE_SESSION = 86400   # only for sessions that carry no owner marker
+OWNER = '.rpgl-owner'
+CODEC = re.compile(r'[a-z0-9_]+(?: multichannel| with unusual header)?')
+
+
+def usable_name(rel):
+    """False for names that cannot travel through map.tsv or the log intact.
+
+    str.isprintable() also rejects every space separator except U+0020, which
+    would drop names with a full-width space (U+3000) or NBSP; those are
+    ordinary and valid in Japanese asset names."""
+    return '\\' not in rel and all(c.isprintable() or unicodedata.category(c) == 'Zs' for c in rel)
+
+
+def _same(name):
+    return unicodedata.normalize('NFC', str(name).replace('\\', '/').removeprefix('./')).casefold()
+
+
+def cached_codec(record):
+    """Codec stored by an earlier probe, or '' when absent or damaged."""
+    try:
+        text = record.read_text(encoding='utf8')
+    except (OSError, ValueError):
+        return ''
+    return text if CODEC.fullmatch(text) else ''
+
+
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def sweep(root, now=None):
+    """Delete scratch folders left behind by a killed launcher or converter.
+
+    Never touches anything a running process may still use: converter scratch
+    folders must be an hour old, and a session folder is removed only when the
+    process that owns it is gone (or, without an owner marker, after a day)."""
+    now = time.time() if now is None else now
+    removed = []
+    folders = [(item, STALE_TEMP) for item in (root / 'audio' / 'v1').glob('tmp*')]
+    folders += [(item, None) for item in root.glob('session-*')]
+    for item, age in folders:
+        try:
+            if item.is_symlink() or not item.is_dir():
+                continue
+            if age is None:
+                try:
+                    stale = not _alive(int((item / OWNER).read_text()))
+                except (OSError, ValueError):
+                    stale = now - item.stat().st_mtime > STALE_SESSION
+            else:
+                stale = now - item.stat().st_mtime > age
+            if stale:
+                shutil.rmtree(item, ignore_errors=True)
+                removed.append(item.name)
+        except OSError:
+            continue
+    return removed
 
 
 def files(root, runner):
@@ -129,6 +200,9 @@ def scan(root, engine, runner, cfg, log, session=None):
     sf = runners.soundfont(cfg, root if runner == runners.EASYRPG else None)
     if runner in (runners.EASYRPG, runners.MKXPZ):
         log(f'audio: SF2={sf or "none selected; check MIDI/FluidSynth or player settings"}')
+        note = runners.soundfont_problem(cfg)
+        if note:
+            log(f'audio: warning: {note}')
         key = engine if engine in detect.LCF_ENGINES else engine.removeprefix('rm')
         if not provision.rtp_dirs().get(key):
             log('launcher could not find RTP; check external resources and environment variables *_RTP_PATH')
@@ -153,12 +227,15 @@ def scan(root, engine, runner, cfg, log, session=None):
     if not checking:
         cache.mkdir(parents=True, exist_ok=True)
     replacements = {}
+    wanted = {_same(n) for n in opts.get('force') or []}
+    for name in sorted(wanted - {_same(p.relative_to(root)) for p in paths}):
+        log(f'audio: force: no audio file matches {name!r}')
     mode = opts.get('trackers', 'auto')
     tools = None
     for path in paths:
         rel = str(path.relative_to(root))
         ext = path.suffix[1:].lower()
-        if not rel.isprintable() or '\\' in rel:
+        if not usable_name(rel):
             log(f'audio: invalid name or ambiguous encoding (Shift-JIS?): {ascii(rel)}')
             continue
         if stems[str(path.with_suffix('')).casefold()] > 1:
@@ -193,9 +270,8 @@ def scan(root, engine, runner, cfg, log, session=None):
                     log(f'audio.trackers invalid: {mode!r}; use auto or native')
                 continue
             record = cache / (key + '.codec')
-            if not checking and record.is_file():
-                codec = record.read_text()
-            else:
+            codec = '' if checking else cached_codec(record)
+            if not codec:
                 codec = probe(path, probe_tool)
                 if codec and not checking:
                     with tempfile.TemporaryDirectory(dir=cache) as temp:
@@ -203,7 +279,7 @@ def scan(root, engine, runner, cfg, log, session=None):
                         tmp.write_text(codec)
                         tmp.replace(record)
             risk, reason = classify(ext, codec, runner)
-            forced = rel in (opts.get('force') or [])
+            forced = _same(rel) in wanted
             if checking or risk or not codec or forced:
                 log(f'audio: {rel}: {reason}' + ('; forced conversion' if forced else ''))
             if not checking and (risk or forced):
@@ -221,7 +297,13 @@ def scan(root, engine, runner, cfg, log, session=None):
     # Mount only the converted WAVs; original game assets precede RTP in mkxp-z.
     with (session / 'map.tsv').open('w', encoding='utf8') as mapping:
         for path, wav in replacements.items():
-            os.link(wav, session / wav.name)
+            try:
+                os.link(wav, session / wav.name)
+            except OSError:
+                # Another filesystem, or one without hard links. mkxp-z follows
+                # symlinks by default (config.cpp: "allowSymlinks" is true) and
+                # RPGLaunch's mkxp.json does not change that.
+                (session / wav.name).symlink_to(wav)
             for ref in {path, path.with_suffix('')}:
                 mapping.write(f'{ref.relative_to(root)}\t{wav.name}\n')
     return {'_audio_root': session}

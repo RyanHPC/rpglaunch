@@ -141,7 +141,9 @@ def _supervised(game, cfg, wait):
                 backup = saved
         if selected in (runners.MKXPZ, runners.EASYRPG) and wait:
             try:
+                audio.sweep(config.CACHE_DIR)
                 session = tempfile.TemporaryDirectory(dir=config.CACHE_DIR, prefix="session-")
+                (Path(session.name) / audio.OWNER).write_text(str(os.getpid()))
                 overlay = audio.scan(game.path, game.engine, selected, cfg, log, Path(session.name))
                 cfg = {**cfg, **overlay}
             except (OSError, ValueError) as exc:

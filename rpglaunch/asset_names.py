@@ -9,7 +9,7 @@ ROOTS = set('picture pictures charset chipset faceset system system2 title panor
             'battle battle2 battlecharset battleweapon backdrop monster gameover '
             'frame letter sound music audio movie movies graphics img'.split())
 JP = re.compile(r'[ぁ-ゖァ-ヺ一-鿿]')
-VALID = re.compile(r'[ぁ-ゖァ-ヺ一-鿿ー々０-９A-Za-z0-9 _().+\-]+')
+VALID = re.compile(r'[ぁ-ゖァ-ヺ一-鿿ー々０-９A-Za-z0-9 \u3000_().+\-]+')
 
 
 def candidates(raw):

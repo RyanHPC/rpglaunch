@@ -90,13 +90,39 @@ SF_DIRS = (Path.home() / ".local/share/soundfonts", Path("/usr/share/soundfonts"
            Path("/usr/share/sounds/sf2"))
 
 
+def _usable_sf2(p):
+    return p.suffix.lower() == ".sf2" and p.is_file() and os.access(p, os.R_OK)
+
+
+def soundfont_problem(cfg):
+    """Why the configured `soundfont` cannot be used, or "" when it is fine
+    or not set. Never raises."""
+    raw = cfg.get("soundfont")
+    if not raw or not isinstance(raw, str):
+        return ""
+    try:
+        p = Path(raw).expanduser().resolve()
+    except (OSError, RuntimeError, ValueError):
+        return f"soundfont {raw!r} is not a valid path"
+    if _usable_sf2(p):
+        return ""
+    why = ("is not a .sf2 file" if p.suffix.lower() != ".sf2" else
+           "does not exist" if not p.exists() else
+           "is not a regular file" if not p.is_file() else "is not readable")
+    tail = ("; looking for another bank automatically" if cfg.get("audio", {}).get("auto_soundfont")
+            else "; MIDI will have no SoundFont (enable audio.auto_soundfont or fix the path)")
+    return f"soundfont {str(p)!r} {why}{tail}"
+
+
 def soundfont(cfg, game=None):
     raw = cfg.get("soundfont")
-    if raw:
+    if raw and isinstance(raw, str):
         p = Path(raw).expanduser().resolve()
-        if p.suffix.lower() == ".sf2" and p.is_file() and os.access(p, os.R_OK):
+        if _usable_sf2(p):
             return str(p)
-    elif cfg.get("audio", {}).get("auto_soundfont"):
+    # A configured bank that is gone (unmounted disk, deleted file) used to
+    # disable MIDI silently even with automatic lookup enabled.
+    if cfg.get("audio", {}).get("auto_soundfont"):
         if game and ((Path(game) / "easyrpg.soundfont").is_file() or os.getenv("SDL_SOUNDFONTS")):
             return ""
         for folder in SF_DIRS:

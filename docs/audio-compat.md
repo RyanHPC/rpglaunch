@@ -14,7 +14,7 @@
 
 ## Session preparation
 
-`audio.convert` enables preparation of eligible files. `audio.force` lists specific relative paths. Prefer a [per-game override](OPTIONS.md). Compatible replacements are cached under `~/.cache/rpglaunch/audio` by default. Preparation can expose them through a temporary session view or mkxp-z mapping. Ambiguous aliases are preserved rather than guessed. Protected media and MIDI are not converted. Wine codec support depends on the prefix.
+`audio.convert` enables preparation of eligible files. `audio.force` lists specific relative paths. Prefer a [per-game override](OPTIONS.md). Compatible replacements are cached under `~/.cache/rpglaunch/audio` by default. Preparation can expose them through a temporary session view or mkxp-z mapping. `audio.force` entries ignore case and path separators; an entry that matches no file is reported. Scratch folders from a killed launch are swept at the next launch. If `soundfont` points to a missing or non-`.sf2` file, `audio-check` and `doctor` say so and the automatic lookup is used when `audio.auto_soundfont` is on. Ambiguous aliases are preserved rather than guessed. Protected media and MIDI are not converted. Wine codec support depends on the prefix.
 
 ## FMOD and Vorbis
 

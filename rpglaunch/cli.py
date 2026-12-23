@@ -260,6 +260,25 @@ def _doctor_runner_fix(kind, cfg):
     return fixes.get(kind, "configure an executable in runner_paths")
 
 
+def _doctor_audio_lines(cfg, rep):
+    """Sound prerequisites that are not runners: SoundFont and converters."""
+    from . import runners
+    lines = []
+    try:
+        sf = runners.soundfont(cfg)
+        lines.append("  soundfont " + (sf or "none selected (MIDI uses the player's own bank, if any)"))
+        problem = runners.soundfont_problem(cfg)
+        if problem:
+            lines.append(f"    warning: {problem}")
+        for tool in ("ffmpeg", "ffprobe"):
+            if not rep.get(tool):
+                lines.append(f"  {tool} missing: WMA, ADPCM WAV and tracker files are left as they are "
+                             "(sudo pacman -S ffmpeg)")
+    except Exception as exc:  # diagnostics must never fail the doctor
+        lines.append(f"  check failed: {exc}")
+    return lines
+
+
 def _doctor_gui_lines():
     """Return GUI toolkit status lines without opening a window."""
     try:
@@ -356,6 +375,10 @@ def cmd_doctor(args, cfg):
                 "    fix: place a legally obtained RTP in "
                 f"{config.RTP_DIR / subdir}"
             )
+
+    print("Audio:")
+    for line in _doctor_audio_lines(cfg, rep):
+        print(line)
 
     try:
         for line in video.doctor_lines(cfg, rep.get("easyrpg")):

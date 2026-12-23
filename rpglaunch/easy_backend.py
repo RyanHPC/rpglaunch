@@ -130,7 +130,10 @@ def sandbox(player, game, cfg, env, sf, encoding):
     return [*argv, APP, *args], '; '.join(notes)
 
 
-WARNING = re.compile(rb'Warning:\s*Sound\s+.*?:\s*Format not supported', re.I)
+# Player sources: game_system.cpp "Sound {}: Format not supported" (SE) and
+# audio_generic.cpp "Couldn't play BGM {}. Format not supported" (music).
+WARNING = re.compile(rb"Warning:\s*(?:Sound\s+.*?:\s*Format not supported|"
+                     rb"Couldn't play BGM\s+.*?[.:]\s*Format not supported)", re.I)
 
 
 def drain(stream):
