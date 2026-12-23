@@ -165,7 +165,26 @@ def load():
             encoding='utf-8-sig', errors='surrogateescape')))
     except (OSError, ValueError, RecursionError) as exc:
         warn(CONFIG_FILE, exc)
+        keep_rejected()
         return _copy(DEFAULTS)
+
+
+def keep_rejected():
+    """Copy a config.json that was not accepted, once per distinct content.
+
+    The defaults used in its place are saved as soon as any setting changes
+    (for example adding a library folder), which would otherwise replace the
+    user's file for good. Never raises.
+    """
+    import hashlib
+    try:
+        raw = CONFIG_FILE.read_bytes()
+        copy = CONFIG_FILE.with_name(
+            f'config.rejected-{hashlib.sha1(raw).hexdigest()[:10]}.json')
+        if not copy.exists():
+            atomic(copy, raw)
+    except OSError:
+        pass
 
 
 def atomic(path, data):

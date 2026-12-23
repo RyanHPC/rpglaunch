@@ -69,6 +69,31 @@ def prepare(game, cfg, log, dry=False, avail=None):
                          gid=game.gid)
 
 
+def _without_unwritable_mkxp(avail, log):
+    """mkxp-z reads one mkxp.json that sits beside its binary, so it can only
+    be used from a folder RPGLaunch may write to. A root-owned install (for
+    example /usr/bin) used to fail at launch with "Permission denied" instead
+    of falling back to the next runner."""
+    exe = avail.get(runners.MKXPZ)
+    if exe and not os.access(Path(exe).parent, os.W_OK | os.X_OK):
+        log(f"mkxp-z at {exe} cannot be used: {Path(exe).parent} is not writable "
+            "(mkxp.json must be written beside the binary). Copy mkxp-z to a folder "
+            "you own and set runner_paths.mkxpz")
+        return {**avail, runners.MKXPZ: None}
+    return avail
+
+
+def _discard_overlay(path, log):
+    """Remove the temporary NW.js package made for the speed tool. Only
+    symbolic links and two generated files live there; rmtree removes the
+    links themselves and never follows them into the game."""
+    path = Path(path)
+    if path.name.startswith('rpgl-speed-') and path.parent == config.CACHE_DIR.resolve():
+        shutil.rmtree(path, ignore_errors=True)
+        if path.exists():
+            log(f'cheats: could not remove temporary package {path}')
+
+
 def run(game, cfg, wait=True):
     from . import profiles
     cfg = profiles.apply(cfg, game.gid)
@@ -83,12 +108,13 @@ def run(game, cfg, wait=True):
 def _supervised(game, cfg, wait):
     from . import profiles
     log, fh = _logger()
-    session = guard = backup = target = None
+    session = guard = backup = target = nw_overlay = None
     proc = bridge = None
     try:
         # mkxp-z reads a single configuration beside its binary.
         avail = available_runners(cfg)
         avail = video.with_managed(avail, game, cfg, log)
+        avail = _without_unwritable_mkxp(avail, log)
         selected, _ = runners.choose(game.engine, game.has_movies,
                                      game.runner_override, avail)
         if selected == runners.MKXPZ:
@@ -134,9 +160,9 @@ def _supervised(game, cfg, wait):
             log(f'[rpgl-speed] {game.gid} backup={copied or "no standard saves found"}')
         if spec and plan.runner in (runners.NWJS, runners.NWJS_MV):
             try:
-                overlay = cheats.nw_overlay(plan.argv[-1], config.CACHE_DIR, spec)
-                plan.argv[-1] = str(overlay)
-                log(f'[rpgl-speed] {game.gid} {spec} cache={overlay}')
+                nw_overlay = cheats.nw_overlay(plan.argv[-1], config.CACHE_DIR, spec)
+                plan.argv[-1] = str(nw_overlay)
+                log(f'[rpgl-speed] {game.gid} {spec} cache={nw_overlay}')
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 log(f'[rpgl-speed] disabled: {exc}')
         elif spec:
@@ -177,6 +203,9 @@ def _supervised(game, cfg, wait):
             except Exception as exc:
                 log(f'monitor: {exc}')
                 if proc.stdout:
+                    # Closing the pipe would kill the game with SIGPIPE on its
+                    # next write; keep reading and discard instead.
+                    easy_backend.drain(proc.stdout)
                     proc.stdout.close()
         if bridge is not None:
             bridge.close()
@@ -207,6 +236,8 @@ def _supervised(game, cfg, wait):
         if guard is not None:
             # Keep the lock until restoration has completed, including error paths.
             guard.close()
+        if nw_overlay is not None and (proc is None or proc.poll() is not None):
+            _discard_overlay(nw_overlay, log)
         if session:
             try:
                 session.cleanup()

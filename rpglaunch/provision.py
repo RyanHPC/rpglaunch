@@ -1,9 +1,14 @@
 """Locates runners. Downloads only on request (doctor --net)."""
+import http.client
+import lzma
 import os
 import shutil
 import tarfile
+import tempfile
+import time
 import urllib.error
 import urllib.request
+import zlib
 from pathlib import Path
 
 from . import config, easy_backend
@@ -32,6 +37,11 @@ SCAN_SUBDIR = {"nwjs": "nwjs", "nwjs_mv": "nwjs-mv"}
 # Runners that must NEVER fall back to a system binary on PATH.
 NO_SYSTEM = frozenset({"nwjs_mv"})
 MAX_SCAN_DEPTH = 4
+# Folders of RUNNER_DIR that hold something other than a generic runner. The
+# managed video Player (video.MANAGED_NAME) has its own integrity check and
+# opt-in rules; it must never be found by the generic lookup below.
+MANAGED_DIRS = frozenset({"easyrpg-video"})
+STALE_PART_SECONDS = 3600
 
 
 def _scan_runner_dir(kind):
@@ -45,6 +55,10 @@ def _scan_runner_dir(kind):
     hits = []
     for dirpath, dirs, files in os.walk(base):
         depth = len(Path(dirpath).relative_to(base).parts)
+        if depth == 0:
+            # Half-installed ".stage-*" folders and the managed video slot.
+            dirs[:] = [d for d in dirs
+                       if not d.startswith(".") and d not in MANAGED_DIRS]
         if depth >= MAX_SCAN_DEPTH:
             dirs[:] = []
         for name in files:
@@ -85,35 +99,71 @@ def report(cfg):
     return result
 
 
+def _drop_stale_parts(dest):
+    """Remove ".part" files left behind by a download that was killed."""
+    for part in dest.parent.glob(dest.name + ".*.part"):
+        try:
+            if time.time() - part.stat().st_mtime > STALE_PART_SECONDS:
+                part.unlink()
+        except OSError:
+            pass
+
+
 def _download(url, dest):
+    """Download `url` to `dest`. True only for a complete file.
+
+    The body goes to a private temporary file that replaces `dest` atomically
+    once its size matches Content-Length. http.client does not raise when the
+    server closes early and the caller reads in blocks, so a short body used
+    to be accepted and cached as if it were the whole archive.
+    """
     req = urllib.request.Request(url, headers={"User-Agent": "rpglaunch"})
+    tmp = None
     try:
-        with urllib.request.urlopen(req, timeout=60) as r, dest.open("wb") as fh:
-            shutil.copyfileobj(r, fh)
+        _drop_stale_parts(dest)
+        with urllib.request.urlopen(req, timeout=60) as r:
+            expected = r.headers.get("Content-Length")
+            fd, name = tempfile.mkstemp(prefix=dest.name + ".", suffix=".part",
+                                        dir=dest.parent)
+            tmp = Path(name)
+            with os.fdopen(fd, "wb") as fh:
+                shutil.copyfileobj(r, fh)
+        if expected and expected.strip().isdigit() and \
+                tmp.stat().st_size != int(expected):
+            return False
+        os.replace(tmp, dest)
         return True
-    except (urllib.error.URLError, OSError, TimeoutError):
-        dest.unlink(missing_ok=True)
+    except (urllib.error.URLError, http.client.HTTPException, OSError,
+            TimeoutError):
         return False
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
 
 
 def safe_extract(archive, dest):
     """Unpack a tar archive, refusing paths, links and devices that escape `dest`.
-    Works on Pythons without tarfile extraction filters (before 3.11.4)."""
+    Works on Pythons without tarfile extraction filters (before 3.11.4).
+    A truncated or corrupt compressed stream is reported as tarfile.ReadError,
+    never as the EOFError / zlib.error / LZMAError the decompressors raise."""
     root = dest.resolve()
-    with tarfile.open(archive) as tf:
-        members = tf.getmembers()
-        for m in members:
-            target = (root / m.name).resolve()
-            if not target.is_relative_to(root):
-                raise ValueError(f"unsafe path in archive: {m.name}")
-            if m.isdev() or m.isfifo():
-                raise ValueError(f"special file in archive: {m.name}")
-            if m.issym() and not (target.parent / m.linkname).resolve().is_relative_to(root):
-                raise ValueError(f"unsafe link in archive: {m.name}")
-            if m.islnk() and not (root / m.linkname).resolve().is_relative_to(root):
-                raise ValueError(f"unsafe link in archive: {m.name}")
-        kw = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
-        tf.extractall(root, members=members, **kw)
+    try:
+        with tarfile.open(archive) as tf:
+            members = tf.getmembers()
+            for m in members:
+                target = (root / m.name).resolve()
+                if not target.is_relative_to(root):
+                    raise ValueError(f"unsafe path in archive: {m.name}")
+                if m.isdev() or m.isfifo():
+                    raise ValueError(f"special file in archive: {m.name}")
+                if m.issym() and not (target.parent / m.linkname).resolve().is_relative_to(root):
+                    raise ValueError(f"unsafe link in archive: {m.name}")
+                if m.islnk() and not (root / m.linkname).resolve().is_relative_to(root):
+                    raise ValueError(f"unsafe link in archive: {m.name}")
+            kw = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+            tf.extractall(root, members=members, **kw)
+    except (EOFError, zlib.error, lzma.LZMAError) as exc:
+        raise tarfile.ReadError(f"truncated or corrupt archive: {exc}") from exc
 
 
 def _extract(archive, target, exe_names):

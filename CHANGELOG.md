@@ -29,6 +29,18 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 
 - Runner archive extraction no longer fails on Python versions without tar extraction filters (before 3.11.4); paths, links and device files that escape the target folder are rejected on every version.
 - In-game cheat tool (RGSS and NW.js): non-UTF-8 hero or item names, cheat actions with no game loaded, and variables holding text no longer disable the tool or write NaN. The toolbar Reset icon now closes the toolbar, and windows that fail while being built are disposed instead of staying on screen.
+- Runner downloads (`doctor --net`, managed video Player): a connection that closed early was reported as a finished download and the truncated file was cached; it is now checked against Content-Length, written to a private temporary file and moved into place atomically (a previous good archive is kept on failure). A truncated or corrupt `.tar.gz`/`.tar.xz` no longer crashes with `EOFError` and is discarded and downloaded again; `http.client` errors are handled.
+- The managed video Player folder (`runners/easyrpg-video`) and half-installed `.stage-*` folders are no longer found by the generic runner lookup, which had turned the managed build into the regular EasyRPG for every game and bypassed its integrity check.
+- An empty or truncated `nwjs-mv/fonts.conf` (interrupted write, or a second MV game starting while it was written) is rewritten atomically; it used to be kept forever and made the MV runtime abort.
+- Wine: an empty `wine.prefix` no longer resolves to the current directory; the default prefix is used.
+- EasyRPG `encoding` accepts full-width digits (Japanese IME), spaces and `cp932`/`windows-932`; the Flatpak command line gets the same normalised value.
+- `.rpglengine` saved with a UTF-8 BOM is honoured.
+- Cutscene bridge: movie files whose on-disk names are raw Shift-JIS bytes are found even when a character ends in 0x5C (the name used to be cut there like a folder separator).
+- Running two games at once: `rpgl run` now merges only its own launch record into the freshly read index under a lock, so a game that finishes later no longer erases the play count, last-played time or edits of another game.
+- A game's output is still drained when the log cannot be written (disk full) or the output monitor fails; the pipe used to be closed and the game died of SIGPIPE.
+- The temporary NW.js package made for the speed tool (`rpgl-speed-*` in the cache) is removed when the game exits instead of accumulating.
+- mkxp-z: a game folder that is not valid UTF-8 is no longer written to `mkxp.json` as a lone-surrogate escape (mkxp-z then uses its working directory, which is set from the raw bytes); other non-UTF-8 settings fail with a clear message. An mkxp-z installed in a folder RPGLaunch cannot write to (for example `/usr/bin`) now falls back to the next runner with a log message instead of failing with "Permission denied".
+- A `config.json` rejected by validation is copied to `config.rejected-<hash>.json` before the defaults that replace it can be saved over it (for example by adding a library folder).
 
 ## [0.1.8] - 2026-12-20
 

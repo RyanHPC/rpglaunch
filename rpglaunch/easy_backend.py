@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -40,6 +41,20 @@ def installed():
         if info is not None:
             match = re.search(r'^\s*Version:[ \t]*(\S+)', info, re.M)
             return Flatpak(tool, match[1] if match else 'unknown version')
+
+
+def codepage(value):
+    """Code page number for --encoding, or "" when `value` is not one.
+
+    Accepts 932, " 932 ", full-width digits typed through a Japanese IME and
+    the usual "cp932" / "windows-932" spellings; anything else is ignored.
+    """
+    # Only true decimal digits (full-width ones included) are converted;
+    # superscripts and the like are not numbers here.
+    text = ''.join(str(unicodedata.decimal(c)) if unicodedata.category(c) == 'Nd' else c
+                   for c in str(value or '')).strip()
+    match = re.fullmatch(r'(?:cp|windows-)?([0-9]{1,5})', text, re.I)
+    return match[1] if match else ''
 
 
 def mode(cfg):
@@ -118,27 +133,70 @@ def sandbox(player, game, cfg, env, sf, encoding):
 WARNING = re.compile(rb'Warning:\s*Sound\s+.*?:\s*Format not supported', re.I)
 
 
+def drain(stream):
+    """Read `stream` to EOF and discard it, so the writer never blocks on a
+    full pipe and never gets SIGPIPE from a reader that went away."""
+    try:
+        while stream.read(65536):
+            pass
+    except (OSError, ValueError):
+        pass
+
+
 def monitor(proc, fh, gid, log, warn=True, hook=None):
     # Drain before wait. Never attribute a concurrent game's messages to this one.
+    # The game must outlive any log failure: if the log cannot be written
+    # (disk full) the output is still read to the end, only not stored.
+    stream = proc.stdout
+    try:
+        try:
+            _pump(stream, fh, gid, log, warn, hook)
+        except Exception as exc:
+            # Closing the pipe would kill the game with SIGPIPE on its next
+            # write: keep reading and discard instead.
+            try:
+                log(f'[{gid}] output monitor stopped: {exc}')
+            except (OSError, ValueError):
+                pass
+            drain(stream)
+    finally:
+        stream.close()
+
+
+def _pump(stream, fh, gid, log, warn, hook):
     count = 0
-    with proc.stdout as stream:
-        for line in iter(lambda: stream.readline(65536), b''):
-            fh.buffer.write(line)
-            fh.flush()
-            if hook is not None:
+    storing = True
+    for line in iter(lambda: stream.readline(65536), b''):
+        if storing:
+            try:
+                fh.buffer.write(line)
+                fh.flush()
+            except (OSError, ValueError) as exc:
+                storing = False
                 try:
-                    hook(line)
-                except Exception as exc:  # the game must outlive any hook failure
+                    log(f'[{gid}] game output is no longer logged: {exc}')
+                except (OSError, ValueError):
+                    pass
+        if hook is not None:
+            try:
+                hook(line)
+            except Exception as exc:  # the game must outlive any hook failure
+                try:
                     log(f'[{gid}] output hook failed: {exc}')
-            if warn and WARNING.search(line):
-                count += 1
-                if count == 3 and installed():
-                    message = (f'[{gid}] EasyRPG system: 3 sound failures. '
-                               f'Try "backend": "flatpak" in easyrpg ({config.CONFIG_FILE}). '
-                               'No automatic switch.')
+                except (OSError, ValueError):
+                    pass
+        if warn and WARNING.search(line):
+            count += 1
+            if count == 3 and installed():
+                message = (f'[{gid}] EasyRPG system: 3 sound failures. '
+                           f'Try "backend": "flatpak" in easyrpg ({config.CONFIG_FILE}). '
+                           'No automatic switch.')
+                try:
                     log(message)
-                    if sys.stderr is not None:
-                        try:
-                            print(message, file=sys.stderr)
-                        except (OSError, UnicodeError):
-                            pass
+                except (OSError, ValueError):
+                    pass
+                if sys.stderr is not None:
+                    try:
+                        print(message, file=sys.stderr)
+                    except (OSError, UnicodeError):
+                        pass

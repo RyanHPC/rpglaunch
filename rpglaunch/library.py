@@ -1,4 +1,5 @@
 """Library scanning and persistent index."""
+import fcntl
 import hashlib
 import json
 import os
@@ -162,6 +163,40 @@ def save_index(games):
                'games': [g.to_dict() for g in catalog.exclude(games, ignored())]}
     config.atomic(config.LIBRARY_FILE, json.dumps(
         payload, indent=2, ensure_ascii=False).encode("utf-8", "surrogateescape"))
+
+
+RUN_FIELDS = ('last_played', 'play_count', 'runner', 'last_exit_code')
+
+
+def record_run(game):
+    """Store the launch bookkeeping of `game` without touching anything else.
+
+    The index is read again under a lock and only the fields a launch changes
+    are copied, so games finishing at the same time (two `rpgl run`, or one
+    run next to the GUI) cannot erase each other's records, and an alias or
+    favorite changed while the game was open is kept.
+    """
+    config.ensure_dirs()
+    lock = config.LIBRARY_FILE.with_name('library.lock')
+    try:
+        handle = lock.open('a')
+    except OSError:
+        handle = None
+    try:
+        if handle is not None:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        rows = load_index()
+        for row in rows:
+            if row.gid == game.gid:
+                for name in RUN_FIELDS:
+                    setattr(row, name, getattr(game, name))
+                break
+        else:
+            rows.append(game)
+        save_index(rows)
+    finally:
+        if handle is not None:
+            handle.close()
 
 
 def merge(old, new):

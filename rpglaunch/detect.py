@@ -99,7 +99,8 @@ def _read_override(root):
     if not path.is_file():
         return None
     try:
-        parts = path.read_text(encoding="utf-8", errors="replace").split()
+        # utf-8-sig: Windows editors add a BOM, which would hide the name.
+        parts = path.read_text(encoding="utf-8-sig", errors="replace").split()
     except OSError:
         return None
     return ALIAS.get(parts[0].lower()) if parts else None

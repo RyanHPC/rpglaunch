@@ -130,7 +130,7 @@ def plan_easyrpg(game, cfg, exe):
         env.setdefault("RPG2K3_RTP_PATH", str(rtp["rm2k3"]))
     sf = soundfont(cfg, game)
     argv = [str(exe)] + (["--soundfont", sf] if sf else [])
-    encoding = str(cfg.get("easyrpg", {}).get("encoding", ""))
+    encoding = easy_backend.codepage(cfg.get("easyrpg", {}).get("encoding", ""))
     if isinstance(exe, easy_backend.Flatpak):
         try:
             argv, reason = easy_backend.sandbox(exe, game, cfg, env, sf, encoding)
@@ -144,6 +144,21 @@ def plan_easyrpg(game, cfg, exe):
     return Plan(EASYRPG, argv + cheats.debug_args(cfg), env, str(game), "easyrpg game cwd")
 
 
+def _is_utf8(value):
+    """True when every string inside `value` can be written as UTF-8."""
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            return False
+        return True
+    if isinstance(value, (list, tuple)):
+        return all(_is_utf8(v) for v in value)
+    if isinstance(value, dict):
+        return all(_is_utf8(k) and _is_utf8(v) for k, v in value.items())
+    return True
+
+
 def write_mkxp_json(mkxpz_exe, game, engine, cfg):
     """Confirmed by manual testing (2026-12-09): this binary, compiled
     without -DWORKDIR_CURRENT, reads mkxp.json next to itself, not in the
@@ -153,10 +168,11 @@ def write_mkxp_json(mkxpz_exe, game, engine, cfg):
     mk = cfg.get("mkxp", {})
     selected = provision.rtp_dirs().get(engine.removeprefix("rm"))
     rtp = [str(selected)] if selected else []
+    folder = str(Path(game).resolve())
     data = {
         "useScriptNames": True,
         "rgssVersion": RGSS_VERSION.get(engine, 0),
-        "gameFolder": str(Path(game).resolve()),
+        "gameFolder": folder,
         "fullscreen": bool(mk.get("fullscreen", False)),
         "winResizable": bool(mk.get("win_resizable", True)),
         "fixedAspectRatio": bool(mk.get("fixed_aspect_ratio", True)),
@@ -184,6 +200,13 @@ def write_mkxp_json(mkxpz_exe, game, engine, cfg):
     sf = soundfont(cfg)
     if sf:
         data["midiSoundFont"] = sf
+    if not _is_utf8(folder):
+        # A Shift-JIS folder name cannot be written to a UTF-8 JSON file. mkxp-z
+        # defaults to its working directory, which Popen sets from the raw bytes.
+        del data["gameFolder"]
+    for key, value in data.items():
+        if not _is_utf8(value):
+            raise ValueError(f"mkxp.json: {key} is not valid UTF-8 and mkxp-z cannot read it")
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         stage = Path(tmp) / target.name
         stage.write_text(json.dumps(data, indent=2), encoding="utf-8")
@@ -287,9 +310,15 @@ def _mv_fontconfig():
     conf_dir.mkdir(parents=True, exist_ok=True)
     cache_dir.mkdir(parents=True, exist_ok=True)
     conf = conf_dir / "fonts.conf"
-    if not conf.exists():
-        conf.write_text(MV_FONTS_CONF.format(cache=escape(str(cache_dir))),
-                        encoding="utf-8")
+    text = MV_FONTS_CONF.format(cache=escape(str(cache_dir)))
+    try:
+        current = conf.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        current = None
+    if current != text:
+        # An empty or truncated file (interrupted write, or another game
+        # reading it half written) is replaced; the swap is atomic.
+        config.atomic(conf, text.encode("utf-8"))
     return conf, conf_dir
 
 
@@ -322,7 +351,10 @@ def plan_nwjs_mv(game, cfg, exe, gid="", dry=False):
 def plan_wine(game, engine, cfg, wine):
     w = cfg.get("wine", {})
     env = dict(os.environ)
-    env["WINEPREFIX"] = str(Path(w.get("prefix", config.WINEPREFIX)).expanduser().resolve())
+    prefix = w.get("prefix")
+    if not isinstance(prefix, str) or not prefix.strip():
+        prefix = config.WINEPREFIX  # "" would resolve to the current directory
+    env["WINEPREFIX"] = str(Path(prefix).expanduser().resolve())
     env.setdefault("WINEDEBUG", "-all")
     if w.get("locale"):
         env["LANG"] = env["LC_ALL"] = w["locale"]

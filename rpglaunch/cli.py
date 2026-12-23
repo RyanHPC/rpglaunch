@@ -215,19 +215,9 @@ def cmd_run(args, cfg):
         # Never turns --runner into a permanent preference.
         game.runner_override = saved_override
 
-    # Updates the existing game or adds a new path to the index.
-    updated = []
-    replaced = False
-    for indexed in games:
-        if indexed.gid == game.gid:
-            updated.append(game)
-            replaced = True
-        else:
-            updated.append(indexed)
-    if not replaced:
-        updated.append(game)
-
-    library.save_index(updated)
+    # Updates the existing game or adds a new path to the index. The index is
+    # read again here: another run may have finished while this game was open.
+    library.record_run(game)
     return 0 if code == 0 else 1
 
 

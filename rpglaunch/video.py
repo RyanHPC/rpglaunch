@@ -270,13 +270,35 @@ def _key(text):
 
 
 class MovieIndex:
-    """Case-insensitive view of the game's Movie folder (read-only)."""
+    """Case-insensitive view of the game's Movie folder (read-only).
+
+    A file name that is not valid UTF-8 (an archive unpacked without an
+    encoding keeps its Shift-JIS bytes) is also indexed under the text its
+    bytes mean in each code page that can be configured, because the Player
+    prints that text and a trail byte of 0x5C looks like a folder separator
+    when the same bytes are read as UTF-8.
+    """
 
     def __init__(self, root):
         self.root = Path(root)
         self.full = {}
         self.stem = {}
+        self.codecs = list(FALLBACK_CODECS)
         self.refresh()
+
+    def _forms(self, name):
+        yield name
+        try:
+            name.encode("utf-8")
+            return
+        except UnicodeEncodeError:
+            pass
+        raw = os.fsencode(name)
+        for codec in self.codecs:
+            try:
+                yield raw.decode(codec)
+            except (UnicodeDecodeError, LookupError):
+                pass
 
     def refresh(self):
         self.full, self.stem = {}, {}
@@ -294,8 +316,16 @@ class MovieIndex:
                     continue
             except OSError:
                 continue
-            self.full.setdefault(_key(e.name), e)
-            self.stem.setdefault(_key(e.stem), e)
+            for form in self._forms(e.name):
+                self.full.setdefault(_key(form), e)
+                self.stem.setdefault(_key(Path(form).stem), e)
+
+    def learn(self, encoding):
+        """Index raw-byte names under the configured code page as well."""
+        codec = f"cp{encoding}" if str(encoding).isdecimal() else ""
+        if codec and codec not in self.codecs:
+            self.codecs.insert(0, codec)
+            self.refresh()
 
     @staticmethod
     def candidates(raw, encoding=""):
@@ -321,6 +351,7 @@ class MovieIndex:
         return None
 
     def resolve(self, raw, encoding=""):
+        self.learn(encoding)
         hit = self._lookup(raw, encoding)
         if hit is None:
             self.refresh()
@@ -384,7 +415,7 @@ class Bridge:
         self.tree = tree
         self.popen = popen
         self.index = MovieIndex(game_root)
-        self.encoding = str((cfg.get("easyrpg") or {}).get("encoding", ""))
+        self.encoding = easy_backend.codepage((cfg.get("easyrpg") or {}).get("encoding", ""))
         self.proc = None
         self.frozen = []
         self.stats = {"requested": 0, "played": 0, "missing": 0, "failed": 0}
