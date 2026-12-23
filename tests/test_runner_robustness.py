@@ -439,8 +439,9 @@ class LogFailureMustNotKillTheGame(Sandbox):
 
 class MkxpNonUtf8Path(Sandbox):
     """gameFolder with a Shift-JIS path was written as a lone-surrogate JSON
-    escape that mkxp-z cannot decode. The folder is now left out so mkxp-z
-    uses its working directory, which the launcher sets from the raw bytes."""
+    escape that mkxp-z cannot decode. It is now written as an ASCII symbolic
+    link to the folder (mkxp-z only changes into the game when gameFolder is
+    set; see tests/test_robustness_round.py)."""
 
     def test_non_utf8_game_folder_is_not_written_as_surrogates(self):
         raw = os.fsencode(self.tmp) + b'/\x82\xa0\x82\xa2 Game'
@@ -451,7 +452,11 @@ class MkxpNonUtf8Path(Sandbox):
                                          config.validate({}))
         text = target.read_text(encoding='utf-8')
         self.assertNotIn('\\udc', text)
-        self.assertNotIn('gameFolder', json.loads(text))
+        # Changed from `assertNotIn('gameFolder', ...)`: leaving it out makes
+        # mkxp-z use the folder of its own executable, not the game's.
+        folder = json.loads(text)['gameFolder']
+        self.assertTrue(folder.isascii())
+        self.assertEqual(os.path.realpath(os.fsencode(folder)), os.path.realpath(raw))
 
     def test_utf8_game_folder_is_still_written(self):
         game = self.tmp / 'Jogo A\u00e7\u00e3o com espa\u00e7os'

@@ -48,6 +48,7 @@ class Window(QMainWindow):
         self.thumbs = Thumbs(self)
         self.thumbs.changed.connect(self.thumbnail)
         self.games = library.load_index()
+        self.synced = library.snapshot(self.games)
         self.shelf, self.engine = "all", ""
         self.running = None
         self.task = None
@@ -463,7 +464,9 @@ class Window(QMainWindow):
             self.error(path)
 
     def persist(self):
-        library.save_index(self.games)
+        # Merge with the file instead of overwriting it: `rpgl run` may have
+        # recorded plays while this window was open.
+        library.persist(self.games, self.synced)
         self.refresh()
 
     def favorite(self):
@@ -622,7 +625,10 @@ class Window(QMainWindow):
         if folder:
             if folder not in self.cfg["library_paths"]:
                 self.cfg["library_paths"].append(folder)
-                config.save(self.cfg)
+                try:
+                    config.save(self.cfg)
+                except OSError as exc:
+                    self.error(str(exc))
             self.rescan()
 
     def dragEnterEvent(self, e):

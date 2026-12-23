@@ -77,3 +77,7 @@ Only two things are written: the mpv key-binding files and downloaded archives, 
 - If the launcher is killed with `SIGKILL` while a video plays, the frozen game stays stopped; `kill -CONT <pid>` or closing it fixes that. `SIGTERM`, `SIGHUP` and Ctrl+C resume the game first.
 - With the Flatpak Player the bridge signals the whole process tree seen from the host; this has not been verified on a real Flatpak.
 - AVI/MPG files that mpv itself cannot open are skipped like before.
+
+## If the launcher dies during a cutscene
+
+While the game is frozen, a small guard process (its own session) holds the list of frozen processes and a pipe to the launcher. If the launcher is killed (SIGKILL, crash) the pipe closes and the guard sends SIGCONT to the processes that are still the same stopped ones. If the guard cannot start, the log contains the `kill -CONT <pids>` command. A launcher stopped together with its whole cgroup (for example a terminal scope being killed) takes the guard with it; run the `kill -CONT` command by hand in that case.

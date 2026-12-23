@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "rpgl: python3 not found. Install it first: sudo pacman -S python" >&2
+    exit 127
+fi
 exec env PYTHONPATH="$HERE${PYTHONPATH:+:$PYTHONPATH}" python3 -m rpglaunch "$@"

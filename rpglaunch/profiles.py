@@ -19,22 +19,32 @@ def apply(cfg, gid):
 
 
 def check(cfg):
+    for gid, values in cfg['profiles'].items():
+        try:
+            _check_one(cfg, gid, values)
+        except ValueError as exc:
+            raise ValueError(f'profiles.{gid}: {exc}') from None
+
+
+def _check_one(cfg, gid, values):
     import re
     import shlex
-    for gid, values in cfg['profiles'].items():
-        if not isinstance(values, dict):
-            raise ValueError(gid)
-        for key in ('mkxp','audio','easyrpg','cheats'):
-            config.validate(values.get(key,{}),config.DEFAULTS[key])
-        config.cheats.validate(apply(cfg, gid)['cheats'])
-        for key in ('runner','soundfont','args'):
-            if not isinstance(values.get(key,''),str):
-                raise ValueError(f'{gid}: {key}')
+    if not isinstance(values, dict):
+        raise ValueError('expected a JSON object')
+    for key in ('mkxp','audio','easyrpg','cheats'):
+        config.validate(values.get(key,{}),config.DEFAULTS[key],key + '.')
+    config.cheats.validate(apply(cfg, gid)['cheats'])
+    for key in ('runner','soundfont','args'):
+        if not isinstance(values.get(key,''),str):
+            raise ValueError(f'{key} must be text')
+    try:
         shlex.split(values.get('args',''))
-        env = values.get('env',{})
-        if not isinstance(env,dict) or not all(re.fullmatch('[A-Za-z_][A-Za-z_0-9]*',k)
-                and isinstance(v,str) for k,v in env.items()):
-            raise ValueError(f'{gid}: env')
+    except ValueError as exc:
+        raise ValueError(f'args: {exc} (quote characters must be closed)') from None
+    env = values.get('env',{})
+    if not isinstance(env,dict) or not all(re.fullmatch('[A-Za-z_][A-Za-z_0-9]*',k)
+            and isinstance(v,str) for k,v in env.items()):
+        raise ValueError('env must map variable names (letters, digits, _) to text')
 
 
 def selected(cfg, game):

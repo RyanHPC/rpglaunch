@@ -34,6 +34,7 @@ import re
 import shutil
 import signal
 import subprocess
+import sys
 import tarfile
 import tempfile
 import threading
@@ -191,13 +192,23 @@ def find_external_player(cfg):
 
 
 def _input_conf(allow_skip):
-    """mpv key bindings written to the cache. Skip: Esc, Enter or q."""
+    """mpv key bindings written to the cache. Skip: Esc, Enter or q.
+
+    The file is shared by every cutscene and by games running at the same
+    time, and mpv reads it at startup. It is replaced atomically, never
+    truncated in place: a player starting halfway through a rewrite would
+    otherwise read an empty file and have no key to leave the video with.
+    """
     cache_dir().mkdir(parents=True, exist_ok=True)
     conf = cache_dir() / ("input-skip.conf" if allow_skip else "input-noskip.conf")
     text = ("ESC quit\nENTER quit\nKP_ENTER quit\nq quit\nSPACE cycle pause\n"
-            if allow_skip else "")
-    if not conf.exists() or conf.read_text(encoding="utf-8") != text:
-        conf.write_text(text, encoding="utf-8")
+            if allow_skip else "").encode("utf-8")
+    try:
+        current = conf.read_bytes()
+    except OSError:
+        current = None  # absent, or unreadable: write it again
+    if current != text:
+        config.atomic(conf, text)
     return conf
 
 
@@ -238,7 +249,12 @@ def play_file(player, movie, cfg, popen=subprocess.Popen):
     timeout = int(_settings(cfg).get("timeout", 7200))
     started = time.monotonic()
     try:
-        proc = popen(build_command(player, movie, cfg), stdin=subprocess.DEVNULL,
+        command = build_command(player, movie, cfg)
+    except OSError as exc:
+        return PlayResult(False, None, 0.0,
+                          f"could not write the {player.kind} key file in {cache_dir()}: {exc}")
+    try:
+        proc = popen(command, stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     except OSError as exc:
         return PlayResult(False, None, 0.0, f"could not start {player.kind}: {exc}")
@@ -398,6 +414,96 @@ def process_tree(pid, proc_root="/proc"):
     return order
 
 
+# Runs in a separate process (own session) while the game is frozen. It reads
+# a pipe whose write end only the launcher holds: "done" means the game was
+# resumed normally; end-of-file without it means the launcher died (SIGKILL,
+# crash, power of a thread-only GUI) and the game must not stay stopped.
+# Each entry is "pid:starttime"; a pid is only continued when it is still the
+# same stopped process, so a recycled pid is never touched.
+_THAW_GUARD = r"""
+import os, signal, sys
+fd, entries = int(sys.argv[1]), sys.argv[2:]
+seen = b""
+while True:
+    try:
+        chunk = os.read(fd, 64)
+    except InterruptedError:
+        continue
+    except OSError:
+        break
+    if not chunk:
+        break
+    seen += chunk
+    if b"done" in seen:
+        sys.exit(0)
+def state(pid):
+    try:
+        with open("/proc/%d/stat" % pid, "rb") as fh:
+            tail = fh.read().decode("utf-8", "replace").rpartition(")")[2].split()
+        return tail[0], tail[19]
+    except (OSError, IndexError):
+        return None, None
+for item in entries:
+    pid, _, start = item.partition(":")
+    pid = int(pid)
+    st, started = state(pid)
+    if st is None or (start and started != start) or st not in "Tt":
+        continue
+    try:
+        os.kill(pid, signal.SIGCONT)
+    except OSError:
+        pass
+"""
+
+
+def _start_time(pid, proc_root="/proc"):
+    """Field 22 of /proc/<pid>/stat (clock ticks since boot), or ""."""
+    try:
+        with open(os.path.join(proc_root, str(pid), "stat"), "rb") as fh:
+            return fh.read().decode("utf-8", "replace").rpartition(")")[2].split()[19]
+    except (OSError, IndexError):
+        return ""
+
+
+class ThawGuard:
+    """Resumes `pids` if this process dies before `release()` is called."""
+
+    def __init__(self, pids, start_time=_start_time):
+        self.pipe = None
+        self.proc = None
+        read, write = os.pipe()
+        try:
+            self.proc = subprocess.Popen(
+                [sys.executable or "python3", "-c", _THAW_GUARD, str(read)]
+                + [f"{p}:{start_time(p)}" for p in pids],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, pass_fds=(read,),
+                start_new_session=True, close_fds=True)
+            self.pipe = write
+        except OSError:
+            os.close(write)
+            raise
+        finally:
+            os.close(read)
+
+    def release(self):
+        """The game was resumed: let the guard exit without signalling."""
+        pipe, self.pipe = self.pipe, None
+        if pipe is not None:
+            try:
+                os.write(pipe, b"done")
+            except OSError:
+                pass
+            os.close(pipe)
+        proc, self.proc = self.proc, None
+        if proc is not None:
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+
+
 class _Terminated(BaseException):
     """Raised by the temporary SIGTERM/SIGHUP handler while a movie plays."""
 
@@ -406,7 +512,9 @@ class Bridge:
     """Plays a cutscene when the Player reports a Play Movie command."""
 
     def __init__(self, game_root, cfg, player, log, gid="", kill=os.kill,
-                 tree=process_tree, popen=subprocess.Popen):
+                 tree=process_tree, popen=subprocess.Popen, make_guard=ThawGuard):
+        self.make_guard = make_guard
+        self.guard = None
         self.cfg = cfg
         self.player = player
         self.log = log
@@ -466,6 +574,15 @@ class Bridge:
         if not self._alive():
             return
         self.frozen = self.tree(self.proc.pid)
+        try:
+            # Before the first SIGSTOP: a launcher killed from now on can no
+            # longer leave the game frozen for good.
+            self.guard = self.make_guard(self.frozen)
+        except (OSError, ValueError) as exc:
+            self.guard = None
+            self.log(f"[{self.gid}] movie: cannot start the resume guard ({exc}); "
+                     "if the launcher is killed during the cutscene, run: kill -CONT "
+                     + " ".join(map(str, self.frozen)))
         for pid in self.frozen:
             self._signal(pid, signal.SIGSTOP)
 
@@ -476,6 +593,9 @@ class Bridge:
         for pid in dict.fromkeys(self.frozen + extra):
             self._signal(pid, signal.SIGCONT)
         self.frozen = []
+        guard, self.guard = self.guard, None
+        if guard is not None:
+            guard.release()
 
     def _signal(self, pid, sig):
         try:

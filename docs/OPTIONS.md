@@ -17,7 +17,7 @@ The [configuration module](../rpglaunch/config.py) defines types, ranges and sav
 
 - `library_paths`: list of roots, initially `~/Games/RPG` expanded to an absolute path. `scan_max_depth`: 4 (0–64).
 - `ui`: `language` is `en` or optional `pt-BR`. `theme` accepts `dark`, `light`, `system` or `contrast`; `accent` retains `amber` and `mint`. `density` is `normal` or `compact`. `view` accepts `grid` or `list`; `order` accepts `name`, `recent`, `plays`, `engine` or `added`. `cover_w` and `cover_h` default to 180 and 240. `maximized` and `reduce_motion` start false. `remove` defaults to `ignore`. `shortcuts` maps action names to single strokes.
-- `runner_paths`: executable overrides for `easyrpg`, `mkxpz`, `nwjs`, `nwjs_mv`, `wine`, `ffmpeg`, `ffprobe`. Empty entries use discovery. `mkxpz_urls`, `nwjs_version` and optional `nwjs_mv_version` affect downloads, not existing binaries.
+- `runner_paths`: executable overrides for `easyrpg`, `mkxpz`, `nwjs`, `nwjs_mv`, `wine`, `ffmpeg`, `ffprobe`. Empty entries use discovery. `mkxpz_urls`, `nwjs_version` and `nwjs_mv_version` (release numbers such as `0.120.0`) choose which NW.js is downloaded and, when several releases are installed under `runners/nwjs*/`, which one is used; `doctor` warns when the installed release differs. A path set in `runner_paths` always wins.
 - `preferred`: engine keys `rm2k`, `rm2k3`, `rmxp`, `rmvx`, `rmvxace`, `rmmv`, `rmmz`. Empty preferences leave selection automatic.
 - `easyrpg`: `backend` defaults to `auto`, `encoding` to empty. `warn_formats` and `fix_asset_names` default to true. See [Flatpak paths](EASYRPG_FLATPAK.md).
 - `wine`: `enabled` and `esync` start true. `prefix` defaults to the data directory's `wineprefix` (an empty value also means the default); `locale` starts empty.
@@ -43,3 +43,13 @@ Get the exact game ID from `./rpgl list --json`. Merge this fragment into the ex
 ```
 
 [Profiles](../rpglaunch/profiles.py) overlay `audio`, `mkxp`, `easyrpg` and `cheats`. They can set `soundfont`, `runner`, an `args` string split with shell quoting rules, and `env` as string pairs. A profile runner takes precedence over the library override, then the engine preference. An explicit empty profile runner requests automatic selection. Remove an override to inherit again. Only use trusted arguments and environment variables.
+
+## Messages and unknown settings
+
+- A rejected `config.json` is never used partially: the built-in defaults apply for that run, the message names the setting (`video.volume`), the value and the rule, and the original is kept as `config.rejected-<hash>.json` next to it.
+- Settings RPGLaunch does not know in `audio`, `easyrpg`, `movies`, `wine`, `casefix`, `runner_paths`, `video` and at the top level are reported with a suggestion (`did you mean 'scan_max_depth'?`) and ignored. Keys starting with `_`, `$` or `//` are treated as comments.
+- A damaged `library.json` is copied to `library.damaged-<hash>.json` before anything can overwrite it.
+- The launcher log (`~/.local/state/rpglaunch/rpglaunch.log`) is rotated at 5 MiB to `rpglaunch.log.1`.
+- `RPGL_DEBUG=1` shows Python tracebacks instead of the one-line error messages.
+
+Exit codes: 0 success, 1 failure, 2 invalid arguments or paths, 130 interrupted (Ctrl+C), 141 output pipe closed.

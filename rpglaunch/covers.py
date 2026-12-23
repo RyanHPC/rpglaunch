@@ -156,7 +156,7 @@ def extract(game_path, engine, gid, refresh=False):
                 alt = config.COVER_DIR / f"{gid}{ext}"
                 config.atomic(alt, c.read_bytes())
                 return alt
-        except OSError:
-            continue
+        except (OSError, ValueError, struct.error, zlib.error):
+            continue  # unreadable or damaged image: try the next candidate
     config.atomic(out, placeholder(Path(game_path).name))
     return out

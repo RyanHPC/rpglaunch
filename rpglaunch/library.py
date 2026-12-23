@@ -114,32 +114,60 @@ def scan(cfg, visit=None):
     return out
 
 
+def _keep_damaged(path, reasons):
+    """Copy a library file that was only partly understood, once per distinct
+    content, so the next save cannot destroy what could not be read. Returns
+    the copy's name, or "" when it could not be made (never raises)."""
+    try:
+        raw = path.read_bytes()
+        copy = path.with_name(
+            f'{path.stem}.damaged-{hashlib.sha1(raw).hexdigest()[:10]}{path.suffix}')
+        if not copy.exists():
+            config.atomic(copy, raw)
+        return copy.name
+    except OSError:
+        return ""
+
+
 def read_rows(path):
     if not path.exists():
         return []
     games = {}
+    problems = []
     try:
         rows = json.loads(path.read_text(
             encoding='utf-8', errors='surrogateescape'))['games']
         if not isinstance(rows, list):
-            raise ValueError('games')
+            raise ValueError("'games' must be a list")
         for row in rows:
             try:
+                if not isinstance(row, dict):
+                    raise ValueError('it is not a JSON object')
+                missing = [k for k in ('gid', 'path', 'name', 'engine') if k not in row]
+                if missing:
+                    raise ValueError('missing ' + ', '.join(missing))
                 g = Game.from_dict(row)
                 for k, spec in Game.__dataclass_fields__.items():
                     value = getattr(g, k)
                     if spec.type is float:
                         if not isinstance(value, (int, float)) or not 0 <= value < 253402300800:
-                            raise ValueError(k)
+                            raise ValueError(f'invalid {k}')
                     elif not isinstance(value, spec.type):
-                        raise ValueError(k)
+                        raise ValueError(f'invalid {k}')
                 if not g.gid or '/' in g.gid or not g.path or chr(0) in g.path:
                     raise ValueError('invalid identity')
                 games[g.gid] = g
             except (ValueError, TypeError, AttributeError) as exc:
-                config.warn(path, exc)
+                problems.append(f'a game entry was skipped ({exc})')
+    except PermissionError as exc:
+        problems.append(f'cannot be read ({exc.strerror}); check its permissions')
     except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
-        config.warn(path, exc)
+        problems.append(f'is not a valid game index ({type(exc).__name__}: {exc})')
+    if problems:
+        kept = _keep_damaged(path, problems)
+        note = (f'; the original was kept as {kept}' if kept else '')
+        for message in problems:
+            config.warn(path, message + note)
     return list(games.values())
 
 
@@ -194,6 +222,63 @@ def record_run(game):
         else:
             rows.append(game)
         save_index(rows)
+    finally:
+        if handle is not None:
+            handle.close()
+
+
+def snapshot(games):
+    """What `persist` compares against: every game as last read or written."""
+    return {g.gid: g.to_dict() for g in games}
+
+
+def _index_lock():
+    """Open the shared lock file, or None when it cannot be (no folder yet,
+    no permission): the atomic write still keeps the index consistent."""
+    try:
+        handle = config.LIBRARY_FILE.with_name('library.lock').open('a')
+    except OSError:
+        return None
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+    except OSError:
+        handle.close()
+        return None
+    return handle
+
+
+def persist(games, base):
+    """Save a list kept in memory for a long time without erasing what other
+    processes wrote meanwhile (`rpgl run` records, `rpgl set-runner`, a scan).
+
+    `base` is the snapshot taken when `games` was last synchronised with the
+    file. Under the lock the file is read again and, per game and per field,
+    what this process changed (value differs from `base`) wins, anything else
+    is taken from the file. Games that appeared in the file since the last
+    sync are added to `games` in place; games absent from `games` but present
+    in `base` were removed here and stay removed. `games` and `base` are
+    updated in place and `games` is returned.
+    """
+    handle = _index_lock()
+    try:
+        disk = {g.gid: g for g in load_index()}
+        mine = {g.gid for g in games}
+        for g in games:
+            theirs = disk.get(g.gid)
+            before = base.get(g.gid)
+            if theirs is None or before is None:
+                continue
+            now = g.to_dict()
+            for name, value in theirs.to_dict().items():
+                if now.get(name) == before.get(name) and value != now.get(name):
+                    setattr(g, name, getattr(theirs, name))
+        for gid, theirs in disk.items():
+            if gid not in mine and gid not in base:
+                games.append(theirs)
+        save_index(games)
+        base.clear()
+        base.update(snapshot(games))
+        return games
     finally:
         if handle is not None:
             handle.close()

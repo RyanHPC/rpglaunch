@@ -2,6 +2,7 @@
 import http.client
 import lzma
 import os
+import re
 import shutil
 import tarfile
 import tempfile
@@ -44,9 +45,58 @@ MANAGED_DIRS = frozenset({"easyrpg-video"})
 STALE_PART_SECONDS = 3600
 
 
-def _scan_runner_dir(kind):
+# `cfg` key and default of the NW.js release each managed slot should hold.
+VERSION_KEY = {"nwjs": ("nwjs_version", "0.120.0"),
+               "nwjs_mv": ("nwjs_mv_version", "0.29.4")}
+
+
+def wanted_version(kind, cfg):
+    """The NW.js release configured for `kind`, or "" for other runners."""
+    if kind not in VERSION_KEY:
+        return ""
+    key, default = VERSION_KEY[kind]
+    value = (cfg or {}).get(key, default)
+    return value if isinstance(value, str) and value else default
+
+
+def _tagged(path, version):
+    """True when a folder of `path` carries the release number, as the
+    official archives do (nwjs-v0.120.0-linux-x64)."""
+    needle = re.compile(r"(?<![\d.])v?" + re.escape(version) + r"(?![\d.])")
+    return any(needle.search(part) for part in Path(path).parts[-4:])
+
+
+def installed_version(path):
+    """Release number found in the folders of an installed NW.js, or ""."""
+    for part in reversed(Path(path).parts[-4:]):
+        m = re.search(r"(?<![\d.])v?(\d+\.\d+\.\d+)(?![\d.])", part)
+        if m:
+            return m.group(1)
+    return ""
+
+
+def version_note(kind, path, cfg):
+    """Explains an installed NW.js that is not the configured release, or ""
+    when it matches, cannot be told apart, or was chosen by hand."""
+    wanted = wanted_version(kind, cfg)
+    if not wanted or not path:
+        return ""
+    manual = ((cfg or {}).get("runner_paths") or {}).get(kind, "")
+    if manual and Path(manual).expanduser().absolute() == Path(path):
+        return ""
+    found = installed_version(path)
+    if not found or found == wanted:
+        return ""
+    return (f"{kind} {found} is installed at {path}, but {VERSION_KEY[kind][0]} is "
+            f"{wanted}: run './rpgl doctor --net' to download {wanted}, or set "
+            f"{VERSION_KEY[kind][0]} to {found}")
+
+
+def _scan_runner_dir(kind, cfg=None):
     """Searches for the binary inside RUNNER_DIR, including subfolders
-    with versioned names (mkxp-z-2.4.0-linux-x86_64/mkxp-z)."""
+    with versioned names (mkxp-z-2.4.0-linux-x86_64/mkxp-z). With two NW.js
+    releases installed, the one named by `nwjs_version` / `nwjs_mv_version`
+    wins; otherwise the choice used to depend on the folder names only."""
     names = {n.lower() for n in SEARCH.get(kind, [])}
     sub = SCAN_SUBDIR.get(kind, "")
     base = config.RUNNER_DIR / sub if sub else config.RUNNER_DIR
@@ -66,7 +116,10 @@ def _scan_runner_dir(kind):
                 p = Path(dirpath) / name
                 if p.is_file() and os.access(p, os.X_OK):
                     hits.append(p)
-    return sorted(hits, key=lambda p: (len(p.parts), str(p)))[0] if hits else None
+    wanted = wanted_version(kind, cfg)
+    return sorted(hits, key=lambda p: (
+        bool(wanted) and not _tagged(p.relative_to(base).parent, wanted),
+        len(p.parts), str(p)))[0] if hits else None
 
 
 def which(kind, cfg=None):
@@ -75,10 +128,14 @@ def which(kind, cfg=None):
         p = Path(manual).expanduser().absolute()
         if p.is_file() and os.access(p, os.X_OK):
             return p
+    wanted = wanted_version(kind, cfg)
+    found = _scan_runner_dir(kind, cfg) if wanted else None
+    if found and _tagged(Path(found).parent, wanted):
+        return found  # the configured release beats an unversioned binary
     for hint in BUNDLED.get(kind, []):
         if hint.is_file() and os.access(hint, os.X_OK):
             return hint
-    found = _scan_runner_dir(kind)
+    found = found or _scan_runner_dir(kind, cfg)
     if found:
         return found
     if kind in NO_SYSTEM:
@@ -166,20 +223,22 @@ def safe_extract(archive, dest):
         raise tarfile.ReadError(f"truncated or corrupt archive: {exc}") from exc
 
 
-def _extract(archive, target, exe_names):
+def _extract(archive, target, exe_names, version=""):
     try:
         safe_extract(archive, Path(target))
     except (tarfile.TarError, OSError, ValueError):
         return None
     for name in exe_names:
-        for f in target.rglob(name):
-            if f.is_file():
-                f.chmod(0o755)
-                return f
+        hits = sorted((f for f in target.rglob(name) if f.is_file()),
+                      key=lambda f: (bool(version) and not _tagged(f.relative_to(target).parent, version),
+                                     len(f.parts), str(f)))
+        if hits:
+            hits[0].chmod(0o755)
+            return hits[0]
     return None
 
 
-def _install(url, target, exe_names):
+def _install(url, target, exe_names, version=""):
     """Extract the cached archive, downloading it first when it is absent.
 
     An archive that cannot be extracted is truncated or corrupt: the remains
@@ -192,12 +251,12 @@ def _install(url, target, exe_names):
     cached = arc.exists()
     if not cached and not _download(url, arc):
         return None
-    got = _extract(arc, target, exe_names)
+    got = _extract(arc, target, exe_names, version)
     if got:
         return got
     arc.unlink(missing_ok=True)
     if cached and _download(url, arc):
-        got = _extract(arc, target, exe_names)
+        got = _extract(arc, target, exe_names, version)
         if got:
             return got
         arc.unlink(missing_ok=True)
@@ -216,22 +275,22 @@ def fetch_mkxpz(cfg):
 
 
 def fetch_nwjs(cfg):
-    v = cfg.get("nwjs_version", "0.120.0")
+    v = wanted_version("nwjs", cfg)
     url = f"https://dl.nwjs.io/v{v}/nwjs-v{v}-linux-x64.tar.gz"
     config.ensure_dirs()
     target = config.RUNNER_DIR / "nwjs"
     target.mkdir(parents=True, exist_ok=True)
-    return _install(url, target, ("nw",))
+    return _install(url, target, ("nw",), v)
 
 
 def fetch_nwjs_mv(cfg):
     """MV-era NW.js. Version 0.29.4 was measured with Dearest Lucy (MV 1.6.1)."""
-    v = cfg.get("nwjs_mv_version", "0.29.4")
+    v = wanted_version("nwjs_mv", cfg)
     url = f"https://dl.nwjs.io/v{v}/nwjs-v{v}-linux-x64.tar.gz"
     config.ensure_dirs()
     target = config.RUNNER_DIR / "nwjs-mv"
     target.mkdir(parents=True, exist_ok=True)
-    return _install(url, target, ("nw",))
+    return _install(url, target, ("nw",), v)
 
 
 def rtp_dirs():

@@ -2,6 +2,7 @@
 import subprocess
 import fcntl
 import os
+import sys
 import tempfile
 import shutil
 import time
@@ -11,13 +12,38 @@ from . import easy_backend
 from . import audio, casefix, config, detect, provision, runners, video
 
 
+LOG_LIMIT = 5 * 1024 * 1024
+
+
+def _rotate_log(path, limit=LOG_LIMIT):
+    """Keep one previous generation (`rpglaunch.log.1`) so the log cannot
+    grow for ever. A failure to rotate is not fatal: the log just keeps growing."""
+    try:
+        if path.stat().st_size > limit:
+            os.replace(path, path.with_name(path.name + ".1"))
+    except OSError:
+        pass
+
+
 def _logger():
-    config.ensure_dirs()
-    fh = config.LOG_FILE.open("a", encoding="utf-8")
+    try:
+        config.ensure_dirs()
+        _rotate_log(config.LOG_FILE)
+        fh = config.LOG_FILE.open("a", encoding="utf-8", errors="replace")
+    except OSError as exc:
+        # The game must still start: its output goes nowhere instead of
+        # aborting with a traceback, and the user is told once.
+        print(f"rpgl: warning: cannot write the log {config.LOG_FILE}: "
+              f"{getattr(exc, 'strerror', None) or exc}; this run is not logged",
+              file=sys.stderr)
+        fh = open(os.devnull, "a", encoding="utf-8")
 
     def log(msg):
-        fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}\n")
-        fh.flush()
+        try:
+            fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}\n")
+            fh.flush()
+        except OSError:
+            pass  # disk full: the launch goes on, only the log line is lost
     return log, fh
 
 
@@ -117,6 +143,10 @@ def _supervised(game, cfg, wait):
         avail = _without_unwritable_mkxp(avail, log)
         selected, _ = runners.choose(game.engine, game.has_movies,
                                      game.runner_override, avail)
+        if selected in (runners.NWJS, runners.NWJS_MV):
+            note = provision.version_note(selected, avail.get(selected), cfg)
+            if note:
+                log(f"[{game.gid}] {note}")
         if selected == runners.MKXPZ:
             if not wait:
                 log("mkxp-z needs a supervised process")

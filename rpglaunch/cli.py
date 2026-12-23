@@ -1,7 +1,10 @@
 """Command line interface: rpgl --help"""
 import argparse
+import codecs
 import json
+import os
 import sys
+import warnings
 from pathlib import Path
 
 from . import (__version__, casefix, config, covers, detect, launcher,
@@ -55,7 +58,25 @@ def _select_indexed_game(games, needle):
             print(f"  {candidate.gid}  {candidate.name}")
     else:
         print("game not found:", needle)
+        print("  run './rpgl list' to see the games, or './rpgl scan' to refresh the library")
     return None
+
+
+def _missing_folder(game):
+    """A message when the folder of an indexed game cannot be used, else ""."""
+    path = Path(game.path)
+    try:
+        if not path.is_dir():
+            return (f"the folder of '{game.title}' was not found: {game.path}\n"
+                    "  It was moved or deleted, or its disk is not mounted. Mount the disk, "
+                    "or run './rpgl scan' after moving it, "
+                    "to update the library (saves and settings are not touched).")
+        if not os.access(path, os.R_OK | os.X_OK):
+            return (f"the folder of '{game.title}' cannot be read: {game.path}\n"
+                    "  Check its permissions (for example: chmod -R u+rX <folder>).")
+    except OSError as exc:
+        return f"the folder of '{game.title}' cannot be checked: {game.path}: {exc.strerror or exc}"
+    return ""
 
 
 def cmd_set_runner(args, cfg):
@@ -84,6 +105,13 @@ def cmd_clear_runner(args, cfg):
     return 0
 
 
+def _folder_exists(path):
+    try:
+        return Path(path).is_dir()
+    except OSError:
+        return False
+
+
 def cmd_list(args, cfg, games=None):
     games = games if games is not None else library.load_index()
     if getattr(args, "json", False):
@@ -99,16 +127,38 @@ def cmd_list(args, cfg, games=None):
         conf = "" if g.confidence == "high" else f" [{g.confidence}]"
         override = (f"  override={g.runner_override}"
                     if g.runner_override else "")
+        gone = "  [folder missing]" if not _folder_exists(g.path) else ""
         print(f"{g.gid}  {g.name:<{w}}  "
-              f"{g.label}{conf}{override}{mv}")
+              f"{g.label}{conf}{override}{mv}{gone}")
     return 0
 
 
+def _library_path_problems(cfg):
+    out = []
+    for raw in cfg["library_paths"]:
+        folder = Path(raw).expanduser()
+        try:
+            if not folder.is_dir():
+                out.append(f"library folder not found: {raw} (moved, deleted or disk not "
+                           "mounted); games indexed from it are kept")
+            elif not os.access(folder, os.R_OK | os.X_OK):
+                out.append(f"library folder cannot be read: {raw} (check its permissions); "
+                           "games indexed from it are kept")
+        except OSError as exc:
+            out.append(f"library folder cannot be checked: {raw}: {exc.strerror or exc}")
+    return out
+
+
 def cmd_scan(args, cfg):
+    for problem in _library_path_problems(cfg):
+        print(f"rpgl: warning: {problem}", file=sys.stderr)
     games = library.merge(library.load_index(), library.scan(cfg))
     for g in games:
         if not g.cover and Path(g.path).is_dir():
-            g.cover = str(covers.extract(Path(g.path), g.engine, g.gid))
+            try:
+                g.cover = str(covers.extract(Path(g.path), g.engine, g.gid))
+            except (OSError, ValueError) as exc:
+                print(f"rpgl: warning: no cover for '{g.name}': {exc}", file=sys.stderr)
     library.save_index(games)
     print(f"{len(games)} game(s) indexed, including previous entries; scanned {', '.join(cfg['library_paths'])}")
     return cmd_list(args, cfg, games)
@@ -121,6 +171,15 @@ def cmd_detect(args, cfg):
         Path(args.path), cfg["movies"]["min_bytes"])]
     print(json.dumps(out, indent=2, ensure_ascii=False))
     return 0 if det.ok else 1
+
+
+def runners_note(wanted, cfg):
+    """Why a requested runner will not be used, or "" (see runners.override_problem)."""
+    from . import runners
+    if not wanted:
+        return ""
+    problem = runners.override_problem(wanted, launcher.available_runners(cfg))
+    return f"{problem}; the automatic choice is used" if problem else ""
 
 
 def cmd_run(args, cfg):
@@ -157,6 +216,10 @@ def cmd_run(args, cfg):
         game = _select_indexed_game(games, args.target)
         if game is None:
             return 1
+        problem = _missing_folder(game)
+        if problem:
+            print(f"rpgl: {problem}", file=sys.stderr)
+            return 1
 
     # --runner is a temporary choice for this run only. Permanent
     # overrides are written explicitly by set-runner,
@@ -184,6 +247,11 @@ def cmd_run(args, cfg):
             print(exc, file=sys.stderr)
             return 1
         return 0 if complete else 2
+
+    wanted = args.runner or profiles.selected(cfg, game)
+    note = runners_note(wanted, cfg)
+    if note:
+        print(f"rpgl: warning: {note}", file=sys.stderr)
 
     if getattr(args, "fix_asset_names", False):
         cfg = {**cfg, "easyrpg": {**cfg.get("easyrpg", {}), "fix_asset_names": True}}
@@ -325,7 +393,7 @@ def _doctor_download_missing(rep, cfg):
     missing = [
         (kind, label, fetch)
         for kind, label, fetch in downloads
-        if not rep.get(kind)
+        if not rep.get(kind) or provision.version_note(kind, rep.get(kind), cfg)
     ]
 
     print("Downloads:")
@@ -365,6 +433,10 @@ def cmd_doctor(args, cfg):
         print(f"  {kind:<8} {runner_path or 'missing'}")
         if not runner_path:
             print(f"    fix: {_doctor_runner_fix(kind, cfg)}")
+        else:
+            note = provision.version_note(kind, runner_path, cfg)
+            if note:
+                print(f"    warning: {note}")
 
     print("RTP:")
     for kind, rtp_path in provision.rtp_dirs().items():
@@ -392,6 +464,8 @@ def cmd_doctor(args, cfg):
     print(f"Python:  {sys.version.split()[0]}")
     print(f"Config:  {config.CONFIG_FILE}")
     print(f"Log:     {config.LOG_FILE}")
+    for problem in config.PROBLEMS:
+        print(f"  problem: {problem}")
 
     if args.net:
         _doctor_download_missing(rep, cfg)
@@ -400,8 +474,17 @@ def cmd_doctor(args, cfg):
     return 0
 
 
+def _require_folder(path, what):
+    if not Path(path).is_dir():
+        print(f"rpgl: {what}: '{path}' is not a folder (check the path)", file=sys.stderr)
+        return False
+    return True
+
+
 def cmd_casefix(args, cfg):
     root = Path(args.path)
+    if not _require_folder(root, "casefix"):
+        return 2
     n = casefix.undo(root) if args.undo else casefix.apply(root, print)
     print(f"{n} link(s) {'removed' if args.undo else 'created'}")
     return 0
@@ -413,6 +496,8 @@ def cmd_movies(args, cfg):
         print("In-place restore disabled; original files left untouched.", file=sys.stderr)
         return 2
     else:
+        if not _require_folder(root, "movies"):
+            return 2
         out = movies.normalize(root, cfg, print)
         st = video.status(cfg, provision.report(cfg).get("easyrpg"))
         out["cutscenes"] = {
@@ -458,19 +543,108 @@ def cmd_gui(args, cfg):
     return gui_qt.main(cfg)
 
 
+def _encode_errors(exc):
+    """Error handler for printing: bytes that Python surfaced as lone
+    surrogates (Shift-JIS names) go out unchanged, like `surrogateescape`;
+    any other character the terminal cannot show (a non-UTF-8 locale) becomes
+    a backslash escape instead of raising UnicodeEncodeError."""
+    if not isinstance(exc, UnicodeEncodeError):
+        raise exc
+    out = bytearray()
+    for ch in exc.object[exc.start:exc.end]:
+        code = ord(ch)
+        if 0xDC80 <= code <= 0xDCFF:
+            out.append(code - 0xDC00)
+        else:
+            out += (f"\\x{code:02x}" if code < 0x100 else
+                    f"\\u{code:04x}" if code < 0x10000 else f"\\U{code:08x}").encode("ascii")
+    return bytes(out), exc.end
+
+
+codecs.register_error("rpgl", _encode_errors)
+
+
 def _widen_stdio():
-    """Let game names whose bytes are not valid UTF-8 print instead of
-    raising UnicodeEncodeError on a strict UTF-8 locale. StringIO and other
-    test streams are left alone."""
+    """Let game names whose bytes are not valid UTF-8, and characters the
+    terminal's encoding lacks, print instead of raising UnicodeEncodeError.
+    StringIO and other test streams are left alone."""
     for stream in (sys.stdout, sys.stderr):
         try:
-            stream.reconfigure(errors="surrogateescape")
+            stream.reconfigure(errors="rpgl")
         except (AttributeError, OSError, ValueError):
             pass
 
 
+def _show_warning(message, category, filename, lineno, file=None, line=None):
+    """Show config and library warnings as one plain line, not as a Python
+    `UserWarning` pointing at a source file."""
+    if issubclass(category, UserWarning) and filename.endswith(("config.py", "library.py")):
+        text = f"rpgl: warning: {message}\n"
+    else:
+        text = warnings.formatwarning(message, category, filename, lineno, line)
+    try:
+        (file or sys.stderr).write(text)
+    except (OSError, ValueError):
+        pass
+
+
+def _release_stdout():
+    """stdout was closed by the reader (`rpgl list | head`): point it at
+    /dev/null so the interpreter's final flush does not fail again."""
+    try:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
+def _log_traceback():
+    """Append the traceback of an unexpected error to the log. Returns True
+    when it could be written."""
+    import traceback
+    try:
+        config.STATE_DIR.mkdir(parents=True, exist_ok=True)
+        with config.LOG_FILE.open("a", encoding="utf-8", errors="replace") as fh:
+            fh.write(traceback.format_exc())
+        return True
+    except OSError:
+        return False
+
+
 def main(argv=None):
+    """Run a command. Never ends with a raw traceback: Ctrl+C, a closed pipe,
+    a file the user cannot access and unexpected errors each get one message
+    and an exit code (130, 141, 1, 1). RPGL_DEBUG=1 restores tracebacks."""
     _widen_stdio()
+    previous = warnings.showwarning
+    warnings.showwarning = _show_warning
+    try:
+        code = _main(argv)
+        sys.stdout.flush()
+        return code
+    except KeyboardInterrupt:
+        print("\nrpgl: interrupted", file=sys.stderr)
+        return 130
+    except BrokenPipeError:
+        _release_stdout()
+        return 141
+    except Exception as exc:
+        if os.environ.get("RPGL_DEBUG"):
+            raise
+        if isinstance(exc, OSError):
+            where = (f" ({exc.filename})"
+                     if exc.filename and str(exc.filename) not in str(exc) else "")
+            print(f"rpgl: error: {exc}{where}", file=sys.stderr)
+        else:
+            print(f"rpgl: unexpected error: {type(exc).__name__}: {exc}", file=sys.stderr)
+            logged = _log_traceback()
+            print("  This looks like a bug. " + (f"Details were added to {config.LOG_FILE}."
+                  if logged else "Run with RPGL_DEBUG=1 for details."), file=sys.stderr)
+        return 1
+    finally:
+        warnings.showwarning = previous
+
+
+def _main(argv=None):
     cfg = config.load()
     p = argparse.ArgumentParser(prog="rpgl",
                                 description="RPG Maker launcher for Linux")

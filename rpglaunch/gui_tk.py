@@ -10,6 +10,7 @@ from . import config, launcher, library
 
 def main(cfg):
     games = library.load_index()
+    synced = library.snapshot(games)
     root = tk.Tk()
     root.title("RPGLaunch (simple mode)")
     if config.PROBLEMS:
@@ -63,7 +64,7 @@ def main(cfg):
 
         def finished(code):
             running.discard(g.gid)
-            library.save_index(games)
+            library.persist(games, synced)
             if code:
                 root.after(
                     0,
@@ -113,7 +114,7 @@ def main(cfg):
                 messagebox.showwarning("RPGLaunch", f"{result}\nLog: {config.LOG_FILE}")
             elif not stop.is_set():
                 games = library.merge(games, result)
-                library.save_index(games)
+                library.persist(games, synced)
                 fill()
 
         def scan():

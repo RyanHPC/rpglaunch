@@ -2,6 +2,13 @@
 # Dependencies for Garuda/Arch. Compiles nothing.
 set -euo pipefail
 
+if ! command -v pacman >/dev/null 2>&1; then
+    echo "!! pacman not found: this script is for Arch/Garuda." >&2
+    echo "   Install the equivalents of: python pyside6 tk wine winetricks ffmpeg" >&2
+    echo "   gst-plugins-* with your distribution's package manager, then run ./rpgl doctor." >&2
+    exit 1
+fi
+
 echo "== pacman (official repositories) =="
 sudo pacman -S --needed python pyside6 tk wine wine-gecko wine-mono \
     winetricks ffmpeg gst-plugins-base gst-plugins-good gst-plugins-bad \

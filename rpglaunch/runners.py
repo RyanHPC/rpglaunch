@@ -33,8 +33,31 @@ class Plan:
         return {k: v for k, v in self.env.items() if os.environ.get(k) != v}
 
 
+def override_problem(override, available):
+    """Why a runner requested by the user (profile, `set-runner`, `--runner`,
+    `preferred`) cannot be used, or "" when it is usable or nothing was
+    requested. Pure function."""
+    if not override:
+        return ""
+    if not isinstance(override, str) or override not in RUNNER_LABEL:
+        return (f"{override!r} is not a runner name (valid: "
+                f"{', '.join(RUNNER_LABEL)})")
+    if available.get(override):
+        return ""
+    return (f"runner '{override}' ({RUNNER_LABEL[override]}) was requested but is "
+            "not installed or is disabled; run './rpgl doctor' to see how to "
+            "install it, or './rpgl clear-runner <game>' to stop requesting it")
+
+
 def choose(engine, has_movies, override, available):
-    """Native when possible, Wine last. Pure function."""
+    """Native when possible, Wine last. Pure function.
+
+    A requested runner that cannot be used is not dropped silently: the
+    returned reason starts with the explanation of the automatic fallback."""
+    problem = override_problem(override, available)
+    if problem:
+        runner, why = choose(engine, has_movies, "", available)
+        return runner, f"{problem}; using the automatic choice instead: {why}"
     if override in RUNNER_LABEL and available.get(override):
         return override, f"forced by user: {override}"
 
@@ -185,6 +208,33 @@ def _is_utf8(value):
     return True
 
 
+def _ascii_game_link(folder):
+    """Path of a stable ASCII symbolic link to `folder`, for mkxp-z.
+
+    A folder whose name is not valid UTF-8 (Shift-JIS bytes) cannot be written
+    to mkxp.json, and leaving "gameFolder" out does NOT make mkxp-z use the
+    launcher's working directory: unless it was built with -DWORKDIR_CURRENT,
+    its main() changes into the directory of the executable first (default
+    game root), and Config::read() only changes into the game when "gameFolder"
+    is set (mkxp-z src/main.cpp and src/config.cpp). It would then load the
+    wrong folder. chdir() follows symbolic links, so the link is enough.
+    The link lives in the cache, is named after the game id and is replaced
+    atomically on every launch; the game folder itself is never touched.
+    """
+    from .library import make_gid
+    base = config.CACHE_DIR / "mkxp-games"
+    base.mkdir(parents=True, exist_ok=True)
+    link = base / make_gid(folder)
+    tmp = base / f".{link.name}.{os.getpid()}"
+    tmp.unlink(missing_ok=True)
+    tmp.symlink_to(folder)
+    try:
+        os.replace(tmp, link)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return str(link)
+
+
 def write_mkxp_json(mkxpz_exe, game, engine, cfg):
     """Confirmed by manual testing (2026-12-09): this binary, compiled
     without -DWORKDIR_CURRENT, reads mkxp.json next to itself, not in the
@@ -195,6 +245,8 @@ def write_mkxp_json(mkxpz_exe, game, engine, cfg):
     selected = provision.rtp_dirs().get(engine.removeprefix("rm"))
     rtp = [str(selected)] if selected else []
     folder = str(Path(game).resolve())
+    if not _is_utf8(folder):
+        folder = _ascii_game_link(folder)
     data = {
         "useScriptNames": True,
         "rgssVersion": RGSS_VERSION.get(engine, 0),
@@ -226,10 +278,6 @@ def write_mkxp_json(mkxpz_exe, game, engine, cfg):
     sf = soundfont(cfg)
     if sf:
         data["midiSoundFont"] = sf
-    if not _is_utf8(folder):
-        # A Shift-JIS folder name cannot be written to a UTF-8 JSON file. mkxp-z
-        # defaults to its working directory, which Popen sets from the raw bytes.
-        del data["gameFolder"]
     for key, value in data.items():
         if not _is_utf8(value):
             raise ValueError(f"mkxp.json: {key} is not valid UTF-8 and mkxp-z cannot read it")
