@@ -248,3 +248,24 @@ PT.update({'Game': 'Jogo', 'All': 'Tudo', 'System': 'Sistema',
 
 PT.update({'Local executable or automatic detection': 'Executável local ou detecção automática',
            'ENGINES': 'Engines'})
+
+# Stockbook interface.
+PT.update({
+    'All engines': 'Todas as engines', 'Recent': 'Recentes', 'Playing…': 'Jogando…',
+    'Game actions': 'Ações do jogo', 'Path': 'Pasta', 'Runner': 'Runner', 'Added': 'Adicionado',
+    'Last exit code': 'Código de saída', 'Automatic': 'Automático',
+    'Drop to add this folder': 'Solte para adicionar esta pasta',
+    'RETURNED': 'DEVOLVIDO', 'IN THE MAIL': 'EM VIAGEM',
+    'Album': 'Álbum', 'In game': 'No jogo', 'Media': 'Mídia', 'Engines and runners': 'Engines e runners',
+    'Support': 'Suporte', 'Settings sections': 'Seções das configurações',
+    'Browse…': 'Procurar…',
+})
+HELP.update({
+    'cover_w': ('Largest stamp art width; small windows print smaller stamps.',
+                'Largura máxima da arte no selo; janelas pequenas reduzem.'),
+    'cover_h': ('Largest stamp art height; small windows print smaller stamps.',
+                'Altura máxima da arte no selo; janelas pequenas reduzem.'),
+    'reduce_motion': ('Stop the postmark, stripe and fade animations.',
+                      'Desativa as animações de carimbo, listras e transições.'),
+    'density': ('Space between stamps and controls.', 'Espaço entre selos e controles.'),
+})

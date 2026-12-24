@@ -5,12 +5,17 @@ import json
 import subprocess
 import sys
 from pathlib import Path
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QRect, QSize
+from PySide6.QtGui import QColor, QFontMetrics, QPen
 from PySide6.QtWidgets import (
     QWidget,
     QVBoxLayout,
     QHBoxLayout,
+    QBoxLayout,
+    QStyle,
+    QStyledItemDelegate,
     QScrollArea,
+    QSizePolicy,
     QListWidget,
     QLineEdit,
     QComboBox,
@@ -23,7 +28,8 @@ from PySide6.QtWidgets import (
 )
 from .. import config, detect, provision, runners
 from .dialogs import Sheet, label
-from .widgets import button
+from .desk import Wrap
+from .widgets import button, font
 from .strings import HELP, PT
 
 from .sections import GROUPS, section as classify
@@ -67,6 +73,87 @@ def edit(value, key, T, choices=None):
 from PySide6.QtWidgets import QKeySequenceEdit
 from PySide6.QtGui import QKeySequence
 from .. import shortcuts
+
+
+# Headings of the index of sections, keyed by the first storage group of each cluster.
+CLUSTERS = {'ui': 'Album', 'cheats': 'In game', 'audio': 'Media',
+            'preferred': 'Engines and runners', 'tools': 'Support'}
+
+
+class Index(QStyledItemDelegate):
+    """The numbered table of contents, with a heading above each cluster."""
+
+    def __init__(self, dialog):
+        super().__init__(dialog)
+        self.dialog = dialog
+
+    def heading(self, row):
+        if self.dialog.stacked:
+            return ''
+        return CLUSTERS.get(list(GROUPS.values())[row], '')
+
+    def sizeHint(self, option, index):
+        if self.dialog.stacked:
+            text = index.data()
+            return QSize(QFontMetrics(font('text', 14, True)).horizontalAdvance(text) + 34, 34)
+        return QSize(200, 56 if self.heading(index.row()) else 31)
+
+    def paint(self, p, option, index):
+        theme = self.dialog.paper
+        row, r = index.row(), option.rect
+        p.save()
+        heading = self.heading(row)
+        if heading:
+            p.setFont(font('mono', 11, True))
+            p.setPen(QColor(theme.alert))
+            p.drawText(QRect(r.x() + 6, r.y() + 6, r.width() - 8, 18), Qt.AlignLeft | Qt.AlignBottom,
+                       self.dialog.T(heading).upper())
+            r = r.adjusted(0, 26, 0, 0)
+        r = r.adjusted(1, 1, -3, -1)
+        selected = option.state & QStyle.State_Selected
+        if selected:
+            p.fillRect(r, QColor(theme.accent))
+        elif option.state & QStyle.State_MouseOver:
+            p.fillRect(r, QColor(theme.tint))
+        if selected and option.widget.hasFocus():
+            p.setPen(QPen(QColor(theme.focus), 3))
+            p.drawRect(r.adjusted(1, 1, -2, -2))
+        p.setPen(QColor(theme.on if selected else theme.ink))
+        x = r.x() + 8
+        if not self.dialog.stacked:
+            p.setFont(font('mono', 12, True))
+            p.drawText(QRect(x, r.y(), 24, r.height()), Qt.AlignLeft | Qt.AlignVCenter, f'{row + 1:02d}')
+            x += 26
+        p.setFont(font('text', 14, True))
+        p.drawText(QRect(x, r.y(), r.right() - x - 2, r.height()), Qt.AlignLeft | Qt.AlignVCenter,
+                   p.fontMetrics().elidedText(index.data(), Qt.ElideRight, r.right() - x - 2))
+        p.restore()
+
+
+class Entry(QWidget):
+    """One setting: the text beside its control, or above it when space is short."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName('setting')
+        self.setAttribute(Qt.WA_StyledBackground)
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        self.row = QBoxLayout(QBoxLayout.LeftToRight, self)
+        self.row.setContentsMargins(4, 10, 4, 12)
+        self.row.setSpacing(10)
+        self.info = QVBoxLayout()
+        self.info.setSpacing(2)
+        self.row.addLayout(self.info, 1)
+        self.controls = QHBoxLayout()
+        self.controls.setSpacing(8)
+        self.row.addLayout(self.controls)
+
+    def resizeEvent(self, event):
+        narrow = event.size().width() < 520
+        direction = QBoxLayout.TopToBottom if narrow else QBoxLayout.LeftToRight
+        if self.row.direction() != direction:
+            self.row.setDirection(direction)
+        super().resizeEvent(event)
 
 
 class Capture(QKeySequenceEdit):
@@ -114,32 +201,35 @@ class Capture(QKeySequenceEdit):
 
 class Settings(Sheet):
     def __init__(self, w):
-        super().__init__(w, "Settings", 1000, 700)
+        super().__init__(w, "Settings", 1060, 760)
         self.w = w
+        self.stacked = False
         self.draft = copy.deepcopy(w.cfg)
         self.editors = {}
         self.search = QLineEdit()
         self.search.setPlaceholderText(self.T("Search settings…"))
+        self.search.setAccessibleName(self.T("Search settings…"))
         self.body.addWidget(self.search)
-        row = QVBoxLayout()
-        self.body.addLayout(row, 1)
+        self.split = QBoxLayout(QBoxLayout.LeftToRight)
+        self.split.setSpacing(16)
+        self.body.addLayout(self.split, 1)
         self.nav = QListWidget()
         self.nav.setObjectName('categories')
-        from PySide6.QtCore import QSize
-        self.nav.setFlow(QListWidget.LeftToRight)
-        self.nav.setWrapping(True)
-        self.nav.setResizeMode(QListWidget.Adjust)
-        self.nav.setGridSize(QSize(183, 38))
-        self.nav.setFixedHeight(132)
+        self.nav.setAccessibleName(self.T('Settings sections'))
+        self.nav.setMouseTracking(True)
+        self.nav.setItemDelegate(Index(self))
+        self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.nav.addItems([self.T(k) for k in GROUPS])
-        row.addWidget(self.nav)
+        self.split.addWidget(self.nav)
         content = QVBoxLayout()
-        row.addLayout(content,1)
+        self.split.addLayout(content, 1)
         self.sectionTitle = label('', 'brand')
         content.addWidget(self.sectionTitle)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
-        content.addWidget(self.scroll)
+        self.scroll.setFocusPolicy(Qt.NoFocus)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        content.addWidget(self.scroll, 1)
         self.nav.setCurrentRow(0)
         self.nav.currentRowChanged.connect(self.navigate)
         self.search.setClearButtonEnabled(True)
@@ -150,10 +240,41 @@ class Settings(Sheet):
         footer.insertWidget(0, self.resetSection)
         self.filter()
         footer.insertWidget(1, button(self.T("Reset all"), self.reset_all))
+        self.arrange()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, 'nav'):
+            self.arrange()
+
+    def arrange(self):
+        """Index beside the form on wide windows, as wrapped labels above it otherwise."""
+        self.stacked = self.width() < 720
+        nav = self.nav
+        nav.setFlow(QListWidget.LeftToRight if self.stacked else QListWidget.TopToBottom)
+        nav.setWrapping(self.stacked)
+        nav.setResizeMode(QListWidget.Adjust)
+        self.split.setDirection(QBoxLayout.TopToBottom if self.stacked else QBoxLayout.LeftToRight)
+        if self.stacked:
+            nav.setMinimumWidth(0)
+            nav.setMaximumWidth(16777215)
+            nav.doItemsLayout()
+            bottom = max(nav.visualItemRect(nav.item(i)).bottom() for i in range(nav.count()))
+            # On short windows the index scrolls so that the form keeps its room.
+            nav.setFixedHeight(max(40, min(bottom + 8, self.height() // 4)))
+        else:
+            nav.setMinimumHeight(0)
+            nav.setMaximumHeight(16777215)
+            nav.setFixedWidth(230)
+            nav.doItemsLayout()
+        if nav.currentItem():
+            nav.scrollToItem(nav.currentItem())
 
     def populate(self):
         widget = QWidget()
         self.layoutRows = QVBoxLayout(widget)
+        self.layoutRows.setSpacing(0)
+        self.layoutRows.setContentsMargins(0, 0, 8, 0)
         self.rows = []
         self.editors.clear()
         self.scroll.setWidget(widget)
@@ -237,12 +358,11 @@ class Settings(Sheet):
             changed = ed.keySequenceChanged
         else:
             ed, get, put, changed = edit(d[k], k, self.T, choices)
-        box = QWidget()
-        box.setObjectName("setting")
-        row = QHBoxLayout(box)
-        info = QVBoxLayout()
-        row.addLayout(info, 1)
+        box = Entry()
+        row, info = box.controls, box.info
         heading = label(name)
+        heading.setWordWrap(True)
+        heading.setFont(font('text', 15, True))
         info.addWidget(heading)
         hint = HELP.get(k, HELP.get("runner") if path == "preferred" else None)
         detail = (
@@ -270,7 +390,8 @@ class Settings(Sheet):
         note.setWordWrap(True)
         info.addWidget(note)
         self.editors[path, k] = ed
-        ed.setMinimumWidth(60 if type(default) is bool else 168)
+        ed.setMinimumWidth(60 if type(default) is bool else 150)
+        ed.setMaximumWidth(260)
         ed.setAccessibleName(name)
         row.addWidget(ed)
         if path=='cheats' and k in config.cheats.HOTKEYS:
@@ -280,7 +401,10 @@ class Settings(Sheet):
             d[k] = get()
             if path=='ui' and k in ('accent','theme','density') and self.isVisible():
                 from .widgets import Theme
-                self.setStyleSheet(Theme(self.draft['ui']).css())
+                self.paper = Theme(self.draft['ui'])
+                self.setStyleSheet(self.paper.css())
+                self.setPalette(self.paper.palette())
+                self.update()
             heading.setText(
                 name + ("   • " + self.T("Modified") if d[k] != default else "")
             )
@@ -306,12 +430,17 @@ class Settings(Sheet):
                 QMessageBox.information(self, name, str(result or self.T("No matches")))
 
         if k in ("library_paths", "prefix", "soundfont") or path == "runner_paths":
-            row.addWidget(button("…", browse))
+            more = button("…", browse)
+            more.setToolTip(self.T('Browse…'))
+            more.setAccessibleName(name + ' · ' + self.T('Browse…'))
+            row.addWidget(more)
         if path == "runner_paths":
             row.addWidget(button(self.T("Detect"), find))
-        reset = button("↺", lambda: put(copy.deepcopy(default)), "flat")
+        reset = button("", lambda: put(copy.deepcopy(default)), "flat", "reset", self.paper.ink)
         reset.setToolTip(self.T("Reset"))
+        reset.setAccessibleName(name + " · " + self.T("Reset"))
         row.addWidget(reset)
+        row.addStretch()
         self.layoutRows.addWidget(box)
         self.rows.append(
             (section, name + " " + path + " " + k + " " + detail, box, reset)
@@ -325,7 +454,8 @@ class Settings(Sheet):
         query = self.search.text().strip().casefold()
         if hasattr(self, 'resetSection'):
             self.resetSection.setEnabled(not query and self.nav.currentRow() != len(GROUPS)-1)
-        self.sectionTitle.setText(self.T('Search') if query else self.nav.currentItem().text())
+        self.sectionTitle.setText(self.T('Search') if query else
+                                  f'{self.nav.currentRow() + 1:02d}  ·  {self.nav.currentItem().text()}')
         for group, text, box, _ in self.rows:
             box.setVisible(
                 query in text.casefold()
@@ -401,6 +531,8 @@ class Settings(Sheet):
                 config.LOG_FILE.read_text(encoding="utf-8", errors="replace")
             )
 
+        holder = QWidget()
+        commands = Wrap(holder)
         for k, slot in [
             ("Doctor", doctor),
             ("Log", lambda: self.w.open(config.LOG_FILE)),
@@ -409,7 +541,8 @@ class Settings(Sheet):
             ("Import", lambda: transfer(True)),
             ("Export", lambda: transfer(False)),
         ]:
-            v.addWidget(button(self.T(k), slot))
+            commands.add(button(self.T(k), slot))
+        v.addWidget(holder)
         v.addWidget(log)
         self.layoutRows.addWidget(box)
         self.rows.append(
@@ -440,8 +573,11 @@ class Settings(Sheet):
 
 def diagnostics(w):
     dialog = Sheet(w, 'Cheat diagnostics', 720, 440)
-    dialog.body.addWidget(label(w.T('Ins mode  /  Del focus  /  S step  /  D number  /  F search')))
-    dialog.body.addWidget(label(w.T('Recent sessions (all games)'), 'hint'))
+    for text, style in (('Ins mode  /  Del focus  /  S step  /  D number  /  F search', ''),
+                        ('Recent sessions (all games)', 'hint')):
+        line = label(w.T(text), style)
+        line.setWordWrap(True)
+        dialog.body.addWidget(line)
     view = QPlainTextEdit()
     view.setReadOnly(True)
     try:
@@ -459,15 +595,22 @@ def diagnostics(w):
 
 class Properties(Sheet):
     def __init__(self, w, g):
-        super().__init__(w, "Properties", 800, 560)
+        super().__init__(w, "Properties", 760, 640)
         self.w, self.g = w, g
-        self.body.addWidget(label(g.title + "   /   " + g.label, "hint"))
+        which = label(g.title + "   ·   " + g.label, "hint")
+        which.setWordWrap(True)
+        which.setTextFormat(Qt.PlainText)
+        self.body.addWidget(which)
         outer = self.body
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
-        outer.addWidget(self.scroll)
+        self.scroll.setFocusPolicy(Qt.NoFocus)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        outer.addWidget(self.scroll, 1)
         container = QWidget()
         self.body = QVBoxLayout(container)
+        self.body.setSpacing(0)
+        self.body.setContentsMargins(0, 0, 8, 0)
         self.scroll.setWidget(container)
         self.profile = copy.deepcopy(w.cfg["profiles"].get(g.gid, {}))
         self.fields = []
@@ -497,27 +640,11 @@ class Properties(Sheet):
             ed, get, _, _ = edit(
                 value, k, self.T, ["", *runners.RUNNER_LABEL] if k == "runner" else None
             )
-            row = QHBoxLayout()
-            self.body.addLayout(row)
             name = {"args": "Extra arguments", "env": "Environment"}.get(
                 k, k.replace("_", " ").capitalize()
             )
-            row.addWidget(label(self.T(name)), 1)
-            active = QCheckBox(self.T("Override"))
-            active.setChecked(k in group)
-            row.addWidget(active)
-            ed.setMinimumWidth(210)
-            row.addWidget(ed)
-            ed.setEnabled(active.isChecked())
-            active.toggled.connect(ed.setEnabled)
-            row.addWidget(
-                label(
-                    self.T("Inherited")
-                    + ": "
-                    + str(default if default != "" else "auto"),
-                    "hint",
-                )
-            )
+            inherited = self.T("Inherited") + ": " + str(default if default != "" else "auto")
+            active = self.override(self.T(name), ed, k in group, inherited)
             self.fields.append((group, k, active, get))
         from ..profiles import selected
         runner = selected(w.cfg, g)
@@ -526,13 +653,17 @@ class Properties(Sheet):
                       'mkxp-z: toolbar, speed and RGSS menu' if g.engine in detect.RGSS_ENGINES else
                       'NW.js: toolbar, speed and menu • standard projects' if g.engine in detect.NWJS_ENGINES else
                       'Unsupported runner')
-        self.body.addWidget(label('Cheats   /   ' + self.T(capability)))
-        self.body.addWidget(label(self.T('Experimental. Back up your saves first.'), 'hint'))
+        for text, style in (('Cheats   ·   ' + self.T(capability), 'brand'),
+                            (self.T('Experimental. Back up your saves first.'), 'hint')):
+            line = label(text, style)
+            line.setWordWrap(True)
+            line.setContentsMargins(4, 8, 4, 0)
+            self.body.addWidget(line)
         if runner != 'wine' and g.engine in detect.LCF_ENGINES:
             def guide():
                 dlg = Sheet(w, 'EasyRPG controls', 500, 260)
                 controls = QListWidget()
-                controls.setStyleSheet('QListWidget{border:3px double #ced4df;background:#15192a;color:white;padding:6px} QListWidget::item:selected{background:#454e6e;color:white}')
+                controls.setWordWrap(True)
                 for line in ('F1 settings  /  F and G speed', 'TestPlay: F9 debug, Ctrl walk through.',
                              'Native controls depend on Player version.', 'Experimental. Back up your saves first.'):
                     controls.addItem(self.T(line))
@@ -549,22 +680,42 @@ class Properties(Sheet):
             if k not in ('enable_cheats', 'backup_saves') and (k == 'test_play') != (g.engine in detect.LCF_ENGINES):
                 continue
             ed, get, _, _ = edit(group.get(k, default), k, self.T)
-            row = QHBoxLayout()
-            self.body.addLayout(row)
-            row.addWidget(label(self.T(k.replace('_', ' ').capitalize())), 1)
-            active = QCheckBox(self.T('Override'))
-            active.setChecked(k in group)
-            ed.setEnabled(active.isChecked())
-            active.toggled.connect(ed.setEnabled)
-            row.addWidget(active)
-            ed.setMinimumWidth(210)
-            row.addWidget(ed)
+            active = self.override(self.T(k.replace('_', ' ').capitalize()), ed, k in group)
             self.cheat_fields.append((group, k, active, get))
         self.memo = QLineEdit(g.memo)
         self.memo.setPlaceholderText(self.T("Notes"))
+        self.memo.setAccessibleName(self.T("Notes"))
+        heading = label(self.T("Notes"), "brand")
+        heading.setContentsMargins(4, 12, 4, 4)
+        self.body.addWidget(heading)
         self.body.addWidget(self.memo)
+        self.body.addStretch()
         self.body = outer
         self.footer("Save", self.save)
+
+    def override(self, name, editor, active, note=''):
+        """A field that inherits the global value until "Override" is ticked."""
+        box = Entry()
+        heading = label(name)
+        heading.setFont(font('text', 15, True))
+        box.info.addWidget(heading)
+        if note:
+            hint = label(note, 'hint')
+            hint.setWordWrap(True)
+            hint.setTextFormat(Qt.PlainText)
+            box.info.addWidget(hint)
+        check = QCheckBox(self.T("Override"))
+        check.setChecked(active)
+        check.setAccessibleName(name + ' · ' + self.T("Override"))
+        editor.setAccessibleName(name)
+        editor.setMinimumWidth(150)
+        editor.setMaximumWidth(260)
+        editor.setEnabled(active)
+        check.toggled.connect(editor.setEnabled)
+        box.controls.addWidget(check)
+        box.controls.addWidget(editor, 1)
+        self.body.addWidget(box)
+        return check
 
     def save(self):
         for group, k, active, get in self.fields + self.cheat_fields:

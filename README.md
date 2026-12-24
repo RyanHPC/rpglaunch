@@ -4,7 +4,7 @@ RPGLaunch is a Linux library and launcher for RPG Maker games. It identifies pro
 
 ## Library
 
-The PySide6 desktop uses Qt Quick (QML). Its scanlines, pixel lettering and city skyline take inspiration from *Serial Experiments Lain*. The selected game's cover fills the background; a drawn skyline replaces missing or unreadable art. Qt Widgets handles a failed Quick startup. If the Qt interface cannot be imported, the launcher tries Tkinter.
+The PySide6 desktop (Qt Widgets) is a stamp collector's stockbook. Every game is a perforated stamp in its pocket: the cover is the picture, the engine is the issuer, the play count is the denomination, the last session leaves a dated postmark and a favorite gets a red seal. Games without art get an engraved stamp with the first character of their title. The selected game is an airmail letter at the bottom of the window, with its Play button. A catalogue (list) view, four themes and layouts for any tiled window size are included. If the Qt interface cannot be imported, the launcher tries Tkinter.
 
 Search, filter by engine, mark favorites, change covers and keep per-game settings. See the [interface guide](docs/INTERFACE.md) for keyboard controls and removal behavior.
 
@@ -88,4 +88,4 @@ See the [documentation index](docs/README.md) and [changelog](CHANGELOG.md).
 
 ## License
 
-[MIT](LICENSE). The bundled Jersey font has its own [Open Font License](rpglaunch/ui/lumen/Jersey-OFL.txt).
+[MIT](LICENSE). The bundled fonts have their own SIL Open Font Licenses: [Young Serif](rpglaunch/ui/fonts/YoungSerif-OFL.txt), [Courier Prime](rpglaunch/ui/fonts/CourierPrime-OFL.txt) and [Atkinson Hyperlegible](rpglaunch/ui/fonts/AtkinsonHyperlegible-OFL.txt). Japanese text uses the system CJK fonts (on Arch: `noto-fonts-cjk`).

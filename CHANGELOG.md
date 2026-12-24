@@ -4,6 +4,16 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 
 ## [Unreleased]
 
+### Changed
+
+- Redesigned the whole desktop as a stamp collector's stockbook: stamps and catalogue views, album tabs, the selected game as an airmail letter, a grouped settings index and new dialogs, empty, loading and error states. No change to detection, launching, saves or configuration formats.
+- Layouts adapt to any window size down to 340 x 420; covers keep their proportions and pixel art is enlarged without blur.
+- Qt's own dialog buttons follow the Brazilian Portuguese setting.
+
+### Removed
+
+- The Qt Quick (QML) front end, its Jersey font and the separate Widgets fallback window: there is now one Qt interface.
+
 ### Added
 
 - `./rpgl backup-saves <game>` copies the standard save files to the data folder; `./rpgl log <game>` shows the log of the last launch of one game; `./rpgl run --last` starts the most recently played game.
@@ -11,7 +21,7 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 - Capability detection of the installed Player (version, FFmpeg linkage, "not implemented" stub) in the launcher log, `./rpgl doctor` and the new `./rpgl video status|play|clear-cache`; `./rpgl movies` reports the bridge state.
 - Optional managed native video Player slot (`runners/easyrpg-video`), with install-manifest integrity checks and a download that needs an https URL, a SHA-256 and explicit `video.managed.accepted`. Nothing is downloaded by default.
 - `video` configuration section ([cutscenes guide](docs/CUTSCENES.md)).
-- Qt Quick library with a selected-cover backdrop, skyline fallback, command search and task-based settings. Qt Widgets and Tk remain available as fallbacks.
+- Command search and task-based settings; Tk remains available as a fallback.
 - Background scanning, cancellation, favorites, aliases, cover controls, persistent exclusions and per-game properties.
 - Configurable shortcuts, contrast and motion settings, thumbnail caching, a UI benchmark and offscreen checks.
 - Optional in-game toolbar, speed, inventory and navigation controls for supported RGSS and NW.js projects.

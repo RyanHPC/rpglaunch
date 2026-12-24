@@ -16,14 +16,16 @@ class DesktopResources(unittest.TestCase):
                 self.assertEqual(translate(cfg, label), label)
 
     def test_scene_dependencies(self):
-        root = Path(config.__file__).parent / 'ui' / 'lumen'
-        for name in ('Library', 'Entries', 'Fields', 'Backdrop', 'Signal'):
-            source = (root / (name + '.qml')).read_text(encoding='utf-8')
-            if name == 'Library':
-                self.assertRegex(source, r'\bBackdrop\s*\{')
-            if name == 'Backdrop':
-                self.assertRegex(source, r'\bSignal\s*\{')
-            for asset in re.findall(r'''source:\s*['"]([^'"]+\.(?:ttf|webp|png|jpe?g))['"]''', source):
-                with self.subTest(scene=name, asset=asset):
-                    self.assertTrue((root / asset).is_file())
-        self.assertTrue((root / 'Jersey-OFL.txt').is_file())
+        root = Path(config.__file__).parent / 'ui'
+        fonts = sorted((root / 'fonts').glob('*.ttf'))
+        self.assertTrue(fonts)
+        for font in fonts:
+            with self.subTest(font=font.name):
+                family = font.stem.split('-')[0]
+                self.assertIn('SIL OPEN FONT LICENSE', (font.parent / (family + '-OFL.txt')).read_text(
+                    encoding='utf-8').upper())
+        source = (root / 'widgets.py').read_text(encoding='utf-8')
+        for asset in re.findall(r'''/((?:check|up|down)-)''', source):
+            for tone in ('light', 'dark'):
+                with self.subTest(asset=asset + tone):
+                    self.assertTrue((root / 'art' / (asset + tone + '.svg')).is_file())

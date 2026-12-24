@@ -1,6 +1,6 @@
 # Project status
 
-The source reports **0.1.8**. Work since the release is listed under [Unreleased](../CHANGELOG.md). Qt Quick is the default desktop; Qt Widgets and Tk remain fallback paths. The CLI shares detection, library and launch code with the desktop.
+The source reports **0.1.8**. Work since the release is listed under [Unreleased](../CHANGELOG.md). The Qt Widgets stockbook is the default desktop; Tk remains the fallback path. The CLI shares detection, library and launch code with the desktop.
 
 The maintainer reports successful real-game launches across all seven supported engines. This is machine-specific startup evidence, not universal support. See [compatibility](COMPATIBILITY.md) for exceptions and reporting instructions.
 

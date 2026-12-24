@@ -3,37 +3,57 @@ from collections import OrderedDict
 from hashlib import sha256
 from pathlib import Path
 from PySide6.QtCore import QObject, Signal, QRunnable, QThreadPool, Qt, QSaveFile, QIODevice
-from PySide6.QtGui import QImage, QImageReader, QPixmap, QPainter, QPainterPath
+from PySide6.QtGui import QImage, QImageReader, QPixmap
 from .. import config
 
 
-def decode(path, width, height):
+def generated(path, image):
+    """True for the plain gradient that covers.extract writes when a game has no art."""
+    if Path(path).parent != config.COVER_DIR or image.width() != 180 or image.height() != 240:
+        return False
+    rows = (0, 60, 120, 180, 239)
+    if any(image.pixel(x, y) != image.pixel(0, y) for y in rows for x in (45, 90, 179)):
+        return False
+    lights = [sum(image.pixelColor(0, y).getRgb()[:3]) for y in rows]
+    return lights == sorted(lights) and lights[0] < lights[-1]
+
+
+def decode(path, width, height, fit=False):
+    """Load a cover scaled for a `width` x `height` box, through a disk cache.
+
+    `fit` keeps the whole picture (and returns a null image for generated
+    placeholders); otherwise the box is filled and the overflow cropped.
+    Enlarged pixel art keeps hard edges.
+    """
     stat = Path(path).stat()
-    token = repr((path, stat.st_mtime_ns, stat.st_size, width, height))
-    dest = config.CACHE_DIR / 'thumbs-v1' / (sha256(token.encode()).hexdigest()+'.png')
+    token = repr((path, stat.st_mtime_ns, stat.st_size, width, height, fit))
+    dest = config.CACHE_DIR / 'thumbs-v2' / (sha256(token.encode()).hexdigest()+'.png')
     image = QImage(str(dest))
     if not image.isNull():
         return image
     reader = QImageReader(path)
-    size = reader.size().scaled(width, height, Qt.KeepAspectRatioByExpanding)
-    if not size.isValid() or size.width()*size.height() > 16000000:
+    native = reader.size()
+    if not native.isValid() or native.width()*native.height() > 16000000:
         return QImage()
-    reader.setScaledSize(size)
-    image = reader.read()
+    size = native.scaled(width, height, Qt.KeepAspectRatio if fit else Qt.KeepAspectRatioByExpanding)
+    if size.width() > native.width():
+        image = reader.read()
+        if image.isNull() or (fit and generated(path, image)):
+            return QImage()
+        whole = size.width() // native.width()
+        if fit and whole * native.width() >= size.width() * .7:
+            size = native * whole
+        image = image.scaled(size, Qt.IgnoreAspectRatio, Qt.FastTransformation)
+    else:
+        if fit and native.width() == 180 and native.height() == 240:
+            if generated(path, QImage(path)):
+                return QImage()
+        reader.setScaledSize(size)
+        image = reader.read()
     if image.isNull():
         return image
-    image = image.copy((image.width()-width)//2, (image.height()-height)//2, width, height)
-    canvas = QImage(width,height,QImage.Format_ARGB32_Premultiplied)
-    canvas.fill(0)
-    painter = QPainter(canvas)
-    painter.setRenderHint(QPainter.Antialiasing)
-    mask=QPainterPath()
-    radius=min(width/12, height/18)
-    mask.addRoundedRect(0,0,width,height,radius,radius)
-    painter.setClipPath(mask)
-    painter.drawImage(0,0,image)
-    painter.end()
-    image=canvas
+    if not fit:
+        image = image.copy((image.width()-width)//2, (image.height()-height)//2, width, height)
     try:
         dest.parent.mkdir(parents=True,exist_ok=True)
         file = QSaveFile(str(dest))
@@ -51,7 +71,7 @@ class Job(QRunnable):
 
     def run(self):
         try:
-            image = decode(*self.key[1:])
+            image = decode(*self.key[1:], fit=True)
         except (OSError, ValueError, OverflowError):
             image = QImage()
         try:

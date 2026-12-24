@@ -1,40 +1,55 @@
 from PySide6.QtWidgets import QLineEdit, QListWidget, QListWidgetItem
 from PySide6.QtCore import Qt
 from .dialogs import Sheet
-from .widgets import ROLE, icon, button
-from PySide6.QtWidgets import QHBoxLayout, QButtonGroup
+from .widgets import ROLE, icon, button, font
+from PySide6.QtWidgets import QButtonGroup
 from .dialogs import label
 from PySide6.QtWidgets import QStyledItemDelegate, QStyle
 from PySide6.QtCore import QSize
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QPen
+from PySide6.QtCore import QRect
+from PySide6.QtWidgets import QWidget
+from .desk import Wrap
 
 
 class CommandRow(QStyledItemDelegate):
     def sizeHint(self, option, index):
-        return QSize(330,44)
+        return QSize(120, 42)
 
-    def paint(self,p,opt,index):
+    def paint(self, p, opt, index):
         palette = self.parent()
-        theme = palette.w.theme
+        theme = palette.paper
         key = index.data(ROLE)
-        seq = palette.keys.get(key,'')
+        seq = palette.keys.get(key, '')
         p.save()
-        selected = opt.state & (QStyle.State_Selected | QStyle.State_MouseOver)
-        r = opt.rect.adjusted(1,2,-1,-2)
-        p.setPen(Qt.NoPen)
+        selected = opt.state & QStyle.State_Selected
+        r = opt.rect.adjusted(2, 1, -2, -1)
         if selected:
-            p.setBrush(QColor(theme.tint))
-            p.drawRoundedRect(r,8,8)
-        p.setPen(QColor(theme.accent if selected else theme.ink))
-        p.drawText(r.adjusted(14,0,-14,0),Qt.AlignLeft|Qt.AlignVCenter,palette.T(key))
-        p.setPen(QColor(theme.dim))
-        p.drawText(r.adjusted(14,0,-14,0),Qt.AlignRight|Qt.AlignVCenter,seq)
+            p.fillRect(r, QColor(theme.accent))
+        elif opt.state & QStyle.State_MouseOver:
+            p.fillRect(r, QColor(theme.tint))
+        p.setPen(QPen(QColor(theme.line), 1, Qt.DotLine))
+        p.drawLine(r.bottomLeft(), r.bottomRight())
+        cap = 0
+        if seq:
+            p.setFont(font('mono', 12, True))
+            cap = p.fontMetrics().horizontalAdvance(seq) + 16
+            box = QRect(r.right() - cap - 8, r.center().y() - 11, cap, 23)
+            p.fillRect(box, QColor(theme.paper))
+            p.setPen(QColor(theme.paper_ink))
+            p.drawRect(box)
+            p.drawText(box, Qt.AlignCenter, seq)
+        p.setPen(QColor(theme.on if selected else theme.ink))
+        p.setFont(font('text', 14, True))
+        space = r.width() - cap - 30
+        p.drawText(QRect(r.x() + 12, r.y(), space, r.height()), Qt.AlignLeft | Qt.AlignVCenter,
+                   p.fontMetrics().elidedText(palette.T(key), Qt.ElideRight, space))
         p.restore()
 
 
 class Palette(Sheet):
     def __init__(self, w, help_only=False):
-        super().__init__(w, "Help" if help_only else "Commands", 620, 570)
+        super().__init__(w, "Help" if help_only else "Commands", 620, 640)
         self.w = w
         self.actions = w.actions()
         self.keys = w.cfg["ui"]["shortcuts"]
@@ -43,19 +58,22 @@ class Palette(Sheet):
         self.search.setPlaceholderText(w.T("Search") + "…")
         self.search.addAction(icon('search',w.theme.dim),QLineEdit.LeadingPosition)
         self.body.addWidget(self.search)
-        filters = QHBoxLayout()
-        self.body.addLayout(filters)
+        holder = QWidget()
+        filters = Wrap(holder, gap=6)
+        self.body.addWidget(holder)
         self.groups = QButtonGroup(self)
         for i, name in enumerate(('All', 'Game', 'Library', 'System')):
             b = button(self.T(name), self.refresh, 'flat')
             self.groups.addButton(b, i)
             b.setCheckable(True)
             b.setChecked(i == 0)
-            filters.addWidget(b)
+            filters.add(b)
         self.items = QListWidget()
         self.items.setItemDelegate(CommandRow(self))
         self.items.setMouseTracking(True)
-        self.body.addWidget(self.items)
+        self.body.addWidget(self.items, 1)
+        self.items.setAccessibleName(w.T('Commands'))
+        self.items.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.empty=label(w.T('No matches'),'hint')
         self.empty.setAlignment(Qt.AlignCenter)
         self.body.addWidget(self.empty,1)

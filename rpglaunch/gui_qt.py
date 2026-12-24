@@ -1,16 +1,22 @@
-"""Qt library. File operations are limited to the XDG catalog and cover cache."""
+"""Qt library. File operations are limited to the XDG catalog and cover cache.
+
+The window is laid out as a stamp collector's stockbook: a header, album tabs,
+the page of stamps (grid) or printed catalogue (list), and at the bottom the
+letter of the selected game.
+"""
 
 import copy
+import html
 import sys
 import threading
 import time
 from pathlib import Path
-from PySide6.QtCore import Qt, QSize, Signal, QTimer, QUrl
-from PySide6.QtGui import QDesktopServices, QFont, QImageReader
+from PySide6.QtCore import (Qt, QSize, Signal, QTimer, QUrl, QPropertyAnimation, QEasingCurve,
+                            QTranslator, QLibraryInfo)
+from PySide6.QtGui import QDesktopServices, QImageReader, QShortcut, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QMainWindow,
-    QListWidget,
     QListWidgetItem,
     QLineEdit,
     QMenu,
@@ -20,22 +26,32 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QComboBox,
     QInputDialog,
+    QLabel,
+    QGraphicsOpacityEffect,
+    QPlainTextEdit,
+    QSizePolicy,
 )
 from . import config, covers, launcher, library, catalog, detect
-from .ui.widgets import Theme, Cards, ROLE, button, icon
+from .ui import paint
+from .ui.album import Album, Stamps
+from .ui.desk import (Wrap, Headline, Poster, Letter, SortingBar, Mark, Page, DropVeil,
+                      EmptyPage, Postmarked)
+from .ui.widgets import Theme, Push, ROLE, font, icon
 from .ui.thumbs import Thumbs
 from .ui.dialogs import Entries, Sheet, label
 from .ui.strings import translate
 
+SHELVES = (("all", "Library"), ("favorites", "Favorites"), ("recent", "Recently played"))
 
-def panel(parent, horizontal=False, name="panel", pad=16):
-    w = QWidget()
-    w.setObjectName(name)
-    parent.addWidget(w)
-    layout = (QHBoxLayout if horizontal else QVBoxLayout)(w)
-    layout.setContentsMargins(pad, pad, pad, pad)
-    layout.setSpacing(10)
-    return layout
+
+def group(*widgets, gap=6):
+    box = QWidget()
+    row = QHBoxLayout(box)
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(gap)
+    for w in widgets:
+        row.addWidget(w)
+    return box
 
 
 class Window(QMainWindow):
@@ -54,18 +70,23 @@ class Window(QMainWindow):
         self.task = None
         self.stop = threading.Event()
         self.done.connect(self.finish)
-        self.progress.connect(
-            lambda n: self.statusBar().showMessage(f'{self.T("Folders")}  /  {n}')
-        )
+        self.progress.connect(self.sorting)
+        self.clock = QLabel()
+        self.statusBar().addPermanentWidget(self.clock)
+        self.minute = QTimer(self)
+        self.minute.timeout.connect(self.tick)
+        self.minute.start(5000)
+        self.tick()
         self.setAcceptDrops(True)
-        font = QFont()
-        font.setFamilies(['Inter','Noto Sans','DejaVu Sans','sans-serif'])
-        self.setFont(font)
         self.setWindowTitle("RPGLaunch")
+        self.setMinimumSize(340, 420)
         self.resize(1280, 820)
         self.build()
         if config.PROBLEMS:
             QTimer.singleShot(0, lambda: self.error("\n".join(config.PROBLEMS[:5])))
+
+    def tick(self):
+        self.clock.setText(time.strftime('%H:%M') + '  ')
 
     def T(self, key):
         return translate(self.cfg, key)
@@ -76,104 +97,88 @@ class Window(QMainWindow):
                 print("Qt:", exc, file=log)
         except OSError:
             pass
-        from PySide6.QtWidgets import QPlainTextEdit
-        dialog = Sheet(self, 'Operation failed', 600, 320)
+        dialog = Sheet(self, 'Operation failed', 620, 430)
+        dialog.body.addWidget(Postmarked(self.T('RETURNED'), self.theme.alert))
         message = QPlainTextEdit(str(exc))
         message.setReadOnly(True)
-        dialog.body.addWidget(message)
-        dialog.body.addWidget(label(str(config.LOG_FILE), 'hint'))
-        dialog.body.addWidget(self.btn('Close', dialog.accept, '', 'primary'))
+        message.setAccessibleName(self.T('Operation failed'))
+        dialog.body.addWidget(message, 1)
+        where = label(str(config.LOG_FILE), 'hint')
+        where.setWordWrap(True)
+        where.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        dialog.body.addWidget(where)
+        close = self.btn('Close', dialog.accept, '', 'primary')
+        dialog.body.addWidget(close)
+        close.setFocus()
         dialog.exec()
 
     def build(self):
         ui = self.cfg["ui"]
+        app = QApplication.instance()
+        if app.property('systemPalette') is None:
+            app.setProperty('systemPalette', app.palette())
+        self.translate_qt(app, ui["language"])
         self.theme = t = Theme(ui)
+        app.setPalette(t.palette())
         self.setStyleSheet(t.css())
+        self.setFont(font('text', 14))
         self.tiles = ui["view"] == "grid"
-        self.base_cell = self.cell = QSize(
-            ui["cover_w"] + 2 * t.pad, ui["cover_h"] + 54 + 2 * t.pad
-        )
-        central = QWidget()
+        self.art = (ui["cover_w"], ui["cover_h"])
+        self.cell = QSize(ui["cover_w"] + 48, ui["cover_h"] + 100)
+        central = Page(t)
         self.setCentralWidget(central)
         root = QVBoxLayout(central)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
-        header = panel(root, True, pad=17)
-        logo = label("")
-        logo.setPixmap(icon("sword", t.accent, 34).pixmap(34, 34))
-        header.addWidget(logo)
-        header.addWidget(label("RPGLaunch", "brand"))
-        header.addSpacing(18)
-        self.navigation = {}
-        for key, title, symbol in [
-            ("all", "Library", "all"),
-            ("favorites", "Favorites", "star"),
-            ("recent", "Recently played", "recent"),
-        ]:
-            b = self.btn(title, lambda k=key: self.navigate(k, ""), symbol, "nav")
-            b.setCheckable(True)
-            header.addWidget(b)
-            self.navigation[key] = b
-        header.addStretch()
+
+        # Header: wordmark, search, library commands.
+        top = QVBoxLayout()
+        top.setContentsMargins(16, 12, 16, 0)
+        top.setSpacing(10)
+        root.addLayout(top)
+        header = Wrap(gap=10)
+        top.addLayout(header)
+        self.mark = Mark(t)
+        header.add(self.mark)
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
         self.search.setPlaceholderText(self.T("Search games…"))
+        self.search.setAccessibleName(self.T("Search games…"))
         self.search.addAction(icon("search", t.dim), QLineEdit.LeadingPosition)
         self.search.textChanged.connect(self.refresh)
         self.search.returnPressed.connect(lambda: self.grid.setFocus())
-        self.search.setMaximumWidth(300)
-        header.addWidget(self.search, 1)
-        header.addWidget(self.btn("", self.settings, "settings", "flat", "Settings"))
-        header.addWidget(self.btn("", self.menu, "more", "flat", "Commands"))
-        main = panel(root, True, "", 0)
-        main.setSpacing(0)
-        stage = panel(main, name="stage", pad=24)
-        self.waitPoster = False
-        self.stage = stage.parentWidget()
-        self.stage.setFixedWidth(336)
-        stage.addStretch()
-        self.poster = label('')
-        self.poster.setFixedSize(270, 350)
-        self.poster.setAlignment(Qt.AlignCenter)
-        stage.addWidget(self.poster, 0, Qt.AlignCenter)
-        stage.addSpacing(8)
-        self.gameTitle = label('', 'title')
-        self.gameTitle.setTextFormat(Qt.PlainText)
-        stage.addWidget(self.gameTitle)
-        self.subtitle = label('', 'hint')
-        stage.addWidget(self.subtitle)
-        self.info = panel(stage, pad=8)
-        self.stats = label('', 'hint')
-        self.info.addWidget(self.stats)
-        self.info.parentWidget().hide()
-        self.fade = None
-        stage.addSpacing(6)
-        actions = QHBoxLayout()
-        stage.addLayout(actions)
-        self.launch = self.btn('Play', self.play, '', 'primary')
-        actions.addWidget(self.launch, 1)
-        self.star = self.btn('', self.favorite, 'star', 'flat', 'Favorite')
-        self.star.setCheckable(True)
-        actions.addWidget(self.star)
-        actions.addWidget(self.btn('', self.properties, 'settings', 'flat', 'Properties'))
-        stage.addStretch()
-        center = panel(main, False, "", 22)
-        bar = QHBoxLayout()
-        center.addLayout(bar)
-        self.heading = label("", "title")
-        bar.addSpacing(8)
-        bar.addWidget(self.heading)
-        self.count = label("", "number")
-        bar.addWidget(self.count)
-        bar.addStretch()
+        self.search.setMinimumWidth(96)
+        self.search.setMaximumWidth(520)
+        header.add(self.search, grow=True)
+        self.addButton = self.btn("Add folder", self.add_folder, "plus", "primary")
+        self.scan = self.btn("", self.rescan, "scan", "", "Scan")
+        if self.task and not self.running:
+            self.scan.setText(self.T('Cancel'))
+        self.commandButton = self.btn("", self.menu, "command", "", "Commands")
+        self.settingsButton = self.btn("", self.settings, "settings", "", "Settings")
+        header.add(group(self.addButton, self.scan, self.commandButton, self.settingsButton), end=True)
+
+        # Album tabs and filters.
+        head = Wrap(gap=8)
+        top.addLayout(head)
+        self.navigation = {}
+        tabs = []
+        for key, title in SHELVES:
+            b = self.btn(title, lambda k=key: self.navigate(k, ""), "", "tab")
+            b.setCheckable(True)
+            tabs.append(b)
+            self.navigation[key] = b
+        head.add(group(*tabs, gap=3))
         self.engines = QComboBox()
-        self.engines.addItem(self.T('ENGINES'), '')
+        self.engines.setAccessibleName(self.T('Engine'))
+        self.engines.addItem(self.T('All engines'), '')
         for key in detect.ALL_ENGINES:
             self.engines.addItem(detect.ENGINE_LABEL[key], key)
         self.engines.currentIndexChanged.connect(
             lambda: self.navigate(self.shelf, self.engines.currentData()))
-        bar.addWidget(self.engines)
+        self.engines.setMinimumWidth(120)
         self.sort = QComboBox()
+        self.sort.setAccessibleName(self.T('Order'))
         self.sort.addItems(
             [
                 self.T(k)
@@ -182,64 +187,219 @@ class Window(QMainWindow):
         )
         self.sort.setCurrentIndex(config.OPTIONS["order"].index(ui["order"]))
         self.sort.currentIndexChanged.connect(self.refresh)
-        bar.addWidget(self.sort)
         self.views = []
-        for k in ("grid", "list", "details"):
+        for k in ("grid", "list"):
             b = self.btn("", lambda key=k: self.view(key), k, "flat", k.title())
             b.setCheckable(True)
             self.views.append(b)
-            bar.addWidget(b)
-        self.scan = self.btn("", self.rescan, "scan", "flat", "Scan")
-        if self.task and not self.running:
-            self.scan.setText(self.T('Cancel'))
-        bar.addWidget(self.scan)
-        bar.addWidget(self.btn("", self.add_folder, "plus", "primary", "Add folder"))
-        self.grid = g = QListWidget()
-        g.setObjectName('shelf')
-        g.setMouseTracking(True)
-        g.setUniformItemSizes(True)
-        g.setResizeMode(g.ResizeMode.Adjust)
-        g.setSelectionMode(g.SelectionMode.ExtendedSelection)
-        g.setVerticalScrollMode(g.ScrollMode.ScrollPerPixel)
-        g.setItemDelegate(Cards(self))
+        for combo in (self.engines, self.sort):
+            combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(9)
+        self.engines.setMinimumContentsLength(10)
+        self.engines.setMinimumWidth(100)
+        self.sort.setMinimumWidth(100)
+        head.add(group(self.engines, self.sort, group(*self.views, gap=2)), end=True)
+        rule = QWidget()
+        rule.setFixedHeight(3)
+        rule.setStyleSheet(f"background:{t.accent}")
+        top.addSpacing(-10)
+        top.addWidget(rule)
+
+        self.busy = SortingBar(t, not ui["reduce_motion"], self.btn("Cancel", self.rescan))
+        self.busy.setText(self.T('Scanning…'))
+        self.busy.setVisible(bool(self.task and not self.running))
+        root.addWidget(self.busy)
+
+        # The page of stamps.
+        self.grid = g = Album()
+        g.theme = t
+        g.setAccessibleName(self.T("Library"))
+        g.setItemDelegate(Stamps(self))
         g.itemDoubleClicked.connect(lambda *_: self.play())
         g.currentItemChanged.connect(self.details)
         g.setContextMenuPolicy(Qt.CustomContextMenu)
         g.customContextMenuRequested.connect(self.context)
-        center.addWidget(g, 1)
-        self.empty = panel(center, False, "", 22)
-        self.empty.addStretch()
-        insignia=label('')
-        insignia.setPixmap(icon('sword',t.accent,64).pixmap(64,64))
-        self.empty.addWidget(insignia,0,Qt.AlignCenter)
-        self.emptyTitle = label("", "title")
+        g.setAcceptDrops(False)
+        g.viewport().installEventFilter(self)
+        shelf = QVBoxLayout()
+        shelf.setContentsMargins(10, 8, 4, 0)
+        shelf.addWidget(g)
+        root.addLayout(shelf, 1)
+
+        page = EmptyPage(t)
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(16, 12, 16, 12)
+        card = QWidget()
+        card.setObjectName('page')
+        card.setAttribute(Qt.WA_StyledBackground)
+        card.setMaximumWidth(520)
+        self.empty = QVBoxLayout(card)
+        self.empty.setContentsMargins(24, 16, 24, 16)
+        self.empty.setSpacing(10)
+        self.rubber = Postmarked(self.T('RETURNED'), t.alert)
+        self.empty.addWidget(self.rubber)
+        self.emptyTitle = label("", "empty")
         self.emptyTitle.setAlignment(Qt.AlignCenter)
+        self.emptyTitle.setWordWrap(True)
         self.empty.addWidget(self.emptyTitle)
         self.hint = label("", "hint")
         self.hint.setAlignment(Qt.AlignCenter)
+        self.hint.setWordWrap(True)
         self.empty.addWidget(self.hint)
-        self.start = self.btn("", self.reset_filter, "plus", "primary")
+        self.start = self.btn("", self.reset_filter, "", "primary")
         self.empty.addWidget(self.start, 0, Qt.AlignCenter)
         self.empty.addWidget(self.btn('Settings', self.settings, 'settings', 'flat'), 0, Qt.AlignCenter)
-        self.empty.addStretch()
-        self.busy = label(self.T('Scanning…'), 'number')
-        self.busy.setVisible(bool(self.task and not self.running))
-        root.addWidget(self.busy)
+        middle = QHBoxLayout()
+        middle.addStretch(1)
+        middle.addWidget(card, 100)
+        middle.addStretch(1)
+        outer.addStretch()
+        outer.addLayout(middle)
+        outer.addStretch()
+        self.emptyPage = page
+        root.addWidget(page, 1)
+
+        self.build_letter(root)
+        self.veil = DropVeil(central, t)
+        self.veil.message = self.T('Drop to add this folder')
+
+        QShortcut(QKeySequence('Escape'), central, self.escape).setContext(Qt.WindowShortcut)
+        self.statusBar().setSizeGripEnabled(False)
+        self.statusBar().setContentsMargins(10, 0, 0, 0)
+        self.adapt()
         self.set_view()
         self.refresh()
         self.bindings()
 
-    def btn(self, key, slot, symbol="", style="", tip=""):
-        b = button(
-            ("  " if key and symbol else "") + self.T(key),
-            slot,
-            style,
-            symbol,
-            self.theme.on if style == "primary" else self.theme.dim if style == "nav" else self.theme.ink,
-        )
+    def build_letter(self, root):
+        self.waitPoster = False
+        self.stage = Letter(self.theme)
+        holder = QVBoxLayout()
+        holder.setContentsMargins(12, 6, 12, 2)
+        holder.addWidget(self.stage)
+        root.addLayout(holder)
+        row = QHBoxLayout(self.stage)
+        row.setContentsMargins(22, 18, 22, 18)
+        row.setSpacing(18)
+        text = QVBoxLayout()
+        text.setSpacing(4)
+        row.addLayout(text, 1)
+        text.addStretch()
+        self.kicker = label('', 'kicker')
+        self.kicker.setMinimumWidth(40)
+        text.addWidget(self.kicker)
+        self.gameTitle = Headline(color=self.theme.paper_ink)
+        text.addWidget(self.gameTitle)
+        self.subtitle = label('', 'hint')
+        self.subtitle.setMinimumWidth(40)
+        self.subtitle.setWordWrap(True)
+        text.addWidget(self.subtitle)
+        panel = QWidget()
+        self.info = QVBoxLayout(panel)
+        self.info.setContentsMargins(0, 4, 0, 0)
+        self.stats = QLabel()
+        self.stats.setObjectName('hint')
+        self.stats.setTextFormat(Qt.RichText)
+        self.stats.setWordWrap(True)
+        self.stats.setMinimumWidth(40)
+        self.stats.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.stats.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.info.addWidget(self.stats)
+        panel.hide()
+        text.addWidget(panel)
+        self.fade = None
+        text.addSpacing(6)
+        actions = Wrap(gap=8)
+        text.addLayout(actions)
+        text.addStretch()
+        self.launch = self.btn('Play', self.play, '', 'primary')
+        self.star = self.btn('Favorite', self.favorite, 'star', '', 'Favorite', self.theme.paper_ink)
+        self.star.setCheckable(True)
+        self.propertiesButton = self.btn('Properties', self.properties, 'sliders', '', '',
+                                         self.theme.paper_ink)
+        info = self.btn('Details', lambda: self.view('details'), 'details', '', '', self.theme.paper_ink)
+        info.setCheckable(True)
+        self.views.append(info)
+        self.moreButton = self.btn('', self.more, 'more', '', 'Game actions', self.theme.paper_ink)
+        for b in (self.launch, self.star, self.propertiesButton, info, self.moreButton):
+            actions.add(b)
+        self.poster = Poster(self)
+        row.addWidget(self.poster)
+
+    def translate_qt(self, app, language):
+        """Translate Qt's own buttons (OK, Cancel, Yes, No) along with the interface."""
+        old = app.property('qtTranslator')
+        if old is not None:
+            app.removeTranslator(old)
+            app.setProperty('qtTranslator', None)
+        if language != 'pt-BR':
+            return
+        translator = QTranslator(app)
+        if translator.load('qtbase_pt_BR', QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+            app.installTranslator(translator)
+            app.setProperty('qtTranslator', translator)
+
+    def btn(self, key, slot, symbol="", style="", tip="", color=None):
+        t = self.theme
+        b = Push(self.T(key) if key else "")
+        b.setObjectName(style)
+        b.setCursor(Qt.PointingHandCursor)
+        if symbol:
+            b.setIcon(icon(symbol, color or (t.on if style == "primary" else t.ink)))
+            b.setIconSize(QSize(18, 18))
+        b.clicked.connect(lambda: slot())
         b.setToolTip(self.T(tip or key))
         b.setAccessibleName(b.toolTip())
         return b
+
+    def adapt(self):
+        """Fit the furniture to whatever size the tiling window manager chose."""
+        width, height = self.width(), self.height()
+        narrow = width < 960
+        self.mark.compact = width < 640
+        self.mark.setVisible(width >= 420)
+        self.mark.updateGeometry()
+        self.mark.update()
+        self.addButton.setText("" if narrow else self.T("Add folder"))
+        self.commandButton.setText("" if narrow else self.T("Commands"))
+        for b in (self.scan, self.settingsButton, self.addButton, self.commandButton):
+            tight = width < 560 and not b.text()
+            b.setMinimumWidth(38 if tight else 0)
+            b.setMaximumWidth(38 if tight else 16777215)
+        short = height < 680 or width < 680
+        self.compactLetter = short
+        for b, key in ((self.star, "Favorite"), (self.propertiesButton, "Properties"),
+                       (self.views[2], "Details")):
+            b.setText("" if width < 900 else self.T(key))
+        # The narrowest tiles keep the letter's actions on a single line.
+        tiny = width < 420
+        self.launch.setStyleSheet('padding-left:10px; padding-right:10px' if tiny else '')
+        for b in (self.star, self.propertiesButton, self.views[2], self.moreButton):
+            b.setMaximumWidth(38 if tiny else 16777215)
+        self.statusBar().setVisible(height >= 520)
+        self.gameTitle.setSizes(*((23, 16) if short else (36, 22)))
+        self.poster.setVisible(width >= 540)
+        side = (130, 128) if short else (230, 196)
+        if height < 520:
+            side = (110, 96)
+        self.poster.setFixedSize(*side)
+        layout = self.stage.layout()
+        margin = 11 if width < 420 else 14 if short else 22
+        layout.setContentsMargins(margin, 12 if short else 18, margin, 12 if short else 18)
+        self.subtitle.setVisible(height >= 500)
+        self.kicker.setVisible(height >= 560)
+        for key, title in SHELVES:
+            self.tab_text(key, title)
+
+    def tab_text(self, key, title):
+        counts = {"all": len(self.games), "favorites": sum(g.favorite for g in self.games),
+                  "recent": sum(bool(g.last_played) for g in self.games)}
+        text = self.T(title)
+        if self.width() < 560 and key == "recent":
+            text = self.T("Recent")
+        if self.width() >= 880:
+            text += f"  {counts[key]}"
+        self.navigation[key].setText(text)
 
     def navigate(self, shelf, engine):
         self.shelf, self.engine = shelf, engine
@@ -257,6 +417,15 @@ class Window(QMainWindow):
             self.search.clear()
             self.navigate("all", "")
 
+    def escape(self):
+        """Back out one step: close details, then clear the search and filters."""
+        if self.views[2].isChecked() and self.stage.isVisible():
+            self.views[2].click()
+        elif self.search.text() or self.engine or self.shelf != "all":
+            self.search.clear()
+            self.navigate("all", "")
+        self.grid.setFocus()
+
     def view(self, key):
         if key == "details":
             if self.fade is not None:
@@ -265,21 +434,17 @@ class Window(QMainWindow):
                 self.fade = None
                 self.info.parentWidget().setGraphicsEffect(None)
             self.info.parentWidget().setVisible(self.views[2].isChecked())
-            QTimer.singleShot(0, self.fit)
             self.details()
+            QTimer.singleShot(0, self.fit)
             if self.views[2].isChecked() and not self.cfg["ui"]["reduce_motion"]:
-                from PySide6.QtCore import QPropertyAnimation
-                from PySide6.QtWidgets import QGraphicsOpacityEffect
-
-                effect = QGraphicsOpacityEffect(self)
-                self.info.parentWidget().setGraphicsEffect(effect)
-                self.fade = QPropertyAnimation(effect, b"opacity", self)
-                self.fade.setDuration(160)
-                self.fade.setStartValue(0.3)
-                self.fade.setEndValue(1.0)
-                from PySide6.QtCore import QEasingCurve
-                self.fade.setEasingCurve(QEasingCurve.OutCubic)
                 pane = self.info.parentWidget()
+                effect = QGraphicsOpacityEffect(pane)
+                pane.setGraphicsEffect(effect)
+                self.fade = QPropertyAnimation(effect, b"opacity", self)
+                self.fade.setDuration(180)
+                self.fade.setStartValue(0.2)
+                self.fade.setEndValue(1.0)
+                self.fade.setEasingCurve(QEasingCurve.OutCubic)
                 self.fade.finished.connect(lambda: pane.setGraphicsEffect(None))
                 self.fade.start()
         else:
@@ -290,25 +455,57 @@ class Window(QMainWindow):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        if hasattr(self, 'poster'):
+            self.adapt()
+            self.details()
         QTimer.singleShot(0, self.fit)
 
+    def eventFilter(self, obj, event):
+        if event.type() == event.Type.Resize and obj is self.grid.viewport():
+            QTimer.singleShot(0, self.fit)
+        return super().eventFilter(obj, event)
+
     def fit(self):
-        if self.tiles:
-            width = self.grid.width() - 18
-            count = max(1, width // self.base_cell.width())
-            self.cell = QSize(max(90, width // count), self.base_cell.height())
-            if self.grid.gridSize() != self.cell:
-                self.grid.setGridSize(self.cell)
+        """Size the stamps: the configured cover size is the largest; smaller
+        windows print smaller stamps so that whole rows stay visible."""
+        g = self.grid
+        if not self.tiles:
+            if g.count() and g.visualItemRect(g.item(0)).width() != g.viewport().width():
+                g.doItemsLayout()
+            return
+        ui = self.cfg["ui"]
+        width, height = g.viewport().width(), g.viewport().height()
+        gap = 14 if self.theme.compact else 26
+        # A very short page keeps one line of title and prints small stamps.
+        g.strip = 30 if height < 230 else 46 if self.theme.compact else 58
+        chrome = 2 * paint.MARGIN + paint.FOOT + g.strip + 8
+        rows = 2 if height > 430 else 1
+        smallest = 48 if height < 230 else 96
+        scale = min(1.0, max(smallest, height / rows - chrome) / ui["cover_h"],
+                    max(64, width / 2 - 2 * paint.MARGIN - gap - 2) / ui["cover_w"])
+        scale = max(scale, min(1.0, smallest / ui["cover_h"]))
+        art = (int(ui["cover_w"] * scale) // 4 * 4, int(ui["cover_h"] * scale) // 4 * 4)
+        columns = max(1, width // (art[0] + 2 * paint.MARGIN + gap))
+        cell = QSize(max(60, (width - 2) // columns), art[1] + chrome + (0 if self.theme.compact else 8))
+        if art != self.art or cell != self.cell or g.gridSize() != cell:
+            self.art, self.cell = art, cell
+            g.setGridSize(cell)
+            g.doItemsLayout()
+            if g.currentItem():
+                g.scrollToItem(g.currentItem())
 
     def set_view(self):
         g = self.grid
+        g.tiles = self.tiles
         self.views[0].setChecked(self.tiles)
         self.views[1].setChecked(not self.tiles)
         g.setViewMode(g.ViewMode.IconMode if self.tiles else g.ViewMode.ListMode)
         g.setMovement(g.Movement.Static)
         g.setGridSize(self.cell if self.tiles else QSize())
         g.setSpacing(0)
+        g.setDragEnabled(False)
         g.setAcceptDrops(False)
+        g.viewport().setAcceptDrops(False)
 
     def refresh(self):
         before = self.grid.currentItem()
@@ -323,54 +520,56 @@ class Window(QMainWindow):
         )
         for key, b in self.navigation.items():
             b.setChecked(key == self.shelf)
-        self.heading.setText(
-            self.T(
-                {
-                    "all": "Library",
-                    "favorites": "Favorites",
-                    "recent": "Recently played",
-                }[self.shelf]
-            )
-        )
-        self.count.setText(str(len(rows)))
+        for key, title in SHELVES:
+            self.tab_text(key, title)
         self.grid.blockSignals(True)
         self.grid.clear()
         self.coverRows = {}
         selected = 0
         for i, g in enumerate(rows):
-            self.coverRows.setdefault(g.cover,[]).append(i)
+            self.coverRows.setdefault(g.cover, []).append(i)
             item = QListWidgetItem(g.title)
             item.setData(ROLE, g.gid)
-            item.setToolTip(g.label + "\n" + g.path)
+            item.setToolTip(g.title + "\n" + g.label + "\n" + g.path)
             self.grid.addItem(item)
             if g.gid == gid:
                 selected = i
         self.grid.setCurrentRow(selected)
         self.grid.blockSignals(False)
         self.grid.setVisible(bool(rows))
-        self.empty.parentWidget().setVisible(not rows)
+        self.emptyPage.setVisible(not rows)
+        self.rubber.setVisible(bool(self.games))
         self.emptyTitle.setText(
             self.T("No matches" if self.games else "Nothing here yet")
         )
         self.hint.setText(
-            self.T("Try another collection or engine.") if self.games else self.T("Drop a game folder here to begin.")
+            self.T("Try another collection or engine.") if self.games
+            else self.T("Drop a game folder here to begin.")
         )
         self.start.setText(self.T("Clear filters" if self.games else "Add folder"))
+        self.start.setAccessibleName(self.start.text())
         self.details()
         self.statusBar().showMessage(
-            (self.T("Playing") + "   /   " + self.running.title)
+            (self.T("Playing") + "  ·  " + self.running.title)
             if self.running
-            else f"  {len(rows)} / {len(self.games)} {self.T('games')}     ·     {sum(g.favorite for g in self.games)} ★"
+            else f"{len(rows)} / {len(self.games)} {self.T('games')}  ·  "
+                 f"{sum(g.favorite for g in self.games)} ★"
         )
+        QTimer.singleShot(0, self.fit)
+
+    def sorting(self, n):
+        text = f'{self.T("Scanning…")}  ·  {self.T("Folders")} {n}'
+        self.busy.setText(text)
+        self.statusBar().showMessage(text)
 
     def current(self):
         item = self.grid.currentItem()
         return self.lookup.get(item.data(ROLE)) if item else None
 
     def thumbnail(self, path):
-        for row in self.coverRows.get(path,[]):
-            self.grid.update(self.grid.model().index(row,0))
-        if len(self.thumbs.pending)<3:
+        for row in self.coverRows.get(path, []):
+            self.grid.update(self.grid.model().index(row, 0))
+        if len(self.thumbs.pending) < 3:
             self.grid.viewport().update()
         if self.current() and (self.current().cover == path or
                                (self.waitPoster and len(self.thumbs.pending) < 6)):
@@ -378,14 +577,17 @@ class Window(QMainWindow):
 
     def updatePoster(self):
         g = self.current()
+        if not g:
+            return
         scale = self.devicePixelRatioF()
-        pix = self.thumbs.get(g.cover, round(270*scale), round(350*scale))
+        width = self.poster.width() - 2 * paint.MARGIN - 8
+        height = self.poster.height() - 2 * paint.MARGIN - paint.FOOT - 8
+        pix = self.thumbs.get(g.cover, round(width * scale), round(height * scale))
         self.waitPoster = pix is None
-        if pix is None or pix.isNull():
-            pix = icon('sword', self.theme.accent, 96).pixmap(96, 96)
-        else:
+        if pix is not None and not pix.isNull():
             pix.setDevicePixelRatio(scale)
-        self.poster.setPixmap(pix)
+        playing = self.running is not None and self.running.gid == g.gid
+        self.poster.show_game(g, pix, self.T('IN THE MAIL') if playing else '')
 
     def details(self):
         g = self.current()
@@ -395,17 +597,50 @@ class Window(QMainWindow):
         if not g:
             return
         self.updatePoster()
-        self.gameTitle.setText(self.gameTitle.fontMetrics().elidedText(g.title, Qt.ElideRight, 284))
+        row = self.grid.currentRow() + 1
+        self.kicker.setText(f'{g.label}   ·   № {row:03d}')
+        self.gameTitle.setText(g.title)
         self.gameTitle.setToolTip(g.title)
-        self.subtitle.setText(f'{g.label}    ·    {g.play_count} {self.T("plays")}')
+        last = (time.strftime('%d.%m.%Y %H:%M', time.localtime(g.last_played))
+                if g.last_played else self.T('Never'))
+        self.subtitle.setText(f'{g.play_count} {self.T("plays")}  ·  {self.T("Last played")}: {last}')
+        if self.height() < 560:
+            self.subtitle.setText(f'{paint.SHORT.get(g.engine, g.label)}  ·  {g.play_count} {self.T("plays")}')
+        playing = self.running is not None and self.running.gid == g.gid
+        self.launch.setText(self.T('Playing…' if playing else 'Play'))
         self.launch.setEnabled(not self.task)
         self.star.setChecked(g.favorite)
-        last = (time.strftime('%Y-%m-%d %H:%M', time.localtime(g.last_played))
-                if g.last_played else self.T('Never'))
-        self.stats.setText(self.T('Last played') + '   /   ' + last + '\n' +
-                           self.T('Notes') + '   /   ' + g.memo[:22])
-        self.stats.setTextFormat(Qt.PlainText)
+        for b, name in ((self.star, 'star'), (self.views[2], 'details')):
+            b.setIcon(icon(name, self.theme.paper if b.isChecked() else self.theme.paper_ink))
+        added = time.strftime('%d.%m.%Y', time.localtime(g.added))
+        path = html.escape(g.path.encode('utf-8', 'replace').decode()).replace('/', '/\u200b')
+        values = [(self.T('Added'), added),
+                  (self.T('Runner'), html.escape(g.runner or self.T('Automatic'))),
+                  (self.T('Last exit code'),
+                   '—' if g.last_exit_code is None else html.escape(str(g.last_exit_code))),
+                  (self.T('Path'), path)]
+        memo = g.memo if len(g.memo) <= 160 else g.memo[:159] + '…'
+        if memo:
+            values.insert(0, (self.T('Notes'), html.escape(memo)))
+        short = {self.T('Notes'), self.T('Path')}
+        lines = ['   ·   '.join(f'<b>{k}:</b> {v}' for k, v in values if k not in short)]
+        lines += [f'<b>{k}:</b> {v}' for k, v in values if k in short]
+        self.stats.setText('<br>'.join(lines))
         self.stats.setToolTip(g.memo)
+
+    def game_menu(self):
+        menu = QMenu(self)
+        for k, slot in self.actions().items():
+            if k in ('Rename', 'Change cover', 'Remove'):
+                menu.addSeparator()
+            seq = self.cfg['ui']['shortcuts'].get(k, '')
+            menu.addAction(self.T(k) + '\t' + seq, lambda checked=False, fn=slot: fn())
+            if k == "Remove":
+                break
+        menu.addSeparator()
+        menu.addAction(self.T('Details') + '\t' + self.cfg['ui']['shortcuts'].get('Details', ''),
+                       self.views[2].click)
+        return menu
 
     def context(self, pos):
         if pos.x() < 0 and self.grid.currentItem():
@@ -414,15 +649,18 @@ class Window(QMainWindow):
             return
         if not self.grid.itemAt(pos).isSelected():
             self.grid.setCurrentItem(self.grid.itemAt(pos))
-        menu = QMenu(self)
-        for k, slot in self.actions().items():
-            if k in ('Rename', 'Change cover', 'Remove'):
-                menu.addSeparator()
-            seq = self.cfg['ui']['shortcuts'].get(k,'')
-            menu.addAction(self.T(k)+'\t'+seq, lambda checked=False, fn=slot: fn())
-            if k == "Remove":
-                break
+        menu = self.game_menu()
         menu.exec(self.grid.viewport().mapToGlobal(pos))
+        menu.deleteLater()
+
+    def more(self):
+        if not self.current():
+            return
+        menu = self.game_menu()
+        size = menu.sizeHint()
+        corner = self.moreButton.mapToGlobal(self.moreButton.rect().topLeft())
+        corner.setY(corner.y() - size.height())
+        menu.exec(corner)
         menu.deleteLater()
 
     def actions(self):
@@ -589,6 +827,7 @@ class Window(QMainWindow):
                 self.stop.set()
             return
         self.stop.clear()
+        self.busy.setText(self.T("Scanning…"))
         self.busy.show()
         self.scan.setText(self.T("Cancel"))
         cfg = copy.deepcopy(self.cfg)
@@ -637,8 +876,15 @@ class Window(QMainWindow):
     def dragEnterEvent(self, e):
         if e.mimeData().hasUrls() and e.mimeData().urls()[0].isLocalFile():
             e.acceptProposedAction()
+            self.veil.setGeometry(self.centralWidget().rect())
+            self.veil.raise_()
+            self.veil.show()
+
+    def dragLeaveEvent(self, e):
+        self.veil.hide()
 
     def dropEvent(self, e):
+        self.veil.hide()
         folder = e.mimeData().urls()[0].toLocalFile()
         if Path(folder).is_dir():
             self.add_folder(folder)
@@ -695,12 +941,7 @@ class Window(QMainWindow):
 def main(cfg):
     app = QApplication([])
     app.setStyle("Fusion")
-    try:
-        from .ui.lumen_window import LibraryWindow
-        win = LibraryWindow(cfg)
-    except Exception as exc:
-        print(f"Qt Quick unavailable: {exc}", file=sys.stderr)
-        win = Window(cfg)
+    win = Window(cfg)
     sys.excepthook = lambda typ, e, tb: win.error(e)
     win.showMaximized() if cfg["ui"]["maximized"] else win.show()
     return app.exec()
