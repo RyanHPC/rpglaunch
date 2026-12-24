@@ -75,8 +75,8 @@ def nw_overlay(package, cache, spec):
     return output
 
 
-def backup(root, data):
-    """Copy standard saves only on explicit opt-in. Fail closed on linked paths."""
+def backup(root, data, prefix='cheat-backup-'):
+    """Copy standard saves only on explicit request. Fail closed on linked paths."""
     import os
     import re
     import shutil
@@ -110,5 +110,5 @@ def backup(root, data):
             with os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as reader:
                 with dest.open('xb') as writer:
                     shutil.copyfileobj(reader, writer)
-        result = Path(tempfile.mkdtemp(dir=data, prefix='cheat-backup-'))
+        result = Path(tempfile.mkdtemp(dir=data, prefix=prefix))
         return stage.rename(result / 'saves')

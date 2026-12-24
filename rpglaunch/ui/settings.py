@@ -428,8 +428,13 @@ class Settings(Sheet):
         except ValueError as exc:
             QMessageBox.warning(self, self.T('Conflict'), str(exc))
             return
-        config.save(cfg)
-        self.w.cfg = cfg
+        try:
+            config.save(cfg)
+        except OSError as exc:
+            QMessageBox.warning(self, "RPGLaunch", str(exc))
+            return
+        # "Reset all" and "Import" replace the file; keep merging afterwards.
+        self.w.cfg = cfg if isinstance(cfg, config.Settings) else config.tracked(cfg)
         self.accept()
 
 
@@ -570,8 +575,9 @@ class Properties(Sheet):
         cfg = copy.deepcopy(self.w.cfg)
         cfg["profiles"][self.g.gid] = self.profile
         try:
-            config.save(config.validate(cfg))
-        except ValueError as exc:
+            cfg = config.validate(cfg)
+            config.save(cfg)
+        except (ValueError, OSError) as exc:
             QMessageBox.warning(self, self.T('Conflict'), str(exc))
             return
         self.w.cfg = cfg

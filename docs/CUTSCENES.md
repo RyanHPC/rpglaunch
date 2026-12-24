@@ -74,7 +74,7 @@ Only two things are written: the mpv key-binding files and downloaded archives, 
 - The Player still shows its "Couldn't play movie" overlay line for a few seconds after the video. Version 0.8.1.1 has no switch to hide it.
 - The game music stops during the video because the Player is frozen; it continues from the same point afterwards.
 - Freezing a window can make some desktop environments label it "not responding". Hyprland does not. Use `pause_game: "none"` if yours does.
-- If the launcher is killed with `SIGKILL` while a video plays, the frozen game stays stopped; `kill -CONT <pid>` or closing it fixes that. `SIGTERM`, `SIGHUP` and Ctrl+C resume the game first.
+- `SIGTERM`, `SIGHUP` and Ctrl+C resume the game before the launcher ends; for `SIGKILL` see the next section.
 - With the Flatpak Player the bridge signals the whole process tree seen from the host; this has not been verified on a real Flatpak.
 - AVI/MPG files that mpv itself cannot open are skipped like before.
 

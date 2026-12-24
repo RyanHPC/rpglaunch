@@ -26,25 +26,32 @@ def check(cfg):
             raise ValueError(f'profiles.{gid}: {exc}') from None
 
 
-def _check_one(cfg, gid, values):
+def check_field(key, value):
+    """Raise ValueError when a profile's runner, soundfont, args or env is unusable."""
     import re
     import shlex
+    if key == 'env':
+        if not isinstance(value, dict) or not all(re.fullmatch('[A-Za-z_][A-Za-z_0-9]*', k)
+                and isinstance(v, str) for k, v in value.items()):
+            raise ValueError('env must map variable names (letters, digits, _) to text')
+        return
+    if not isinstance(value, str):
+        raise ValueError(f'{key} must be text')
+    if key == 'args':
+        try:
+            shlex.split(value)
+        except ValueError as exc:
+            raise ValueError(f'args: {exc} (quote characters must be closed)') from None
+
+
+def _check_one(cfg, gid, values):
     if not isinstance(values, dict):
         raise ValueError('expected a JSON object')
     for key in ('mkxp','audio','easyrpg','cheats'):
         config.validate(values.get(key,{}),config.DEFAULTS[key],key + '.')
     config.cheats.validate(apply(cfg, gid)['cheats'])
-    for key in ('runner','soundfont','args'):
-        if not isinstance(values.get(key,''),str):
-            raise ValueError(f'{key} must be text')
-    try:
-        shlex.split(values.get('args',''))
-    except ValueError as exc:
-        raise ValueError(f'args: {exc} (quote characters must be closed)') from None
-    env = values.get('env',{})
-    if not isinstance(env,dict) or not all(re.fullmatch('[A-Za-z_][A-Za-z_0-9]*',k)
-            and isinstance(v,str) for k,v in env.items()):
-        raise ValueError('env must map variable names (letters, digits, _) to text')
+    for key, default in (('runner', ''), ('soundfont', ''), ('args', ''), ('env', {})):
+        check_field(key, values.get(key, default))
 
 
 def selected(cfg, game):

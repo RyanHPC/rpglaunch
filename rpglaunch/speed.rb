@@ -45,9 +45,109 @@ module RPGLaunchSpeed
       Graphics.frame_count = frozen_count if frozen_count
       result
     end
+    hook_audio
     log("installed #{@bar} #{@wand} mode=#{@mode}")
   rescue StandardError => e
     log(e.message)
+  end
+
+  # mkxp-z has no master volume. Every release lets a *_play call set the level
+  # of one sound, and playing the current BGM/BGS again only changes its level
+  # (AudioStream::play). 2.4.2 adds a music-wide multiplier, bgm_set_volume.
+  def hook_audio
+    return unless defined?(Audio) && Audio.respond_to?(:bgm_play)
+    @volume = 100
+    @looping = {}
+    @music_ratio = Audio.bgm_volume if Audio.respond_to?(:bgm_set_volume) && Audio.respond_to?(:bgm_volume)
+    # Singleton methods, not prepend: a game's `alias` must not recurse.
+    %i[bgm_play bgs_play me_play se_play].each do |name|
+      wrap(name) { |original, args, block| RPGLaunchSpeed.play(name, original, args, &block) }
+    end
+    %i[bgm_stop bgm_fade bgs_stop bgs_fade __reset__].each do |name|
+      wrap(name) do |original, args, block|
+        RPGLaunchSpeed.forget(name, args)
+        original.call(*args, &block)
+      end
+    end
+    # F12 in the released mkxp-z builds stops audio in C++ (processReset),
+    # without calling Audio.__reset__; only the exception is visible to Ruby.
+    @reset_watch = TracePoint.new(:raise) do |tp|
+      RPGLaunchSpeed.forget(:__reset__, []) if %w[Reset RGSSReset].include?(tp.raised_exception.class.name)
+    end
+    @reset_watch.enable
+    return unless @music_ratio
+    wrap(:bgm_set_volume) do |original, args, block|
+      RPGLaunchSpeed.music_ratio(original, args, &block)
+    end
+    wrap(:bgm_volume) do |original, args, block|
+      RPGLaunchSpeed.game_music_ratio(original, args, &block)
+    end
+  end
+
+  def wrap(name)
+    return unless Audio.respond_to?(name)
+    original = Audio.method(name)
+    Audio.define_singleton_method(name) { |*args, &block| yield(original, args, block) }
+  end
+
+  # Game levels are 0..100 and mkxp-z cannot amplify above that.
+  def scaled(args)
+    level = args.size > 1 ? args[1] : 100
+    return args if args.empty? || !level.is_a?(Numeric)
+    copy = args.dup
+    copy[1] = (level.clamp(0, 100) * @volume / 100.0).round
+    copy
+  end
+
+  def play(name, original, args, &block)
+    global = name == :bgm_play && @music_ratio
+    # Forget first: after a failed play the previous track must not come back.
+    @looping.delete([name, args[4]])
+    result = original.call(*(global || @volume == 100 ? args : scaled(args)), &block)
+    if name == :bgm_play || name == :bgs_play
+      kept = args.map { |a| a.is_a?(String) ? a.dup : a }
+      @looping[[name, args[4]]] = [original, kept]
+    end
+    result
+  end
+
+  # A stopped track must stay stopped when the level changes later.
+  def forget(name, args)
+    return @looping.clear if name == :__reset__
+    play = name.to_s.start_with?('bgm') ? :bgm_play : :bgs_play
+    track = name == :bgm_stop ? args[0] : (name == :bgm_fade ? args[1] : nil)
+    @looping.delete_if { |(kind, id), _| kind == play && (track.nil? || id == track) }
+  end
+
+  def music_ratio(original, args, &block)
+    return original.call(*args, &block) unless args[1].nil? && args[0].is_a?(Numeric)
+    @music_ratio = args[0].to_i
+    original.call((@music_ratio * @volume / 100.0).round, *args.drop(1), &block)
+  end
+
+  def game_music_ratio(original, args, &block)
+    args[0].nil? ? @music_ratio : original.call(*args, &block)
+  end
+
+  def change_volume(delta)
+    return log('volume unavailable: this mkxp-z has no Audio.bgm_play') unless @volume
+    level = (@volume + delta).clamp(0, 100)
+    return if level == @volume
+    @volume = level
+    Audio.bgm_set_volume(@music_ratio) if @music_ratio
+    @looping.each do |(name, _), (original, args)|
+      next if name == :bgm_play && @music_ratio
+      original.call(*scaled(args))
+    end
+    log("volume #{level}% of the game's own level (music and effects; an effect already " \
+        'playing keeps its level; videos are not affected)')
+  rescue StandardError => e
+    log("volume not changed: #{e.message}")
+  end
+
+  def volume_rows
+    return ['Volume unavailable', 'Cancel'] unless @volume
+    ["Volume + (#{@volume}%, max 100)", 'Volume -', 'Cancel']
   end
 
   def edge(k, state = RPGLaunchInput.read(:pressex?, k))
@@ -126,7 +226,7 @@ module RPGLaunchSpeed
       names.to_a.each_with_index.drop(1).map do |name,id|
         "#{id} #{name}  #{values[id]}"
       end
-    when :volume then ['Volume +','Volume -','Cancel']
+    when :volume then volume_rows
     else [] end
     @list = ['Cancel'] if (PAGES.include?(page) || [:switches,:variables].include?(page)) && @list.empty?
   end
@@ -180,11 +280,8 @@ module RPGLaunchSpeed
     when :quit then exit
     when :help then back
     when :volume
-      if defined?(Audio) && Audio.respond_to?(:master_volume=) && Audio.respond_to?(:master_volume)
-        Audio.master_volume = (Audio.master_volume + (@row.zero? ? 10 : -10)).clamp(0,100)
-      else
-        log('master volume unavailable')
-      end
+      change_volume(@row.zero? ? 10 : -10)
+      go(:volume,@row)
     when :settings
       case @row
       when 0 then cycle; rate
@@ -389,6 +486,9 @@ module RPGLaunchSpeed
   def paint
     return unless defined?(Sprite) && defined?(Bitmap) && Graphics.respond_to?(:height)
     toast = @expires && now < @expires
+    # "toolbar": the green icon is the indicator, with a toast only while the
+    # toolbar is hidden. "toast": never the icon. "both": both.
+    toast = false if @mode == 'toolbar' && @open && @side
     state = [@open,@page,@row,@amount,@digits.dup,@index,@rate,toast,@opacity,@list,@message,@game]
     return if @state == state
     @state = state
@@ -419,7 +519,7 @@ module RPGLaunchSpeed
       y = @top
       bg = !@game && !@page && @index == i ? 87 : 35
       b.fill_rect(x+1,y,@side-2,@side,Color.new(bg,bg,bg,@opacity))
-      color = i == 4 && @rate > 1 ? Color.new(0,240,50) : Color.new(255,255,255)
+      color = i == 4 && @rate > 1 && %w[toolbar both].include?(@mode) ? Color.new(0,240,50) : Color.new(255,255,255)
       rows.each { |path| stroke(b,path,x,y,color) }
     end
   end

@@ -1,4 +1,7 @@
 """XDG configuration. Standard library only."""
+import contextlib
+import errno
+import fcntl
 import json
 import os
 import re
@@ -127,6 +130,50 @@ def _show(value):
     return text if len(text) <= 60 else text[:57] + '...'
 
 
+class Settings(dict):
+    """Settings that remember what config.json held when they were read, so
+    that save() writes only what the holder changed (see `_merged`). It is a
+    plain dict in every other respect; deepcopy keeps the memory."""
+    synced = None
+
+
+def tracked(cfg):
+    """A copy of `cfg` that save() merges with later changes to the file."""
+    out = Settings(cfg)
+    out.synced = _copy(cfg)
+    return out
+
+
+def _problem(k, d, v, where):
+    """Why `v` cannot be the value of the setting `k` whose default is `d`,
+    or "". Rules that involve several settings are checked by validate()."""
+    if type(v) is not type(d) or (isinstance(v, list) and
+                                  not all(isinstance(i, str) for i in v)):
+        return f'{where}: expected {_TYPE_NAME.get(type(d), type(d).__name__)}, got {_show(v)}'
+    if k in LIMITS and not LIMITS[k][0] <= v <= LIMITS[k][1]:
+        return (f'{where}: {_show(v)} is outside the allowed range '
+                f'{LIMITS[k][0]} to {LIMITS[k][1]}')
+    if k in OPTIONS and v not in OPTIONS[k]:
+        return f'{where}: {_show(v)} is not one of {", ".join(map(str, OPTIONS[k]))}'
+    if k in VERSION_KEYS and not re.fullmatch(r'\d{1,3}\.\d{1,3}\.\d{1,3}', v):
+        return f'{where}: {_show(v)} is not a release number such as 0.120.0'
+    return ''
+
+
+def _normalize_shortcuts(result, user):
+    keys = result['ui'].get('shortcuts')
+    if not isinstance(keys, dict):
+        keys = result['ui']['shortcuts'] = _copy(shortcuts.DEFAULTS)
+    for name, default in shortcuts.DEFAULTS.items():
+        keys[name] = shortcuts.normalize(keys.get(name), default)
+    supplied = user['ui'].get('shortcuts', {}) if 'ui' in user else {}
+    if isinstance(supplied, dict):
+        for name in keys.keys() - supplied.keys():
+            if keys[name] and keys[name] in [keys[k] for k in supplied]:
+                keys[name] = ''
+    return shortcuts.conflicts({k: keys[k] for k in shortcuts.DEFAULTS})
+
+
 def validate(user, base=None, _path=''):
     """Return `user` merged over the defaults, or raise ValueError whose text
     names the setting (for example `video.volume`), the value and the rule."""
@@ -136,32 +183,15 @@ def validate(user, base=None, _path=''):
                           if _path else
                           f'the file must contain a JSON object ({{ ... }}), not {_show(user)}'))
     result = _deep_merge(base, user)
-    if base is DEFAULTS and isinstance(result.get('ui'),dict):
-        keys = result['ui'].get('shortcuts')
-        if not isinstance(keys,dict):
-            keys = result['ui']['shortcuts'] = _copy(shortcuts.DEFAULTS)
-        for name, default in shortcuts.DEFAULTS.items():
-            keys[name]=shortcuts.normalize(keys.get(name), default)
-        supplied = user['ui'].get('shortcuts',{}) if 'ui' in user else {}
-        if isinstance(supplied,dict):
-            for name in keys.keys()-supplied.keys():
-                if keys[name] and keys[name] in [keys[k] for k in supplied]:
-                    keys[name]=''
+    pair = None
+    if base is DEFAULTS and isinstance(result.get('ui'), dict):
+        pair = _normalize_shortcuts(result, user)
     for k, d in base.items():
         v = result[k]
         where = _path + k
-        if type(v) is not type(d) or (isinstance(v, list) and
-                                     not all(isinstance(i, str) for i in v)):
-            raise ValueError(f'{where}: expected {_TYPE_NAME.get(type(d), type(d).__name__)}, '
-                             f'got {_show(v)}')
-        if k in LIMITS and not LIMITS[k][0] <= v <= LIMITS[k][1]:
-            raise ValueError(f'{where}: {_show(v)} is outside the allowed range '
-                             f'{LIMITS[k][0]} to {LIMITS[k][1]}')
-        if k in OPTIONS and v not in OPTIONS[k]:
-            raise ValueError(f'{where}: {_show(v)} is not one of '
-                             f'{", ".join(map(str, OPTIONS[k]))}')
-        if k in VERSION_KEYS and not re.fullmatch(r'\d{1,3}\.\d{1,3}\.\d{1,3}', v):
-            raise ValueError(f'{where}: {_show(v)} is not a release number such as 0.120.0')
+        error = _problem(k, d, v, where)
+        if error:
+            raise ValueError(error)
         if isinstance(d, dict) and d:
             result[k] = validate(v, d, where + '.')
     if base is DEFAULTS:
@@ -171,16 +201,117 @@ def validate(user, base=None, _path=''):
         except ValueError as exc:
             raise ValueError(f'cheats: hotkeys must be distinct valid keys ({exc})') from None
         check(result)
-        pair = shortcuts.conflicts({k:result['ui']['shortcuts'][k] for k in shortcuts.DEFAULTS})
         if pair:
             raise ValueError(f'ui.shortcuts: {pair[0]!r} and {pair[1]!r} cannot share a key')
+        synced = getattr(user, 'synced', None)
+        if synced is not None:
+            result = Settings(result)
+            result.synced = synced
     return result
+
+
+def _prune(user, base, path, problems):
+    """Delete from `user`, in place, every value that breaks its own rule."""
+    for key in list(user):
+        if key not in base:
+            continue
+        value, default = user[key], base[key]
+        error = _problem(key, default, value, path + key)
+        if not error:
+            if isinstance(default, dict) and default:
+                _prune(value, default, path + key + '.', problems)
+            continue
+        if isinstance(default, list) and isinstance(value, list):
+            good = [i for i in value if isinstance(i, str)]
+            if good:
+                # One bad entry must not forget the other library folders.
+                problems.append(f'{path + key}: {len(value) - len(good)} entry(ies) '
+                                'that are not text were skipped')
+                user[key] = good
+                continue
+        problems.append(error)
+        del user[key]
+
+
+def _prune_hotkeys(options, inherited, where, problems):
+    """Drop as few hotkeys as possible until the four of them are distinct."""
+    def fine(candidate):
+        try:
+            cheats.validate({**inherited, **candidate})
+        except ValueError:
+            return False
+        return True
+    if fine(options):
+        return
+    present = [k for k in cheats.HOTKEYS if k in options]
+    for drop in [[k] for k in reversed(present)] + [present]:
+        if fine({k: v for k, v in options.items() if k not in drop}):
+            problems.append(f'{where}: hotkeys must be distinct; reset {", ".join(drop)}')
+            for key in drop:
+                del options[key]
+            return
+
+
+def _prune_profiles(data, problems):
+    from .profiles import check_field
+    profiles = data.get('profiles', {})
+    inherited = {**DEFAULTS['cheats'], **data.get('cheats', {})}
+    for gid in list(profiles):
+        where, values = f'profiles.{gid}', profiles[gid]
+        if not isinstance(values, dict):
+            problems.append(f'{where}: expected a JSON object, got {_show(values)}')
+            del profiles[gid]
+            continue
+        for key in ('mkxp', 'audio', 'easyrpg', 'cheats'):
+            if key not in values:
+                continue
+            if not isinstance(values[key], dict):
+                problems.append(f'{where}.{key}: expected a JSON object, got {_show(values[key])}')
+                del values[key]
+            else:
+                _prune(values[key], DEFAULTS[key], f'{where}.{key}.', problems)
+        for key in ('runner', 'soundfont', 'args', 'env'):
+            if key in values:
+                try:
+                    check_field(key, values[key])
+                except ValueError as exc:
+                    problems.append(f'{where}.{key}: {exc}')
+                    del values[key]
+        if 'cheats' in values:
+            _prune_hotkeys(values['cheats'], inherited, f'{where}.cheats', problems)
+
+
+def recover(raw):
+    """Validate a file that has some bad values, so that only those fall back
+    to their defaults. Returns (settings, one message per dropped value).
+    Raises ValueError when the file cannot be saved that way."""
+    if not isinstance(raw, dict):
+        validate(raw)
+    data, problems = _copy(raw), []
+    _prune(data, DEFAULTS, '', problems)
+    if 'cheats' in data:
+        _prune_hotkeys(data['cheats'], DEFAULTS['cheats'], 'cheats', problems)
+    _prune_profiles(data, problems)
+    keys = data.get('ui', {}).get('shortcuts')
+    while isinstance(keys, dict):
+        pair = _normalize_shortcuts(_deep_merge(DEFAULTS, data), data)
+        mine = [name for name in reversed(pair or ()) if name in keys]
+        if not mine:
+            break
+        # Prefer resetting the key the user changed over one left at default.
+        victim = ([n for n in mine if keys[n] != shortcuts.DEFAULTS.get(n)] or mine)[0]
+        problems.append(f'ui.shortcuts.{victim}: {_show(keys[victim])} is already used '
+                        f'by {[n for n in pair if n != victim][0]!r}')
+        del keys[victim]
+    return validate(data), problems
 
 
 # Sections whose unknown keys are reported (typos). Others legitimately carry
 # extra keys: mkxp (functions, linker, mouse), profiles, cheats.
 _CHECKED = ('audio', 'easyrpg', 'movies', 'wine', 'casefix', 'runner_paths', 'video')
 _EXTRA_TOP = ('nwjs_mv', 'nwjs_mv_version')
+# Read by the launcher and documented, but without a stored default.
+_OPTIONAL = ('audio.trackers',)
 
 
 def unknown_keys(user, base=None, _path=''):
@@ -195,7 +326,7 @@ def unknown_keys(user, base=None, _path=''):
         if not isinstance(key, str) or key.startswith(('_', '$', '//')):
             continue
         if key not in base:
-            if base is DEFAULTS and key in _EXTRA_TOP:
+            if (base is DEFAULTS and key in _EXTRA_TOP) or _path + key in _OPTIONAL:
                 continue
             near = difflib.get_close_matches(key, list(base), n=1)
             hint = f' (did you mean {_path + near[0]!r}?)' if near else ''
@@ -226,6 +357,13 @@ def _reason(exc):
     return f'a setting is invalid: {exc}'
 
 
+def _read():
+    # utf-8-sig accepts a BOM added by a Windows editor; surrogateescape
+    # keeps paths whose bytes are not valid UTF-8 readable instead of
+    # discarding the whole file.
+    return json.loads(CONFIG_FILE.read_text(encoding='utf-8-sig', errors='surrogateescape'))
+
+
 def load():
     try:
         ensure_dirs()
@@ -233,29 +371,35 @@ def load():
         # Reading must still work: run with the defaults and say why settings
         # cannot be stored, instead of failing every command with a traceback.
         warn(CONFIG_DIR, f'{exc.strerror or exc}; built-in defaults are used and changes cannot be saved')
-        return _copy(DEFAULTS)
+        return tracked(DEFAULTS)
     if not CONFIG_FILE.exists():
         try:
-            save(DEFAULTS)
+            save(DEFAULTS, only_if_missing=True)
         except OSError as exc:
             warn(CONFIG_FILE, f'{exc}; built-in defaults are used')
-        return _copy(DEFAULTS)
+        return tracked(DEFAULTS)
+    bad = []
     try:
-        # utf-8-sig accepts a BOM added by a Windows editor; surrogateescape
-        # keeps paths whose bytes are not valid UTF-8 readable instead of
-        # discarding the whole file.
-        raw = json.loads(CONFIG_FILE.read_text(
-            encoding='utf-8-sig', errors='surrogateescape'))
-        result = validate(raw)
+        raw = _read()
+        try:
+            result = validate(raw)
+        except ValueError:
+            result, bad = recover(raw)
     except (OSError, ValueError, RecursionError) as exc:
         kept = keep_rejected()
         warn(CONFIG_FILE, f'{_reason(exc)}. The file was NOT used: built-in defaults are '
              'in effect' + (f'; a copy was kept as {kept}' if kept else '') +
              '. Fix the problem named above (or delete the file) and run again')
-        return _copy(DEFAULTS)
+        return tracked(DEFAULTS)
+    if bad:
+        kept = keep_rejected()
+        for message in bad:
+            warn(CONFIG_FILE, f'{message}. This value was NOT used: its default is in effect '
+                 'and the rest of the file was applied'
+                 + (f'; a copy of the file was kept as {kept}' if kept else ''))
     for message in unknown_keys(raw):
         warn(CONFIG_FILE, message)
-    return result
+    return tracked(result)
 
 
 def keep_rejected():
@@ -290,17 +434,108 @@ def atomic(path, data):
             tmp.unlink(missing_ok=True)
 
 
-def save(cfg):
+@contextlib.contextmanager
+def locked(path):
+    """Hold the lock that goes with `path` across a read-modify-write. Without
+    one (no permission, unsupported filesystem) the write stays atomic."""
+    handle = None
+    try:
+        handle = path.with_name(path.stem + '.lock').open('a')
+        fcntl.flock(handle, fcntl.LOCK_EX)
+    except OSError:
+        pass  # see the docstring; the write itself reports real problems
+    try:
+        yield
+    finally:
+        if handle is not None:
+            handle.close()
+
+
+def writable_target(path):
+    """Where to write `path`. A symbolic link (dotfile managers) is followed,
+    so it is not replaced by a plain file. A file that exists but cannot be
+    read is never overwritten: its contents would be lost without a copy."""
+    if path.exists() and not os.access(path, os.R_OK):
+        raise PermissionError(errno.EACCES, f'{path} cannot be read, so it was not '
+                              'overwritten; fix its permissions (chmod u+rw)')
+    try:
+        return path.resolve() if path.is_symlink() else path
+    except RuntimeError as exc:  # Python < 3.13 reports a link loop this way
+        raise OSError(errno.ELOOP, f'{path} is a symbolic link loop') from exc
+
+
+_MISSING = object()
+
+
+def _merge3(synced, mine, theirs):
+    """Three-way merge: what this process changed since `synced` wins,
+    everything else is taken from the file (`theirs`)."""
+    if mine == synced:
+        return theirs
+    if theirs == synced or theirs == mine:
+        return mine
+    if isinstance(mine, dict) and isinstance(theirs, dict):
+        old = synced if isinstance(synced, dict) else {}
+        out = {}
+        for key in list(theirs) + [k for k in mine if k not in theirs]:
+            value = _merge3(old.get(key, _MISSING), mine.get(key, _MISSING),
+                            theirs.get(key, _MISSING))
+            if value is not _MISSING:
+                out[key] = value
+        return out
+    if all(isinstance(v, list) and all(isinstance(i, str) for i in v)
+           for v in (synced, mine, theirs)):
+        # Folders added or removed on either side.
+        kept = [i for i in theirs if i not in synced or i in mine]
+        return kept + [i for i in mine if i not in synced and i not in kept]
+    return mine
+
+
+def _merged(synced, cfg):
+    """`cfg` plus what other processes wrote to config.json since `synced`."""
+    try:
+        raw = _read()
+        try:
+            theirs = validate(raw)
+        except ValueError:
+            keep_rejected()
+            theirs = recover(raw)[0]
+        merged = _merge3(synced, dict(cfg), dict(theirs))
+        validate(merged)  # two valid halves can still clash (shortcuts, hotkeys)
+    except (ValueError, RecursionError):
+        keep_rejected()
+        return dict(cfg)
+    return merged
+
+
+def save(cfg, only_if_missing=False):
     """Write the settings atomically. On failure (no permission, disk full)
-    the previous file is untouched and an OSError naming the file is raised."""
+    the previous file is untouched and an OSError naming the file is raised.
+
+    Settings obtained from load() are merged with what was saved meanwhile,
+    and are updated in place with the result."""
     try:
         ensure_dirs()
-        backup = CONFIG_FILE.with_suffix('.pre-noctis.json')
-        if CONFIG_FILE.exists() and not backup.exists():
-            original = CONFIG_FILE.read_bytes()
-            atomic(backup,original)
-        atomic(CONFIG_FILE, json.dumps(cfg, indent=2, ensure_ascii=False)
-              .encode("utf-8", "surrogateescape"))
+        with locked(CONFIG_FILE):
+            if only_if_missing and CONFIG_FILE.exists():
+                return
+            target = writable_target(CONFIG_FILE)
+            synced = getattr(cfg, 'synced', None)
+            data = cfg
+            backup = CONFIG_FILE.with_suffix('.pre-noctis.json')
+            if CONFIG_FILE.exists():
+                if not backup.exists():
+                    atomic(backup, CONFIG_FILE.read_bytes())
+                if synced is not None:
+                    data = _merged(synced, cfg)
+            atomic(target, json.dumps(data, indent=2, ensure_ascii=False)
+                   .encode("utf-8", "surrogateescape"))
+            if synced is not None:
+                if data != cfg:
+                    fresh = _copy(data)
+                    cfg.clear()
+                    cfg.update(fresh)
+                cfg.synced = _copy(data)
     except OSError as exc:
         if str(CONFIG_DIR) in str(exc):
             raise

@@ -6,6 +6,7 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 
 ### Added
 
+- `./rpgl backup-saves <game>` copies the standard save files to the data folder; `./rpgl log <game>` shows the log of the last launch of one game; `./rpgl run --last` starts the most recently played game.
 - Cutscenes for RPG Maker 2000/2003 under EasyRPG: EasyRPG has no movie decoder upstream, so a supervised launch now watches for the Play Movie command, freezes the Player, plays the file from `Movie/` fullscreen with mpv or ffplay (skip with Esc/Enter/q), resumes the game and refocuses it (Hyprland). Any failure falls back to the old behaviour. Original files are never modified.
 - Capability detection of the installed Player (version, FFmpeg linkage, "not implemented" stub) in the launcher log, `./rpgl doctor` and the new `./rpgl video status|play|clear-cache`; `./rpgl movies` reports the bridge state.
 - Optional managed native video Player slot (`runners/easyrpg-video`), with install-manifest integrity checks and a download that needs an https URL, a SHA-256 and explicit `video.managed.accepted`. Nothing is downloaded by default.
@@ -25,7 +26,26 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 
 - Unreferenced background artwork superseded by cover loading and the drawn skyline.
 
+### Security
+
+- **casefix** (run at every MV/MZ launch): a game shipping `.rpgl` or `.rpgl/links.rpgl-case` as a link made RPGLaunch append lines built from the game's file names (`img/x$(command)`) to any file the user can write, such as `~/.bashrc`. A linked or non-regular registry is now refused, and names with line breaks are not linked.
+- A small XYZ title image could expand to gigabytes during `rpgl scan`; decompression is limited to the size in its header.
+
 ### Fixed
+
+- RGSS games with converted or forced audio crashed with `SystemStackError` when a script aliased `Audio.bgm_play` (or `bgs`/`me`/`se`): the audio map now replaces the methods instead of prepending a module.
+- Speed tool, mkxp-z: the volume menu called `Audio.master_volume`, which mkxp-z does not have. It now changes music and effects (see [controls](docs/CHEATS.md#volume)).
+- Speed tool, NW.js: the volume menu assumed 100%, so "Volume -" could make a quieter game much louder. It now steps from the player's own options.
+- Speed tool: `speed_indicator` values `toolbar`, `toast` and `both` behaved the same.
+- One invalid value in `config.json` discarded the whole file; only that value now falls back.
+- Two programs saving `config.json` erased each other's changes.
+- A symlinked `config.json` or `library.json` was replaced by a plain file; an unreadable one was overwritten.
+- The documented `audio.trackers` setting was reported as unknown.
+- Library entries lost fields written by a newer version; a rescan also forgot the last runner used.
+- `rpgl scan` silently ignored game folders that are symbolic links.
+- One folder with a deeply nested `package.json`, an unsupported zip header or no search permission aborted the whole scan.
+- `rpgl scan` did not recreate a cover deleted from the cache.
+- `install.sh` did not print the mkxp-z instructions when no AUR helper was found.
 
 - Library window (Qt and Tk) saved the whole list it kept in memory and erased the plays, last-played time and runner that `rpgl run` (or `set-runner`) recorded while it was open. It now saves through `library.persist()`, a per-field merge under the index lock: what the window changed wins, everything else is taken from the file; games added meanwhile are kept and games removed in the window stay removed. The screens are unchanged.
 - A launcher killed (SIGKILL, crash, a GUI thread without a signal handler) while a cutscene played left the game frozen in SIGSTOP for good. A small guard process in its own session now watches a pipe held by the launcher and sends SIGCONT to the frozen processes (only if they are still the same stopped processes) when the launcher disappears; a normal resume releases it without signalling.

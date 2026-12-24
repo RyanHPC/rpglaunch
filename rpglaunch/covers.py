@@ -82,7 +82,9 @@ def decode_xyz(path):
     if not (0 < w <= 4096 and 0 < h <= 4096):
         return None
     try:
-        body = zlib.decompress(raw[8:])
+        # Never expand more than the header promises: a few hundred kB of
+        # zeros would otherwise unpack into gigabytes during a scan.
+        body = zlib.decompressobj().decompress(raw[8:], 768 + w * h)
     except zlib.error:
         return None
     if len(body) < 768 + w * h:

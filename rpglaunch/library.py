@@ -36,6 +36,8 @@ class Game:
     favorite: bool = False
     added: float = field(default_factory=time.time)
     memo: str = ''
+    # Fields written by a newer version, kept so that saving does not lose them.
+    extra_fields: dict = field(default_factory=dict)
 
     @property
     def title(self):
@@ -46,12 +48,15 @@ class Game:
         return detect.ENGINE_LABEL.get(self.engine, "Unknown")
 
     def to_dict(self):
-        return asdict(self)
+        data = asdict(self)
+        extra = data.pop('extra_fields')
+        return {**extra, **data}
 
     @classmethod
     def from_dict(cls, data):
-        known = set(cls.__dataclass_fields__)
-        return cls(**{k: v for k, v in data.items() if k in known})
+        known = set(cls.__dataclass_fields__) - {'extra_fields'}
+        return cls(**{k: v for k, v in data.items() if k in known},
+                   extra_fields={k: v for k, v in data.items() if k not in known})
 
 
 def make_gid(path):
@@ -69,37 +74,60 @@ def pretty_name(path):
 
 
 def scan_root(root, max_depth, min_bytes, visit=None):
+    """Games below `root`. Symbolic links to folders are followed; a link back
+    to a folder above itself is ignored and no game is listed twice."""
     found = []
     root = Path(root).expanduser().resolve()
     if not root.is_dir():
         return found
+    listed = set()
+    visited = {}  # (device, inode) -> shallowest depth it was walked at
 
-    def walk(folder, depth):
+    def walk(folder, depth, shown):
         if depth > max_depth or (visit and not visit(folder)):
             return
-        det = detect.detect(folder)
-        if det.ok:
-            mv = detect.has_real_movies(folder, min_bytes)
-            found.append(Game(gid=make_gid(folder), path=str(folder),
-                              name=pretty_name(folder), engine=det.engine,
-                              confidence=det.confidence,
-                              evidence=det.evidence, notes=det.notes,
-                              entry=det.entry, has_movies=bool(mv),
-                              movie_count=len(mv)))
-            return
+        # One unreadable or damaged folder must not end the whole scan.
         try:
+            info = folder.stat()
+            key = (info.st_dev, info.st_ino)
+            if visited.get(key, depth + 1) <= depth:
+                return
+            visited[key] = depth
+            det = detect.detect(folder)
+            if det.ok:
+                gid = make_gid(folder)
+                if gid not in listed:
+                    listed.add(gid)
+                    mv = detect.has_real_movies(folder, min_bytes)
+                    found.append(Game(gid=gid, path=str(folder),
+                                      name=pretty_name(shown), engine=det.engine,
+                                      confidence=det.confidence,
+                                      evidence=det.evidence, notes=det.notes,
+                                      entry=det.entry, has_movies=bool(mv),
+                                      movie_count=len(mv)))
+                return
             with os.scandir(folder) as it:
-                subs = sorted((e for e in it
-                               if e.is_dir(follow_symlinks=False)
-                               and e.name not in SKIP_DIRS
-                               and not e.name.startswith(".")),
-                              key=lambda e: e.name.lower())
-        except OSError:
+                subs = [e for e in it
+                        if e.name not in SKIP_DIRS and not e.name.startswith(".")]
+        except (OSError, RecursionError) as exc:
+            config.warn(folder, f'skipped while scanning: {exc}')
             return
-        for sub in subs:
-            walk(Path(sub.path), depth + 1)
+        # Real folders first: when a game is also linked, its own name wins.
+        for sub in sorted(subs, key=lambda e: (e.is_symlink(), e.name.lower())):
+            try:
+                if not sub.is_dir():
+                    continue
+                target = Path(sub.path)
+                if sub.is_symlink():
+                    target = target.resolve()
+                    if folder.is_relative_to(target) or root.is_relative_to(target):
+                        continue  # itself, a parent or above the library: a loop
+            except (OSError, RuntimeError) as exc:
+                config.warn(sub.path, f'skipped while scanning: {exc}')
+                continue
+            walk(target, depth + 1, Path(sub.path))
 
-    walk(root, 0)
+    walk(root, 0, root)
     return found
 
 
@@ -177,7 +205,7 @@ def ignored():
 
 def save_ignored(rows):
     config.ensure_dirs()
-    config.atomic(config.LIBRARY_FILE.with_name('ignored.json'),
+    config.atomic(config.writable_target(config.LIBRARY_FILE.with_name('ignored.json')),
                   json.dumps({'games': [g.to_dict() for g in rows]}, indent=2).encode())
 
 
@@ -187,9 +215,10 @@ def load_index():
 
 def save_index(games):
     config.ensure_dirs()
+    target = config.writable_target(config.LIBRARY_FILE)
     payload = {'version': 1, 'updated': time.time(),
                'games': [g.to_dict() for g in catalog.exclude(games, ignored())]}
-    config.atomic(config.LIBRARY_FILE, json.dumps(
+    config.atomic(target, json.dumps(
         payload, indent=2, ensure_ascii=False).encode("utf-8", "surrogateescape"))
 
 
@@ -271,7 +300,10 @@ def persist(games, base):
             now = g.to_dict()
             for name, value in theirs.to_dict().items():
                 if now.get(name) == before.get(name) and value != now.get(name):
-                    setattr(g, name, getattr(theirs, name))
+                    if name in Game.__dataclass_fields__ and name != 'extra_fields':
+                        setattr(g, name, getattr(theirs, name))
+                    else:
+                        g.extra_fields[name] = value
         for gid, theirs in disk.items():
             if gid not in mine and gid not in base:
                 games.append(theirs)
@@ -293,6 +325,8 @@ def merge(old, new):
         if prev:
             g.alias, g.favorite, g.added, g.memo = prev.alias, prev.favorite, prev.added, prev.memo
             g.runner_override = prev.runner_override
+            g.runner = prev.runner
+            g.extra_fields = dict(prev.extra_fields)
             g.last_played = prev.last_played
             g.play_count = prev.play_count
             g.cover = prev.cover or g.cover

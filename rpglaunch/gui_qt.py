@@ -466,7 +466,10 @@ class Window(QMainWindow):
     def persist(self):
         # Merge with the file instead of overwriting it: `rpgl run` may have
         # recorded plays while this window was open.
-        library.persist(self.games, self.synced)
+        try:
+            library.persist(self.games, self.synced)
+        except OSError as exc:  # for example an index that cannot be read
+            self.error(str(exc))
         self.refresh()
 
     def favorite(self):

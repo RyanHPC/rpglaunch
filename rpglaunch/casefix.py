@@ -2,6 +2,8 @@
 import os
 from pathlib import Path
 
+from . import config
+
 REGISTRY = ".rpgl/links.rpgl-case"
 ASSET_DIRS = ("img", "audio", "data", "fonts", "movies", "js")
 
@@ -21,9 +23,29 @@ def _asset_roots(game_root):
     return roots
 
 
+def _registry_problem(game_root):
+    """Why the link registry inside the game cannot be trusted, or "".
+
+    A downloaded game may ship `.rpgl` or the registry as a link: writing the
+    registry would then append lines made of the game's own file names to any
+    file the user can write (for example ~/.bashrc)."""
+    folder = (game_root / REGISTRY).parent
+    reg = game_root / REGISTRY
+    if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
+        return f"{folder} is a link or not a folder"
+    if reg.is_symlink() or (reg.exists() and not reg.is_file()):
+        return f"{reg} is a link or not a regular file"
+    return ""
+
+
 def apply(game_root, log):
     game_root = Path(game_root)
     reg = game_root / REGISTRY
+    problem = _registry_problem(game_root)
+    if problem:
+        log(f"casefix: refused, no links created: {problem}; delete it if "
+            "you did not create it")
+        return 0
     made = []
     for root in _asset_roots(game_root):
         for dirpath, dirs, files in os.walk(root, topdown=False):
@@ -36,6 +58,12 @@ def apply(game_root, log):
                     continue
                 link = folder / low
                 if link.exists() or link.is_symlink():
+                    continue
+                path = str(link.relative_to(game_root))
+                if path.splitlines() != [path]:
+                    # The registry holds one path per line; undo() could not
+                    # remove this link.
+                    log(f"casefix: path with a line break skipped: {path!r}")
                     continue
                 try:
                     link.symlink_to(name)
@@ -51,14 +79,19 @@ def apply(game_root, log):
                 log(f"casefix: {alias}: {exc}")
     if made:
         reg.parent.mkdir(parents=True, exist_ok=True)
-        with reg.open("a", encoding="utf-8", errors="surrogateescape") as fh:
-            fh.write("\n".join(made) + "\n")
+        # Replaced, not appended to: a hard link to another file of the user
+        # must not be written through.
+        old = reg.read_bytes() if reg.exists() else b""
+        config.atomic(reg, old + ("\n".join(made) + "\n").encode("utf-8", "surrogateescape"))
     return len(made)
 
 
 def undo(game_root):
     game_root = Path(game_root)
     reg = game_root / REGISTRY
+    problem = _registry_problem(game_root)
+    if problem:
+        raise OSError(f"casefix: nothing undone: {problem}")
     if not reg.exists():
         return 0
     n = 0

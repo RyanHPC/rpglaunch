@@ -8,7 +8,7 @@
     var page, row = 0, toolIndex = 0, bar, shade, toastBox, generic, toastTimer, toast;
     var autoMode = p[12] || 'double', delay = Number(p[13] || 100), keep = p[14] === '1';
     var parent, saved, amount, cap, item, message, digits, focusKey, repeat, auto, last, at, started;
-    var win, owner, token, fallback, opacity = 0.78, volume = 100, list = [];
+    var win, owner, token, fallback, opacity = 0.78, list = [];
     var pages = ['level','gold','items','weapons','armors'];
     var main = ['Level Up','Gain Gold','Get Items','Get Weapons','Get Armors','Cancel'];
     var levels = ['1 Level','5 Level','10 Level','100 Level','Level Down','Custom','Cancel'];
@@ -48,8 +48,8 @@
         list = data ? data.filter(function (v) { return v && v.name; }) : ({
             main:main, level:levels, gold:gold, quit:[p[11]==='pt-BR'?'Sair do jogo?':'Quit game?', 'Cancel'],
             help:[toggle+' Toolbar',wand+' Menu',p[1]+' Speed',p[2]+' Turbo','Insert / Delete','Cancel'],
-            volume:['Volume +','Volume -','Cancel'],
-            settings:['Speed '+locked+'x','Volume '+volume+'%', 'Opacity '+Math.round(opacity*100)+'%',
+            volume:['Volume + ('+level()+'%)','Volume -','Cancel'],
+            settings:['Speed '+locked+'x','Volume '+level()+'%', 'Opacity '+Math.round(opacity*100)+'%',
                 'Scroll '+autoMode, 'Delay '+delay+' ms','Keep '+keep,'Switches','Variables','Cancel']
         }[page] || []);
         if (page==='switches' || page==='variables') {
@@ -79,9 +79,21 @@
         if (i === 5) go('main');
         if (i === 6) go('settings');
     }
-    function sound(v) {
-        volume = Math.max(0,Math.min(v,100));
-        if (window.AudioManager) ['bgmVolume','bgsVolume','meVolume','seVolume'].forEach(function(k){window.AudioManager[k]=volume;});
+    // The player's own volume options are the starting point: each channel
+    // moves by the same step, so "Volume -" can never make the game louder.
+    function level() {
+        var m = window.AudioManager;
+        if (!m) return 100;
+        return Math.max.apply(null,['bgmVolume','bgsVolume','meVolume','seVolume'].map(function(k){
+            return typeof m[k]==='number' ? m[k] : 100;
+        }));
+    }
+    function sound(delta) {
+        var m = window.AudioManager;
+        if (!m) return log('volume unavailable');
+        ['bgmVolume','bgsVolume','meVolume','seVolume'].forEach(function(k){
+            m[k]=Math.max(0,Math.min((typeof m[k]==='number' ? m[k] : 100)+delta,100));
+        });
     }
     // A variable can hold text. Number('abc')+1 is NaN, which saves as null.
     function bump(id, delta) {
@@ -95,10 +107,10 @@
         switch (page) {
         case 'quit': return window.close();
         case 'help': return back();
-        case 'volume': return sound(volume+(row ? -10 : 10));
+        case 'volume': sound(row ? -10 : 10); return go(page,row);
         case 'settings':
             if (row === 0) cycle();
-            if (row === 1) sound(volume>=100 ? 0 : volume+10);
+            if (row === 1) sound(level()>=100 ? -100 : 10);
             if (row === 2) opacity = opacity >= 0.95 ? 0.45 : opacity+0.1;
             if (row === 3) autoMode = {double:'single',single:'off',off:'double'}[autoMode];
             if (row === 4) delay = delay>=200 ? 50 : delay+50;
@@ -240,9 +252,9 @@
         bar.style.display = visible?'flex':'none';
         bar.style.left = left+width/2+'px'; bar.style.top = top+(page?0:height*0.11)+'px';
         Array.prototype.forEach.call(bar.children,function(button,i){
-            button.style.cssText = 'box-sizing:border-box;padding:0.5%;display:grid;place-items:center;border:none;border-radius:8%;margin:0 '+width*0.009+'px;width:'+size+'px;height:'+size+'px;background:rgba(39,39,44,'+opacity+');color:'+(i===4&&rate>1?'#15f047':'white')+';cursor:pointer;outline:'+(!page&&!game&&toolIndex===i?'1px solid white':'none');
+            button.style.cssText = 'box-sizing:border-box;padding:0.5%;display:grid;place-items:center;border:none;border-radius:8%;margin:0 '+width*0.009+'px;width:'+size+'px;height:'+size+'px;background:rgba(39,39,44,'+opacity+');color:'+(i===4&&rate>1&&(mode==='toolbar'||mode==='both')?'#15f047':'white')+';cursor:pointer;outline:'+(!page&&!game&&toolIndex===i?'1px solid white':'none');
         });
-        toastBox.textContent = toast ? rate+'x' : '';
+        toastBox.textContent = toast && !(mode==='toolbar' && visible) ? rate+'x' : '';
         generic.style.display='none'; shade.style.display='none';
         if (!page || !visible) { if (shade._layer) shade._layer.visible=false; removeWindow(); return; }
         // Put the shade behind native windows, never over the text.

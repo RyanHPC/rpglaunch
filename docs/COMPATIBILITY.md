@@ -34,4 +34,4 @@ Final Fantasy Friendship v0.2 is a recorded XP example with a Hiretsukan FMOD Ex
 
 The managed MV default is NW.js 0.29.4 in `runners/nwjs-mv/`. Dearest Lucy (MV 1.6.1) opened with that runtime; NW.js 0.120.0 aborted in the recorded case. The general runner in `runners/nwjs/` defaults to 0.120.0 for downloads and can also resolve a system executable. MZ does not automatically select the dedicated MV runtime.
 
-Native `.node` plugins require a compatible ABI. A plugin file listed by `diagnose` is not proof it is enabled. Check path capitalization. `casefix.nwjs` can create lowercase symlinks at launch; `./rpgl casefix /path/to/game --undo` is a separate file-changing operation, not a diagnostic.
+Native `.node` plugins require a compatible ABI. A plugin file listed by `diagnose` is not proof it is enabled. Check path capitalization. `casefix.nwjs` can create lowercase symlinks at launch (and refuses a game whose `.rpgl` folder or registry is itself a link); `./rpgl casefix /path/to/game --undo` is a separate file-changing operation, not a diagnostic.

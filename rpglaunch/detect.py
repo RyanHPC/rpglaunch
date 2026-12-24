@@ -158,7 +158,8 @@ def _exe_is_nwjs_package(path):
         with zipfile.ZipFile(path) as zf:
             return any(n.lower().endswith("package.json")
                        for n in zf.namelist())
-    except (OSError, zipfile.BadZipFile):
+    except (OSError, ValueError, NotImplementedError, zipfile.BadZipFile):
+        # A damaged or unsupported archive header is simply not a package.
         return False
 
 
@@ -175,7 +176,7 @@ def package_issue(pkg):
         return "NW.js needs the exact filename package.json"
     try:
         data = json.loads(pkg.read_text(encoding="utf-8-sig"))
-    except (ValueError, OSError):
+    except (ValueError, OSError, RecursionError):
         return f"Unreadable or invalid JSON: {pkg}"
     if not isinstance(data, dict) or not isinstance(data.get("main"), str) or not data["main"].strip():
         return f"Missing NW.js main: {pkg}"

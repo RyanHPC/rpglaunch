@@ -45,6 +45,20 @@ For a terminal-only inspection, replace the example path with a project folder:
 ./rpgl run /path/to/game --dry-run
 ```
 
+## Handy commands
+
+Run `./rpgl list` for game names and ids.
+
+```sh
+./rpgl run --last               # play the most recently played game again
+./rpgl backup-saves "Game"      # copy its save files to the data folder
+./rpgl log "Game"               # show the log of its last launch
+```
+
+`backup-saves` copies the standard saves (RPG Maker 2000 to MZ) to `~/.local/share/rpglaunch/save-backup-<id>-<date>-*/saves/` and only reads the originals. To restore one, copy it back by hand into the same subfolder of the game. It refuses linked saves, and it does not include saves redirected with `mkxp.appdata`, saves in a Wine prefix or custom save formats. `log` prints up to 200 lines (`--lines 0` for all); games running at the same time can mix their output.
+
+A game folder may be a symbolic link (for example to another disk). Links that point back to a folder above themselves or above the library are ignored.
+
 ## Settings
 
 Open Settings with **Ctrl+,** or Properties with **Alt+Return**. English is the default; Brazilian Portuguese remains optional. [Configuration](docs/OPTIONS.md) covers XDG paths, runner preferences and profiles. Scans update the index, not game files. During play, NW.js case correction can create lowercase symlinks in the project. Wine keeps original movies. For RM2000/2003 cutscenes EasyRPG has no decoder, so the launcher plays them with mpv or ffplay at the right moment ([cutscenes](docs/CUTSCENES.md)).
@@ -54,6 +68,8 @@ Open Settings with **Ctrl+,** or Properties with **Alt+Return**. English is the 
 Experimental tools are **off by default**. Back up saves first. With tools enabled on supported mkxp-z and NW.js projects, **F6** toggles the toolbar, **F10** normally opens the cheat menu, **F7** cycles speed and **F8** holds turbo. EasyRPG uses its own controls. Read the [controls and limitations](docs/CHEATS.md).
 
 ## Troubleshooting
+
+**"Couldn't play movie" after a cutscene (RPG Maker 2000/2003).** This yellow line can stay on screen for a few seconds after a video. It is printed by EasyRPG Player itself, which has no video decoder; RPGLaunch has already played the video with mpv or ffplay. It is not an error. If you did *not* see the video, run `./rpgl video status` and `./rpgl log "Game"`.
 
 Run `./rpgl diagnose /path/to/game` for a project report or `./rpgl audio-check /path/to/game` for loose audio. Neither launches the game. Packed scripts limit offline inspection.
 

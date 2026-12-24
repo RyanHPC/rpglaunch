@@ -5,19 +5,25 @@ module RPGLaunchAudio
     source, target = line.chomp.split("\t", 2)
     MAP[source.downcase] = target
   end
-  [:bgm_play, :bgs_play, :me_play, :se_play].each do |method|
-    next unless Audio.respond_to?(method)
-    define_method(method) do |name, *args|
-      key = name.to_s
-      mapped = nil
-      # tr/sub raise ArgumentError on bytes that are not valid in the string's
-      # encoding (a Shift-JIS name tagged UTF-8); leave such names untouched.
-      if key.valid_encoding?
-        mapped = MAP[key.tr(92.chr, '/').sub(/\A\.\//, '').downcase]
+  # Replace the singleton methods instead of prepending a module: game scripts
+  # often `alias` Audio.bgm_play, and an alias of a prepended method that calls
+  # `super` recurses into the game's own override until SystemStackError.
+  def self.install
+    [:bgm_play, :bgs_play, :me_play, :se_play].each do |method|
+      next unless Audio.respond_to?(method)
+      original = Audio.method(method)
+      Audio.define_singleton_method(method) do |name, *args, &block|
+        key = name.to_s
+        mapped = nil
+        # tr/sub raise ArgumentError on bytes that are not valid in the string's
+        # encoding (a Shift-JIS name tagged UTF-8); leave such names untouched.
+        if key.valid_encoding?
+          mapped = MAP[key.tr(92.chr, '/').sub(/\A\.\//, '').downcase]
+        end
+        original.call(mapped || name, *args, &block)
       end
-      super(mapped || name, *args)
     end
   end
 end
-Audio.singleton_class.prepend(RPGLaunchAudio)
+RPGLaunchAudio.install
 STDERR.puts("[rpgl] audio map: #{RPGLaunchAudio::MAP.size} aliases")

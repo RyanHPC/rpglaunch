@@ -1,6 +1,6 @@
 # Configuration reference
 
-Use Settings for global changes and Properties for one game. The JSON file is created with defaults on first load. Close the desktop before editing it externally. Keep a copy before importing changes. Unknown keys are not a promise of runtime support. A file that fails validation is ignored (defaults are used) and a copy is kept next to it as `config.rejected-<hash>.json` so that saving settings cannot destroy it.
+Use Settings for global changes and Properties for one game. The JSON file is created with defaults on first load. Close the desktop before editing it externally. Keep a copy before importing changes. Unknown keys are not a promise of runtime support. A value that fails validation falls back to its default (the rest of the file applies), and a copy of the file is kept next to it as `config.rejected-<hash>.json` so that saving settings cannot destroy it. A symbolic link to `config.json` or `library.json` is followed, not replaced.
 
 ## Default locations
 
@@ -46,7 +46,9 @@ Get the exact game ID from `./rpgl list --json`. Merge this fragment into the ex
 
 ## Messages and unknown settings
 
-- A rejected `config.json` is never used partially: the built-in defaults apply for that run, the message names the setting (`video.volume`), the value and the rule, and the original is kept as `config.rejected-<hash>.json` next to it.
+- An invalid value only resets that setting. The message names it (`video.volume`), the value and the rule, and the original file is kept as `config.rejected-<hash>.json`. In lists of texts only the invalid entries are dropped. When two keys clash (shortcuts, cheat hotkeys), as few as possible are reset. In a profile only the bad setting is dropped. A file that is not a JSON object at all is not used.
+- Two programs saving `config.json` (two windows, for example) keep each other's changes: only what each one changed is written, under `config.lock`. If both change the same setting, the last save wins. **Reset all** and **Import** replace the whole file, as before.
+- A `config.json`, `library.json` or `ignored.json` that exists but cannot be read is never overwritten.
 - Settings RPGLaunch does not know in `audio`, `easyrpg`, `movies`, `wine`, `casefix`, `runner_paths`, `video` and at the top level are reported with a suggestion (`did you mean 'scan_max_depth'?`) and ignored. Keys starting with `_`, `$` or `//` are treated as comments.
 - A damaged `library.json` is copied to `library.damaged-<hash>.json` before anything can overwrite it.
 - The launcher log (`~/.local/state/rpglaunch/rpglaunch.log`) is rotated at 5 MiB to `rpglaunch.log.1`.

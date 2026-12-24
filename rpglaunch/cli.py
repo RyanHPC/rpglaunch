@@ -3,7 +3,9 @@ import argparse
 import codecs
 import json
 import os
+import re
 import sys
+import time
 import warnings
 from pathlib import Path
 
@@ -154,7 +156,10 @@ def cmd_scan(args, cfg):
         print(f"rpgl: warning: {problem}", file=sys.stderr)
     games = library.merge(library.load_index(), library.scan(cfg))
     for g in games:
-        if not g.cover and Path(g.path).is_dir():
+        # A cache cleaner may have deleted an extracted cover: make it again.
+        lost = (g.cover and Path(g.cover).parent == config.COVER_DIR
+                and not Path(g.cover).is_file())
+        if (not g.cover or lost) and Path(g.path).is_dir():
             try:
                 g.cover = str(covers.extract(Path(g.path), g.engine, g.gid))
             except (OSError, ValueError) as exc:
@@ -184,9 +189,14 @@ def runners_note(wanted, cfg):
 
 def cmd_run(args, cfg):
     games = library.load_index()
-    target = Path(args.target).expanduser()
+    last = getattr(args, "last", False)
+    if last == bool(args.target):
+        print("rpgl: run: give a game (id, name or folder) or --last, not both or neither",
+              file=sys.stderr)
+        return 2
+    target = None if last else Path(args.target).expanduser()
 
-    if target.is_dir():
+    if target is not None and target.is_dir():
         # make_gid() uses resolve(), so it identifies the same game even
         # when the received path contains ".." or a symlink.
         gid = library.make_gid(target)
@@ -213,7 +223,16 @@ def cmd_run(args, cfg):
                 movie_count=len(mv),
             )
     else:
-        game = _select_indexed_game(games, args.target)
+        if last:
+            game = max((g for g in games if g.last_played),
+                       key=lambda g: g.last_played, default=None)
+            if game is None:
+                print("rpgl: no game has been played yet; start one with './rpgl run <game>'",
+                      file=sys.stderr)
+                return 1
+            print(f"last played: {game.gid}  {game.title}")
+        else:
+            game = _select_indexed_game(games, args.target)
         if game is None:
             return 1
         problem = _missing_folder(game)
@@ -287,6 +306,85 @@ def cmd_run(args, cfg):
     # read again here: another run may have finished while this game was open.
     library.record_run(game)
     return 0 if code == 0 else 1
+
+
+def cmd_backup_saves(args, cfg):
+    """Copy the saves of one game to the data folder. Originals are only read."""
+    from . import cheats, profiles
+    game = _select_indexed_game(library.load_index(), args.target)
+    if game is None:
+        return 1
+    problem = _missing_folder(game)
+    if problem:
+        print(f"rpgl: {problem}", file=sys.stderr)
+        return 1
+    config.ensure_dirs()
+    prefix = f"save-backup-{game.gid}-{time.strftime('%Y%m%d-%H%M%S')}-"
+    try:
+        copied = cheats.backup(game.path, config.DATA_DIR, prefix=prefix)
+    except ValueError as exc:
+        print(f"rpgl: backup-saves: nothing was copied: {exc}", file=sys.stderr)
+        return 1
+    if profiles.apply(cfg, game.gid).get("mkxp", {}).get("appdata"):
+        print("note: mkxp.appdata is on for this game; saves written under "
+              f"{config.DATA_DIR / 'appdata' / library.make_gid(game.path)} are NOT included")
+    if copied is None:
+        print(f"no standard RPG Maker save files found in {game.path}")
+        return 1
+    count = sum(p.is_file() for p in Path(copied).rglob("*"))
+    print(f"{count} save file(s) of '{game.title}' copied to {copied}")
+    print("  to restore one, copy it back into the game folder by hand (same subfolder)")
+    return 0
+
+
+_STAMP = r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d "
+_RUN_START = re.compile(_STAMP + r"\[(\w+)\] .*: engine=\w+ movies=\d+ -> runner=")
+_RUN_END = re.compile(_STAMP + r"\[\w+\] (?:exited with code|not launched|launch error|execution failed)")
+_CONTROL = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def _last_run(lines, gid):
+    """The log lines of the most recent launch of the game `gid`, or []."""
+    def starts(line, wanted):
+        m = _RUN_START.match(line)
+        return bool(m) and (m[1] == gid) is wanted
+    marker = next((i for i in range(len(lines) - 1, -1, -1) if starts(lines[i], True)), None)
+    if marker is None:
+        return []
+    first = marker
+    # Preparation messages (audio, versions) are written before the marker.
+    while first and marker - first < 200 and not (
+            _RUN_END.match(lines[first - 1]) or _RUN_START.match(lines[first - 1])):
+        first -= 1
+    end = marker + 1
+    while end < len(lines) and not starts(lines[end], False):
+        end += 1
+        if _RUN_END.match(lines[end - 1]) and f"[{gid}]" in lines[end - 1]:
+            break
+    return lines[first:end]
+
+
+def cmd_log(args, cfg):
+    game = _select_indexed_game(library.load_index(), args.target)
+    if game is None:
+        return 1
+    lines = []
+    for path in (config.LOG_FILE.with_name(config.LOG_FILE.name + ".1"), config.LOG_FILE):
+        try:
+            lines += path.read_text(encoding="utf-8", errors="replace").split("\n")
+        except FileNotFoundError:
+            pass
+    run = _last_run([line for line in lines if line], game.gid)
+    if not run:
+        print(f"no launch of '{game.title}' is in the log ({config.LOG_FILE})")
+        return 1
+    if args.lines > 0 and len(run) > args.lines:
+        print(f"... {len(run) - args.lines} earlier line(s) left out (--lines 0 shows all)")
+        run = run[-args.lines:]
+    for line in run:
+        # Game output is printed to the terminal: no control sequences.
+        print(_CONTROL.sub("", line))
+    return 0
 
 
 DOCTOR_RTP_SUBDIRS = {
@@ -656,7 +754,8 @@ def _main(argv=None):
     s = sub.add_parser("detect", help="detect the engine of ONE folder")
     s.add_argument("path")
     s = sub.add_parser("run", help="run a game (id, name, or folder)")
-    s.add_argument("target")
+    s.add_argument("target", nargs="?")
+    s.add_argument("--last", action="store_true", help="run the most recently played game")
     s.add_argument("--runner", choices=RUNNER_CHOICES)
     s.add_argument("--fix-asset-names", action="store_true",
                    help="add temporary CP437/CP932 aliases on supervised EasyRPG runs")
@@ -675,6 +774,11 @@ def _main(argv=None):
     s = sub.add_parser("clear-runner",
                        help="remove the saved runner override of a game")
     s.add_argument("target", help="game id, id prefix, or name")
+    s = sub.add_parser("backup-saves", help="copy the save files of a game to the data folder")
+    s.add_argument("target", help="game id, id prefix, or name")
+    s = sub.add_parser("log", help="show the log of the last launch of a game")
+    s.add_argument("target", help="game id, id prefix, or name")
+    s.add_argument("--lines", type=int, default=200, help="show at most N lines (0: all)")
     s = sub.add_parser("doctor", help="check runners and dependencies")
     s.add_argument("--net", action="store_true")
     s = sub.add_parser("casefix", help="create lowercase symlinks (MV/MZ)")
@@ -693,6 +797,7 @@ def _main(argv=None):
     handlers = {"scan": cmd_scan, "list": cmd_list, "detect": cmd_detect,
                 "run": cmd_run, "audio-check": cmd_run, "diagnose": cmd_run, "set-runner": cmd_set_runner,
                 "clear-runner": cmd_clear_runner, "doctor": cmd_doctor,
+                "backup-saves": cmd_backup_saves, "log": cmd_log,
                 "casefix": cmd_casefix, "movies": cmd_movies, "video": cmd_video,
                 "gui": cmd_gui, None: cmd_gui}
     return handlers[args.cmd](args, cfg)
