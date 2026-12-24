@@ -37,7 +37,7 @@ Item {
         }
         // Without a cover the drawn skyline stands in.
         Rectangle {anchors.fill:parent; color:'#090811'; visible:picture.status!==Image.Ready}
-        Signal {anchors.fill:parent; opacity:.5; visible:picture.status!==Image.Ready}
+        Signal {anchors.fill:parent; opacity:.36; visible:picture.status!==Image.Ready}
         Image {
             id:picture; anchors.fill:parent; clip:true; source:frame.path
             smooth:true; fillMode:Image.PreserveAspectCrop
@@ -56,8 +56,20 @@ Item {
         onWidthChanged:requestPaint();onHeightChanged:requestPaint()
         onPaint:{let p=getContext('2d');p.clearRect(0,0,width,height);p.fillStyle='#24070613';for(let y=0;y<height;y+=3)p.fillRect(0,y,width,1)}
     }
-    Rectangle {anchors.fill:parent;z:4;gradient:Gradient {
-        GradientStop{position:0;color:'#b0090811'} GradientStop{position:.16;color:'#20090811'}
-        GradientStop{position:.62;color:'#18090811'} GradientStop{position:1;color:'#d8090811'}
+    // A calm veil, so only the sharp cover stands out.
+    Rectangle {anchors.fill:parent;z:4;color:screen.light?'#30090811':'#78090811';gradient:Gradient {
+        GradientStop{position:0;color:screen.light?'#60090811':'#a8090811'} GradientStop{position:.55;color:screen.light?'#30090811':'#78090811'}
+        GradientStop{position:1;color:'#e0090811'}
     }}
+    // Overhead power lines, barely there: the Wired is always humming.
+    Canvas {
+        anchors.fill:parent;z:5;visible:!screen.contrast;opacity:.13
+        onWidthChanged:requestPaint();onHeightChanged:requestPaint()
+        onPaint:{
+            const p=getContext('2d');p.reset();p.strokeStyle='#c5a5ff';p.lineWidth=1
+            for(const [from,to,sag] of [[8,44,34],[22,56,52]]){
+                p.beginPath();p.moveTo(0,from);p.quadraticCurveTo(width*.46,to+sag,width,to);p.stroke()
+            }
+        }
+    }
 }

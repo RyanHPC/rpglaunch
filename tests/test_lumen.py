@@ -93,8 +93,10 @@ class QuickTests(unittest.TestCase):
             view.setProperty('contentY', 0)
             columns = view.property('columns')
             for i in (0,1,3,4,7,8):
-                if i == 7:
-                    view.setProperty('contentY',max(0,view.property('contentHeight')-view.height()))
+                # Covers are large: bring rows below the fold into view first.
+                top = view.property('step')*(i//columns)
+                if i == 7 or top+view.property('step') > view.property('contentY')+view.height():
+                    view.setProperty('contentY', min(top, max(0, view.property('contentHeight')-view.height())))
                     QTest.qWait(50)
                 x = view.property('cellWidth')*(i%columns+.5)
                 y = view.property('step')*(i//columns+.5)-view.property('contentY')
@@ -136,6 +138,12 @@ class QuickTests(unittest.TestCase):
             press(Qt.Key_Tab)
             press(Qt.Key_Return)
             self.assertEqual(played, ['0'])
+            # The next control is the menu button; Settings lives inside it.
+            self.assertTrue(w.channelsOpen())
+            for letter in 'settings':
+                press(getattr(Qt, 'Key_' + letter.upper()))
+            press(Qt.Key_Return)
+            self.assertEqual(played, ['0'])
             self.assertEqual(opened, [None])
             # Pressing a toolbar button leaves the focus on it.
             before = focused_text(view, 'toString()')
@@ -156,7 +164,13 @@ class QuickTests(unittest.TestCase):
                 press(Qt.Key_Backtab, Qt.ShiftModifier)
             self.assertEqual(focused_text(view, 'label'), 'All games')
             press(Qt.Key_Return)
+            # The button opens the view menu; choosing a shelf hands focus back.
+            self.assertTrue(w.channelsOpen())
+            press(Qt.Key_Return)
+            self.assertFalse(w.channelsOpen())
+            self.assertEqual(w.shelf, 'all')
             self.assertEqual(focused_text(view, 'label'), 'All games')
+            self.assertEqual(played, ['0'])
             w.scene.forceActiveFocus()
             # Menus: arrows choose and Return confirms without starting a game.
             w.request('order')
@@ -172,6 +186,70 @@ class QuickTests(unittest.TestCase):
             press(Qt.Key_Return)
             self.assertEqual(w.shelf, 'favorites')
             self.assertEqual(played, ['0'])
+
+    def rows_of(self, name):
+        value = self.w.scene.property(name)
+        return value.toVariant() if hasattr(value, 'toVariant') else value
+
+    def test_nothing_lost(self):
+        # Controls that left the main screen stay reachable from the menus.
+        w = self.w
+        w.games = [library.Game('x', '/missing', 'Sample', 'rmxp', play_count=1)]
+        w.refresh()
+        w.request('palette')
+        keys = [row['key'] for row in self.rows_of('channels')]
+        for name in list(w.actions()) + ['view', 'engines', 'order']:
+            self.assertIn(name, keys)
+        w.request('view')
+        keys = [row['key'] for row in self.rows_of('channels')]
+        for name in ('All games', 'Favorites', 'Recently played', 'engines', 'order', 'Grid', 'List'):
+            self.assertIn(name, keys)
+        w.request('filter:rmxp')
+        w.request('view')
+        self.assertIn('reset', [row['key'] for row in self.rows_of('channels')])
+        w.request('reset')
+        self.assertEqual(w.engine, '')
+        w.request('Help')
+        hints = ' '.join(row['hint'] for row in self.rows_of('channels'))
+        for keys in ('Tab', 'Esc', 'Shift+F10', 'Ctrl+K', 'Ctrl+F'):
+            self.assertIn(keys, hints)
+
+    def test_quiet_entries(self):
+        w = self.w
+        w.games = [library.Game('a', '/games/one/data', 'data', 'rmxp', play_count=1),
+                   library.Game('b', '/games/two/data', 'data', 'rmxp', play_count=2)]
+        w.refresh()
+        rows = self.rows_of('games')
+        # Namesakes stay distinguishable through the selected game's folder.
+        self.assertEqual({row['hint'] for row in rows}, {'one/', 'two/'})
+        self.assertTrue(all(row['unclear'] for row in rows))
+        details = sorted(row['info'].splitlines()[0] for row in rows)
+        self.assertEqual(details, ['1 play', '2 plays'])
+
+    def test_menu_focus(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        w = self.w
+        w.games = [library.Game(str(i), '/missing', 'Game %d' % i, 'rmxp') for i in range(4)]
+        w.refresh()
+        w.activateWindow()
+        view = w.centralWidget()
+        view.setFocus()
+        w.scene.forceActiveFocus()
+        QTest.qWait(80)
+        def press(key):
+            QTest.keyClick(view, key)
+            QTest.qWait(20)
+        for _ in range(10):
+            press(Qt.Key_Tab)
+            if focused_text(view, 'action') == 'view':
+                break
+        self.assertEqual(focused_text(view, 'action'), 'view')
+        press(Qt.Key_Return)
+        self.assertTrue(w.channelsOpen())
+        press(Qt.Key_Escape)
+        self.assertFalse(w.channelsOpen())
+        self.assertEqual(focused_text(view, 'action'), 'view')
 
     def test_rebuild(self):
         # Saving the settings builds a new scene and a new image provider.

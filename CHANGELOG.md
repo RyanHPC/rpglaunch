@@ -22,6 +22,10 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 
 ### Changed
 
+- Quieter Qt Quick library. Fewer, larger covers with no captions, shown in whole rows; the selected game is a large cover, its title and three buttons. Tabs, engine, sort and grid/list controls are one view button; Settings is in the `≡` menu; search opens from a magnifier or Ctrl+F; the footer (game count, paging arrows, key legend) and the clock were removed from the main screen. Every action stays available by mouse and keyboard, and F1 now lists the navigation keys.
+- Engine, path, play count, last play and cover size moved to Details. The parent folder of an unclear or repeated title appears only for the selected game.
+- Drawn cards in the grid carry the game's name instead of an engine tag.
+- Menus show shortcuts in their own column and return keyboard focus to the button that opened them.
 - The selected cover is no longer cropped to fill the window. A blurred, darkened copy colours the background and the whole cover is shown sharp beside the game details (pixel art stays crisp).
 - The `grid` view is now a real grid (it used to be a list with thumbnails); `cover_w` and `cover_h` set the card size and shape.
 - The top-bar menu and the bottom Commands button are merged into one Commands button that opens the searchable palette, which now includes engine filter and sort order.
@@ -41,6 +45,7 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 
 ### Fixed
 
+- "1 plays" now reads "1 play".
 - RGSS games with converted or forced audio crashed with `SystemStackError` when a script aliased `Audio.bgm_play` (or `bgs`/`me`/`se`): the audio map now replaces the methods instead of prepending a module.
 - Speed tool, mkxp-z: the volume menu called `Audio.master_volume`, which mkxp-z does not have. It now changes music and effects (see [controls](docs/CHEATS.md#volume)).
 - Speed tool, NW.js: the volume menu assumed 100%, so "Volume -" could make a quieter game much louder. It now steps from the player's own options.

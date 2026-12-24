@@ -157,8 +157,11 @@ class Art(QQuickImageProvider):
                 self.sources.pop(next(iter(self.sources)))
         return self.sources.get(path, QImage())
 
-    def card(self, width, height, title, engine):
-        """Drawn stand-in: poles, sagging wires and initials, stable per title."""
+    def card(self, width, height, title, caption=False):
+        """Drawn stand-in: poles, sagging wires and initials, stable per title.
+
+        The grid has no text under its covers, so there the card names itself.
+        """
         rng = random.Random(zlib.crc32(title.encode('utf-8', 'surrogatepass')))
         image = QImage(width, height, QImage.Format_RGB32)
         painter = QPainter(image)
@@ -198,16 +201,27 @@ class Art(QQuickImageProvider):
         font = QFont(self.family)
         font.setPixelSize(80 if len(text) > 2 else 112 if text.isascii() else 88)
         painter.setFont(font)
-        box = QRectF(0, 40, 320, 140)
+        box = QRectF(0, 16 if caption else 40, 320, 140)
         painter.setPen(QColor(10, 8, 20, 200))
         painter.drawText(box.translated(4, 4), Qt.AlignCenter, text)
         painter.setPen(QColor('#e6d9ff'))
         painter.drawText(box, Qt.AlignCenter, text)
-        if engine:
-            font.setPixelSize(20)
+        if caption:
+            font.setPixelSize(30)
             painter.setFont(font)
-            painter.setPen(QColor('#c5a5ff'))
-            painter.drawText(QRectF(10, 6, 300, 24), Qt.AlignRight | Qt.AlignVCenter, engine)
+            area = QRectF(16, 150, 288, 76)
+            flags = Qt.AlignHCenter | Qt.AlignVCenter | Qt.TextWrapAnywhere
+            if title.isascii():
+                flags = Qt.AlignHCenter | Qt.AlignVCenter | Qt.TextWordWrap
+            shown = title
+            while len(shown) > 4:
+                need = painter.fontMetrics().boundingRect(area.toRect(), flags, shown)
+                if need.height() <= area.height() and need.width() <= area.width():
+                    break
+                shown = shown.rstrip('…')[:-2].rstrip() + '…'
+            painter.fillRect(QRectF(0, 148, 320, 80), QColor(10, 8, 20, 150))
+            painter.setPen(QColor('#f4f1ff'))
+            painter.drawText(area, flags, shown)
         painter.end()
         return image
 
@@ -215,8 +229,8 @@ class Art(QQuickImageProvider):
         try:
             kind, shape, token = ident.split('/', 2)
             width, height = (max(1, min(4096, int(v))) for v in shape.split('x'))
-            path, _, title, engine = json.loads(base64.urlsafe_b64decode(token))
-            result = self.render(kind, width, height, path, title, engine)
+            path, _, title, _ = json.loads(base64.urlsafe_b64decode(token))
+            result = self.render(kind, width, height, path, title)
         except (ValueError, TypeError, OSError, OverflowError):
             result = QImage(1, 1, QImage.Format_RGB32)
             result.fill(QColor(14, 11, 26))
@@ -225,18 +239,18 @@ class Art(QQuickImageProvider):
             size.setHeight(result.height())
         return result
 
-    def render(self, kind, width, height, path, title, engine):
+    def render(self, kind, width, height, path, title):
         source = self.source(path)
         if kind == 'ambient':
             if source.isNull():
-                source = self.card(*CARD_SIZE, title, engine)
+                source = self.card(*CARD_SIZE, title)
             return blurred(source, width, height, 54)
         if kind == 'art':
             if source.isNull():
-                return self.card(width, height, title, engine)
+                return self.card(width, height, title)
             return scaled(source, width, height)
         if source.isNull():
-            return self.card(width, height, title, engine)
+            return self.card(width, height, title, caption=True)
         ratio = min(width / source.width(), height / source.height())
         fit_w, fit_h = max(1, round(source.width() * ratio)), max(1, round(source.height() * ratio))
         if width - fit_w <= 1 and height - fit_h <= 1:

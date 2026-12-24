@@ -9,13 +9,14 @@ Rectangle {
     property bool framed: false
     property bool ghost: false          // no fill when lit: tabs and toggles
     property real unit: 1
+    property real trailing: 0           // room for a mark after the label
     property color accent: '#c5a5ff'
     property string family: 'DejaVu Sans'
     property color ink: lit && !ghost ? '#130d21' : lit || hit.containsMouse ? accent : '#f4f1ff'
     property real size: (big ? 27 : 15) * unit
     signal fired()
     activeFocusOnTab: visible && enabled
-    implicitWidth: Math.max(34 * unit, text.implicitWidth + 22 * unit)
+    implicitWidth: Math.max(34 * unit, text.implicitWidth + 22 * unit + trailing)
     implicitHeight: 34 * unit
     width: implicitWidth
     height: implicitHeight
@@ -27,7 +28,7 @@ Rectangle {
         id: text
         anchors.fill: parent
         anchors.leftMargin: 3
-        anchors.rightMargin: 3
+        anchors.rightMargin: 3 + key.trailing
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight

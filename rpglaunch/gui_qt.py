@@ -397,7 +397,7 @@ class Window(QMainWindow):
         self.updatePoster()
         self.gameTitle.setText(self.gameTitle.fontMetrics().elidedText(g.title, Qt.ElideRight, 284))
         self.gameTitle.setToolTip(g.title)
-        self.subtitle.setText(f'{g.label}    ·    {g.play_count} {self.T("plays")}')
+        self.subtitle.setText(f'{g.label}    ·    {g.play_count} {self.T("play" if g.play_count == 1 else "plays")}')
         self.launch.setEnabled(not self.task)
         self.star.setChecked(g.favorite)
         last = (time.strftime('%Y-%m-%d %H:%M', time.localtime(g.last_played))

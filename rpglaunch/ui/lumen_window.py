@@ -19,6 +19,8 @@ from .widgets import Theme, ROLE
 GENERIC_NAMES = {'data', 'game', 'games', 'www', 'project', 'app', 'main', 'bin', 'new',
                  'new folder', 'untitled', 'project1', 'game folder', 'files', 'release',
                  'ゲーム', '新しいフォルダー', '新規プロジェクト'}
+SHELVES = (('all', 'All games'), ('favorites', 'Favorites'), ('recent', 'Recents'))
+ORDERS = ('Name', 'Last played', 'Most played', 'Engine', 'Date added')
 ENGINE_SHORT = {'rm2k': '2000', 'rm2k3': '2003', 'rmxp': 'XP', 'rmvx': 'VX',
                 'rmvxace': 'VX Ace', 'rmmv': 'MV', 'rmmz': 'MZ'}
 
@@ -176,26 +178,28 @@ class LibraryWindow(Window):
         self.grid.setCurrentRow(selected)
         self.grid.blockSignals(False)
         self.scene.setProperty('selected', -1)
-        self.scene.setProperty('games', items)
-        self.scene.setProperty('listStart', max(0,selected-6))
-        self.scene.setProperty('selected', selected)
+        # Empty while the view settings change: GridView keeps a stale row
+        # origin when its cells change shape under existing items.
+        self.scene.setProperty('games', [])
         self.scene.setProperty('query', self.search.text())
+        view_label = self.T(dict(SHELVES)[self.shelf])
+        if self.engine:
+            view_label += '  ·  ' + detect.ENGINE_LABEL.get(self.engine, self.engine)
         self.scene.setProperty('stateInfo', dict(
-            accent=ui['accent'], theme=ui['theme'], count=self.T('games'), total=len(self.games),
+            accent=ui['accent'], theme=ui['theme'], total=len(self.games),
             shelf=self.shelf, filtered=bool(self.engine or self.shelf != 'all'),
+            viewLabel=view_label, searchName=self.T('Search'), favoriteName=self.T('Favorite'),
+            clearText=self.T('Clear filters'),
             play=self.T('Play'), commands=self.T('Commands'), details=self.T('Details'),
-            tabs=[dict(key=k, shelf=shelf, title=self.T(t)) for k, shelf, t in (
-                ('All games', 'all', 'All games'), ('Favorites', 'favorites', 'Favorites'),
-                ('Recently played', 'recent', 'Recents'))],
-            engine=detect.ENGINE_LABEL.get(self.engine, '') if self.engine else self.T('All engines'),
-            engineSet=bool(self.engine),
             tiles=self.tiles, compact=ui['density']=='compact',
             coverW=ui['cover_w'], coverH=ui['cover_h'],
-            order=self.T(('Name','Last played','Most played','Engine','Date added')[self.order]),
             back=self.T('Cancel'), placeholder=self.T('Search games…'),
             noMatch=self.T('No matches'), noGames=self.T('Nothing here yet'),
             drop=self.T('Drop a game folder here to begin.'),
             empty=self.T('Clear filters' if self.games else 'Add folder'), motion=not ui['reduce_motion']))
+        self.scene.setProperty('games', items)
+        self.scene.setProperty('listStart', max(0,selected-6))
+        self.scene.setProperty('selected', selected)
         self.sceneProgress(self.T('Playing')+' / '+self.running.title if self.running else self.T('Scanning…') if self.task else '')
         QTimer.singleShot(0, self.scene.reveal)
 
@@ -217,33 +221,66 @@ class LibraryWindow(Window):
             title=game.title, favorite=game.favorite, label=game.label,
             short=short or game.label, hint=context or label, unclear=bool(context),
             path=tidy(game.path),
-            info=f"{game.play_count} {self.T('plays')}\n{self.T('Last played')}   {last}\n\n{game.memo}",
-            stats=f"{game.play_count} {self.T('plays')}  ·  {self.T('Last played')}: {last}",
+            info=(f"{game.play_count} {self.T('play' if game.play_count == 1 else 'plays')}\n"
+                  f"{self.T('Last played')}   {last}\n"
+                  + (f"{self.T('Cover')}   {cover[0]}×{cover[1]}\n" if cover else '')
+                  + f"\n{game.memo}"),
             hasCover=cover is not None,
             nw=cover[0] if cover else lumen_art.CARD_SIZE[0],
             nh=cover[1] if cover else lumen_art.CARD_SIZE[1],
             key=lumen_art.key(game.cover if cover else '', cover[2] if cover else 0, game.title, short))
 
-    def channels(self, name, keys):
+    def channels(self, name, rows):
+        """Open a menu of (key, title[, hint]) rows."""
         self.scene.setProperty('commandSearch', False)
+        self.scene.setProperty('footnote', '')
         self.scene.setProperty('caption', name)
-        self.scene.setProperty('channels', [dict(key=k,title=self.T(t)) for k,t in keys])
+        self.scene.setProperty('channels', [
+            dict(key=key, title=self.T(title), hint=''.join(hint)) for key, title, *hint in rows])
 
     def menu(self, help_only=False):
         shortcuts = self.cfg['ui']['shortcuts']
+        names = list(self.actions())
+        # The toolbar is gone: keep what it offered near the top, after Play.
+        first = ['Play', 'Search', 'Add folder', 'Scan', 'Settings']
+        names = first + [n for n in names if n not in first]
         rows = []
-        for name in self.actions():
-            seq = shortcuts.get(name,'')
+        for name in names:
             if not help_only or name in shortcuts:
-                rows.append(dict(key='back' if help_only else name,
-                                 title=self.T(name)+('    ·    '+seq if seq else '')))
-        if not help_only:
+                rows.append(dict(key='back' if help_only else name, title=self.T(name),
+                                 hint=shortcuts.get(name, '')))
+        if help_only:
+            rows = [dict(key='back', title=self.T(title), hint=keys) for title, keys in (
+                ('Move through the library', '←↑↓→  Home  End  PgUp  PgDn'),
+                ('Next control', 'Tab / Shift+Tab'),
+                ('Press a control', 'Return / Space'),
+                ('Game menu', 'Menu / Shift+F10'),
+                ('Back', 'Esc'))] + rows
+        else:
             # Filters and sorting have no shortcut of their own.
-            rows += [dict(key='engines', title=self.T('ENGINES')), dict(key='order', title=self.T('Order'))]
+            rows.insert(len(first), dict(key='view', title=self.T('View'), hint=''))
+            rows += [dict(key='engines', title=self.T('ENGINES'), hint=''),
+                     dict(key='order', title=self.T('Order'), hint='')]
+        count = len(self.games)
         self.scene.setProperty('caption', self.T('Help' if help_only else 'Commands'))
+        self.scene.setProperty('footnote', '' if help_only else 'present day, present time  ·  %s  ·  %d %s' % (
+            time.strftime('%H:%M'), count, self.T('game' if count == 1 else 'games')))
         self.scene.setProperty('commandSearch', True)
         self.scene.setProperty('channels',rows)
         self.scene.filterMenu()
+
+    def view_menu(self):
+        """Everything that used to be tabs, chips and view buttons."""
+        def mark(on):
+            return '✓' if on else ''
+        rows = [(key, title, mark(self.shelf == shelf)) for (shelf, title), key in zip(
+            SHELVES, ('All games', 'Favorites', 'Recently played'))]
+        rows += [('engines', 'Engine', detect.ENGINE_LABEL.get(self.engine, '') if self.engine else ''),
+                 ('order', 'Order', self.T(ORDERS[self.order])),
+                 ('Grid', 'Grid', mark(self.tiles)), ('List', 'List', mark(not self.tiles))]
+        if self.engine or self.shelf != 'all' or self.search.text():
+            rows.append(('reset', 'Clear filters'))
+        self.channels(self.T('View'), rows)
 
     def request(self, action, row=-1):
         if row >= 0:
@@ -259,13 +296,18 @@ class LibraryWindow(Window):
             self.channels(self.current().title, [('Details','Details')] + [(k,k) for k in list(self.actions())[:9]])
         elif action in ('palette', 'Commands'):
             self.menu()
+        elif action == 'view':
+            self.view_menu()
         elif action == 'order':
-            self.channels(self.T('Library'), [('sort:'+str(i),k) for i,k in enumerate(('Name','Last played','Most played','Engine','Date added'))])
+            self.channels(self.T('Order'), [('sort:'+str(i), name, '✓' if i == self.order else '')
+                                            for i, name in enumerate(ORDERS)])
         elif action.startswith('sort:'):
             self.order = int(action[5:])
             self.refresh()
         elif action == 'engines':
-            self.channels(self.T('ENGINES'), [('filter:'+k,detect.ENGINE_LABEL.get(k,'All games')) for k in ('',*detect.ALL_ENGINES)])
+            self.channels(self.T('ENGINES'), [
+                ('filter:'+k, detect.ENGINE_LABEL.get(k, 'All engines'), '✓' if k == self.engine else '')
+                for k in ('', *detect.ALL_ENGINES)])
         elif action.startswith('filter:'):
             self.navigate(self.shelf, action[7:])
         elif action == 'reset':

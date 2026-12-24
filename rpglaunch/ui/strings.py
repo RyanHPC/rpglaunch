@@ -250,3 +250,9 @@ PT.update({'Game': 'Jogo', 'All': 'Tudo', 'System': 'Sistema',
 
 PT.update({'Local executable or automatic detection': 'Executável local ou detecção automática',
            'ENGINES': 'Engines'})
+
+PT.update({
+    'game': 'jogo', 'play': 'partida', 'Cover': 'Capa', 'Back': 'Voltar',
+    'Move through the library': 'Navegar pela biblioteca', 'Next control': 'Próximo controle',
+    'Press a control': 'Acionar o controle', 'Game menu': 'Menu do jogo',
+})
