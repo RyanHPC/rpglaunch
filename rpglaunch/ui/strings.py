@@ -21,6 +21,8 @@ def translate(cfg, key):
 PT.update(
     {
         "Cover w": "Largura das capas",
+        "All engines": "Todas as engines",
+        "Recents": "Recentes",
         "Cover h": "Altura das capas",
         "Remove policy": "Ao remover",
         "Fullscreen": "Tela cheia",
@@ -236,8 +238,8 @@ HELP.update({
  'reduce_motion':('Skip panel transitions.','Desative transições de painel.'),
  'density':('Space between controls and covers.','Espaço entre controles e capas.'),
  'view':('Initial library layout.','Visualização inicial da biblioteca.'),
- 'cover_w':('Minimum card width in logical pixels.','Largura mínima da capa em pixels lógicos.'),
- 'cover_h':('Card art height in logical pixels.','Altura da capa em pixels lógicos.')})
+ 'cover_w':('Reference width that sets the size of grid cards.','Largura de referência que define o tamanho dos cartões da grade.'),
+ 'cover_h':('Reference height; with the width it sets the shape of grid cards.','Altura de referência; com a largura define o formato dos cartões.')})
 
 PT.update({'Speed & scrolling': 'Ritmo e rolagem', 'Toolbar': 'Barra de jogo',
            'Preferred': 'Por engine', 'Casefix': 'Grafia de arquivos'})

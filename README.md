@@ -4,7 +4,7 @@ RPGLaunch is a Linux library and launcher for RPG Maker games. It identifies pro
 
 ## Library
 
-The PySide6 desktop uses Qt Quick (QML). Its scanlines, pixel lettering and city skyline take inspiration from *Serial Experiments Lain*. The selected game's cover fills the background; a drawn skyline replaces missing or unreadable art. Qt Widgets handles a failed Quick startup. If the Qt interface cannot be imported, the launcher tries Tkinter.
+The PySide6 desktop uses Qt Quick (QML). Its scanlines, pixel lettering and city skyline take inspiration from *Serial Experiments Lain*. A blurred copy of the selected game's cover colours the background while the whole cover is shown sharp beside a grid or dense list; drawn signal cards and a skyline replace missing art. Qt Widgets handles a failed Quick startup. If the Qt interface cannot be imported, the launcher tries Tkinter.
 
 Search, filter by engine, mark favorites, change covers and keep per-game settings. See the [interface guide](docs/INTERFACE.md) for keyboard controls and removal behavior.
 

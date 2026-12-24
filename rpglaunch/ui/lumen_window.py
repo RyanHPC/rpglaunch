@@ -1,5 +1,7 @@
 """Qt Quick front end for the existing catalog and launcher actions."""
+from collections import Counter
 from pathlib import Path
+import re
 import time
 
 from PySide6.QtCore import QUrl, QTimer
@@ -9,7 +11,28 @@ from PySide6.QtWidgets import QListWidget, QListWidgetItem, QPushButton, QLineEd
 
 from .. import catalog, config, detect
 from ..gui_qt import Window
+from . import lumen_art
 from .widgets import Theme, ROLE
+
+
+# Folder names that say nothing about the game inside them.
+GENERIC_NAMES = {'data', 'game', 'games', 'www', 'project', 'app', 'main', 'bin', 'new',
+                 'new folder', 'untitled', 'project1', 'game folder', 'files', 'release',
+                 'ゲーム', '新しいフォルダー', '新規プロジェクト'}
+ENGINE_SHORT = {'rm2k': '2000', 'rm2k3': '2003', 'rmxp': 'XP', 'rmvx': 'VX',
+                'rmvxace': 'VX Ace', 'rmmv': 'MV', 'rmmz': 'MZ'}
+
+
+def vague(title):
+    name = title.strip().casefold()
+    return name in GENERIC_NAMES or (name.isascii() and bool(re.fullmatch(r'(.)\1+|\d{1,3}|.{1,2}', name)))
+
+
+def tidy(path):
+    """A path for display: home becomes ~."""
+    home = str(Path.home())
+    text = '~' + path[len(home):] if path == home or path.startswith(home + '/') else path
+    return text.encode('utf-8', 'replace').decode('utf-8')
 
 
 class LibraryWindow(Window):
@@ -22,6 +45,8 @@ class LibraryWindow(Window):
         view = QQuickWidget(self)
         view.setMouseTracking(True)
         view.setResizeMode(QQuickWidget.SizeRootObjectToView)
+        self.art = lumen_art.Art(base / 'Jersey.ttf')
+        view.engine().addImageProvider('lumen', self.art)
         view.setSource(QUrl.fromLocalFile(str(base / 'Library.qml')))
         if view.status() != QQuickWidget.Ready:
             raise RuntimeError('; '.join(e.toString() for e in view.errors()))
@@ -73,6 +98,12 @@ class LibraryWindow(Window):
         self.scene.setProperty('progress', value)
 
     def shortcut(self, name):
+        if self.channelsOpen() and name in ('Play','Next game','Previous game'):
+            if name == 'Play':
+                self.scene.menuActivate()
+            else:
+                self.scene.menuStep(1 if name == 'Next game' else -1)
+            return
         if self.scene.property('searching') and name in ('Play','Rename','Remove','Favorite','Properties'):
             if name == 'Play':
                 self.scene.hideSearch()
@@ -134,16 +165,14 @@ class LibraryWindow(Window):
         self.grid.clear()
         items = []
         selected = 0 if self.rows else -1
+        repeated = Counter(g.title.casefold() for g in self.games)
         for i, game in enumerate(self.rows):
             if old and old.gid == game.gid:
                 selected = i
             item = QListWidgetItem(game.title)
             item.setData(ROLE, game.gid)
             self.grid.addItem(item)
-            last = time.strftime('%Y-%m-%d %H:%M', time.localtime(game.last_played)) if game.last_played else self.T('Never')
-            items.append(dict(title=game.title, favorite=game.favorite, label=game.label,
-                              info=f"{game.play_count} {self.T('plays')}\n{self.T('Last played')}   {last}\n\n{game.memo}",
-                              art=QUrl.fromLocalFile(game.cover).toString() if game.cover not in ('','-',None) else ''))
+            items.append(self.entry(game, repeated[game.title.casefold()] > 1))
         self.grid.setCurrentRow(selected)
         self.grid.blockSignals(False)
         self.scene.setProperty('selected', -1)
@@ -152,18 +181,48 @@ class LibraryWindow(Window):
         self.scene.setProperty('selected', selected)
         self.scene.setProperty('query', self.search.text())
         self.scene.setProperty('stateInfo', dict(
-            accent=ui['accent'], theme=ui['theme'], count=self.T('games'),
-            collection=self.T({'recent':'Recents','favorites':'Favorites','all':'All games'}[self.shelf]),
-            filtered=bool(self.engine or self.shelf != 'all'), play=self.T('Play'), commands=self.T('Commands'),
-            nav=[self.T(k) for k in ('Recents','Favorites','Games','Settings')],
-            tab=list(self.navigation).index(self.shelf), tiles=self.tiles,
-            cols=max(4,min(9,round(1080/ui['cover_w']) + int(ui['density']=='compact'))),
-            ratio=ui['cover_h']/240, heading=self.T('All games'),
-            order=self.T(('Name','Last played','Most played','Engine','Date added')[self.order]).lower(),
+            accent=ui['accent'], theme=ui['theme'], count=self.T('games'), total=len(self.games),
+            shelf=self.shelf, filtered=bool(self.engine or self.shelf != 'all'),
+            play=self.T('Play'), commands=self.T('Commands'), details=self.T('Details'),
+            tabs=[dict(key=k, shelf=shelf, title=self.T(t)) for k, shelf, t in (
+                ('All games', 'all', 'All games'), ('Favorites', 'favorites', 'Favorites'),
+                ('Recently played', 'recent', 'Recents'))],
+            engine=detect.ENGINE_LABEL.get(self.engine, '') if self.engine else self.T('All engines'),
+            engineSet=bool(self.engine),
+            tiles=self.tiles, compact=ui['density']=='compact',
+            coverW=ui['cover_w'], coverH=ui['cover_h'],
+            order=self.T(('Name','Last played','Most played','Engine','Date added')[self.order]),
             back=self.T('Cancel'), placeholder=self.T('Search games…'),
+            noMatch=self.T('No matches'), noGames=self.T('Nothing here yet'),
+            drop=self.T('Drop a game folder here to begin.'),
             empty=self.T('Clear filters' if self.games else 'Add folder'), motion=not ui['reduce_motion']))
         self.sceneProgress(self.T('Playing')+' / '+self.running.title if self.running else self.T('Scanning…') if self.task else '')
         QTimer.singleShot(0, self.scene.reveal)
+
+    def entry(self, game, repeated):
+        """Display-only description of one game; nothing is saved."""
+        folder = Path(game.path)
+        cover = lumen_art.probe(game.cover, folder.name)
+        short = ENGINE_SHORT.get(game.engine, '')
+        label = 'RPG Maker ' + short if short else game.label
+        # A title that does not identify the game gets its parent folder.
+        unclear = bool(repeated or (not game.alias and vague(game.title)))
+        context = ''
+        if unclear and folder.parent.name:
+            # The folder name is only repeated when the title is something else.
+            context = folder.parent.name + ('/' if folder.name == game.title else '/' + folder.name)
+            context = context.encode('utf-8', 'replace').decode('utf-8')
+        last = time.strftime('%Y-%m-%d %H:%M', time.localtime(game.last_played)) if game.last_played else self.T('Never')
+        return dict(
+            title=game.title, favorite=game.favorite, label=game.label,
+            short=short or game.label, hint=context or label, unclear=bool(context),
+            path=tidy(game.path),
+            info=f"{game.play_count} {self.T('plays')}\n{self.T('Last played')}   {last}\n\n{game.memo}",
+            stats=f"{game.play_count} {self.T('plays')}  ·  {self.T('Last played')}: {last}",
+            hasCover=cover is not None,
+            nw=cover[0] if cover else lumen_art.CARD_SIZE[0],
+            nh=cover[1] if cover else lumen_art.CARD_SIZE[1],
+            key=lumen_art.key(game.cover if cover else '', cover[2] if cover else 0, game.title, short))
 
     def channels(self, name, keys):
         self.scene.setProperty('commandSearch', False)
@@ -178,6 +237,9 @@ class LibraryWindow(Window):
             if not help_only or name in shortcuts:
                 rows.append(dict(key='back' if help_only else name,
                                  title=self.T(name)+('    ·    '+seq if seq else '')))
+        if not help_only:
+            # Filters and sorting have no shortcut of their own.
+            rows += [dict(key='engines', title=self.T('ENGINES')), dict(key='order', title=self.T('Order'))]
         self.scene.setProperty('caption', self.T('Help' if help_only else 'Commands'))
         self.scene.setProperty('commandSearch', True)
         self.scene.setProperty('channels',rows)
@@ -193,13 +255,9 @@ class LibraryWindow(Window):
             return
         self.scene.setProperty('channels', [])
         self.scene.hideSearch()
-        if action == 'shelf':
-            self.channels(self.T('Library'),[(k,k) for k in ('All games','Favorites','Recently played')]+[('engines','ENGINES')])
-        elif action == 'Game' and self.current():
+        if action == 'Game' and self.current():
             self.channels(self.current().title, [('Details','Details')] + [(k,k) for k in list(self.actions())[:9]])
-        elif action == 'Commands':
-            self.channels(self.T('Commands'), [(k,'Commands' if k=='palette' else 'ENGINES' if k=='engines' else k) for k in ('Search','Add folder','Scan','engines','Grid','List','Details','Settings','palette','Help','Quit')])
-        elif action == 'palette':
+        elif action in ('palette', 'Commands'):
             self.menu()
         elif action == 'order':
             self.channels(self.T('Library'), [('sort:'+str(i),k) for i,k in enumerate(('Name','Last played','Most played','Engine','Date added'))])

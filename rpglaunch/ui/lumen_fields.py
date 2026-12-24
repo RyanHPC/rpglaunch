@@ -25,6 +25,7 @@ class Fields(QDialog):
         view.setSource(QUrl.fromLocalFile(str(Path(__file__).with_name('lumen')/'Fields.qml')))
         if view.status() != QQuickWidget.Ready:
             raise RuntimeError(str(view.errors()))
+        view.setFocus()
         self.pane = view.rootObject()
         self.pane.edit.connect(self.update_value)
         self.form.accepted.connect(self.accept)
@@ -146,6 +147,7 @@ class QuickEntries(QDialog):
         view.setSource(QUrl.fromLocalFile(str(Path(__file__).with_name('lumen')/'Entries.qml')))
         if view.status() != QQuickWidget.Ready:
             raise RuntimeError(str(view.errors()))
+        view.setFocus()
         pane = view.rootObject()
         pane.setProperty('info',dict(title=self.windowTitle(),restore=restore,
             hint=(str(len(games))+'   /   '+T('games') if games else T('No ignored games')) if restore else

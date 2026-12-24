@@ -6,6 +6,10 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 
 ### Added
 
+- Library grid showing whole covers, a dense one-line-per-game list, shelf tabs, an always visible search field and engine/sort/view controls in the Qt Quick desktop.
+- Drawn "signal" cards (poles, wires and initials) for games without a title image.
+- Keyboard navigation for the whole Qt Quick interface: arrows, Home/End and Page Up/Down in the library, Tab and Return/Space on buttons, arrows in menus, and the Settings, Properties, removal and restore dialogs.
+- Display-only hint with the parent folder for unclear or repeated titles such as `data`. Titles and saved data are unchanged.
 - `./rpgl backup-saves <game>` copies the standard save files to the data folder; `./rpgl log <game>` shows the log of the last launch of one game; `./rpgl run --last` starts the most recently played game.
 - Cutscenes for RPG Maker 2000/2003 under EasyRPG: EasyRPG has no movie decoder upstream, so a supervised launch now watches for the Play Movie command, freezes the Player, plays the file from `Movie/` fullscreen with mpv or ffplay (skip with Esc/Enter/q), resumes the game and refocuses it (Hyprland). Any failure falls back to the old behaviour. Original files are never modified.
 - Capability detection of the installed Player (version, FFmpeg linkage, "not implemented" stub) in the launcher log, `./rpgl doctor` and the new `./rpgl video status|play|clear-cache`; `./rpgl movies` reports the bridge state.
@@ -18,6 +22,10 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 
 ### Changed
 
+- The selected cover is no longer cropped to fill the window. A blurred, darkened copy colours the background and the whole cover is shown sharp beside the game details (pixel art stays crisp).
+- The `grid` view is now a real grid (it used to be a list with thumbnails); `cover_w` and `cover_h` set the card size and shape.
+- The top-bar menu and the bottom Commands button are merged into one Commands button that opens the searchable palette, which now includes engine filter and sort order.
+- In the grid, hovering selects a cover only after the pointer rests, so moving to Play does not change the game.
 - Standardized English diagnostics, tool output, test expectations and guides. Kept optional Brazilian Portuguese and saved configuration values.
 - Documented successful maintainer launches on all seven engines, runner selection, movie handling and limits of those tests.
 - Consolidated the desktop and compatibility guides and organized UI tests by responsibility.

@@ -6,6 +6,30 @@ from unittest.mock import patch
 from rpglaunch import config, library
 
 
+def focused(view, expression):
+    """Evaluate an expression on the focused item inside QML.
+
+    Handing the item itself to Python (activeFocusItem) aborts with a shiboken
+    type assertion on some distribution builds of PySide6, so only plain
+    strings and numbers cross over.
+    """
+    from PySide6.QtQml import QQmlExpression
+    # The focused item is the deepest one with activeFocus, from the window root down.
+    code = '''(function find(i) {
+        for (var n = 0; n < i.children.length; n++) {
+            var found = find(i.children[n]);
+            if (found !== undefined) return found;
+        }
+        return i.activeFocus ? %s : undefined;
+    })(parent)''' % expression
+    value = QQmlExpression(view.rootContext(), view.rootObject(), code).evaluate()
+    return value[0] if isinstance(value, tuple) else value
+
+
+def focused_text(view, name):
+    return str(focused(view, 'String(i.%s)' % name))
+
+
 @unittest.skipUnless(os.getenv('QT_QPA_PLATFORM') == 'offscreen', 'offscreen only')
 class QuickTests(unittest.TestCase):
     @classmethod
@@ -53,26 +77,182 @@ class QuickTests(unittest.TestCase):
         self.app.processEvents()
 
     def test_single_hover(self):
-        from PySide6.QtCore import QPoint
         from PySide6.QtTest import QTest
+        from PySide6.QtQuick import QQuickItem
+        from PySide6.QtCore import QPointF
         w = self.w
         w.resize(1200,675)
         w.games = [library.Game(str(i),'/missing',str(i),'rmxp') for i in range(9)]
+        # The grid waits for the pointer to rest; the list follows it at once.
+        for mode, rest in (('Grid', 220), ('List', 30)):
+            w.request(mode)
+            w.pick(8)
+            w.pick(0)
+            QTest.qWait(80)
+            view = w.scene.findChild(QQuickItem, 'groveList')
+            view.setProperty('contentY', 0)
+            columns = view.property('columns')
+            for i in (0,1,3,4,7,8):
+                if i == 7:
+                    view.setProperty('contentY',max(0,view.property('contentHeight')-view.height()))
+                    QTest.qWait(50)
+                x = view.property('cellWidth')*(i%columns+.5)
+                y = view.property('step')*(i//columns+.5)-view.property('contentY')
+                target = view.mapToScene(QPointF(x,y))
+                QTest.mouseMove(w.windowHandle(),target.toPoint())
+                QTest.qWait(rest)
+                with self.subTest(mode=mode, row=i):
+                    self.assertEqual(w.grid.currentRow(),i)
+                    self.assertEqual(len(w.grid.selectedItems()),1)
+
+    def test_keyboard(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        w = self.w
+        w.resize(1280,820)
+        w.games = [library.Game(str(i),'/missing','Game %02d' % i,'rmxp') for i in range(30)]
         w.refresh()
+        w.activateWindow()
+        view = w.centralWidget()
+        view.setFocus()
+        w.scene.forceActiveFocus()
         QTest.qWait(80)
-        from PySide6.QtQuick import QQuickItem
-        from PySide6.QtCore import QPointF
-        view = w.scene.findChild(QQuickItem, 'groveList')
-        for i in (0,1,3,4,7,8):
-            if i == 7:
-                view.setProperty('contentY',view.property('contentHeight')-view.height())
-                QTest.qWait(50)
-            y = view.property('step')*(i+.5)-view.property('contentY')
-            target = view.mapToScene(QPointF(view.width()/2,y))
-            QTest.mouseMove(w.windowHandle(),target.toPoint())
-            QTest.qWait(30)
-            self.assertEqual(w.grid.currentRow(),i)
-            self.assertEqual(len(w.grid.selectedItems()),1)
+        played, opened = [], []
+        with patch.object(type(w), 'play', lambda _: played.append(w.current().gid)), \
+                patch.object(type(w), 'settings', lambda _, section=None: opened.append(section)):
+            def press(key, modifiers=Qt.NoModifier):
+                QTest.keyClick(view, key, modifiers)
+                QTest.qWait(20)
+            press(Qt.Key_Right)
+            self.assertEqual(w.grid.currentRow(), 1)
+            press(Qt.Key_Down)
+            self.assertGreater(w.grid.currentRow(), 2)
+            press(Qt.Key_Home)
+            press(Qt.Key_Return)
+            self.assertEqual(played, ['0'])
+            # Return on a focused button presses that button, not Play.
+            press(Qt.Key_F, Qt.ControlModifier)
+            self.assertTrue(w.scene.property('searching'))
+            press(Qt.Key_Tab)
+            press(Qt.Key_Return)
+            self.assertEqual(played, ['0'])
+            self.assertEqual(opened, [None])
+            # Pressing a toolbar button leaves the focus on it.
+            before = focused_text(view, 'toString()')
+            self.assertNotEqual(before, 'None')
+            w.request('List')
+            self.assertEqual(focused_text(view, 'toString()'), before)
+            # The focused grid moves with the arrows too, and a tab keeps the focus.
+            from PySide6.QtQuick import QQuickItem
+            grid = w.scene.findChild(QQuickItem, 'groveList')
+            grid.forceActiveFocus()
+            press(Qt.Key_Home)
+            press(Qt.Key_Right)
+            self.assertEqual(w.grid.currentRow(), 1)
+            press(Qt.Key_Backtab, Qt.ShiftModifier)
+            for _ in range(20):
+                if focused_text(view, 'label') == 'All games':
+                    break
+                press(Qt.Key_Backtab, Qt.ShiftModifier)
+            self.assertEqual(focused_text(view, 'label'), 'All games')
+            press(Qt.Key_Return)
+            self.assertEqual(focused_text(view, 'label'), 'All games')
+            w.scene.forceActiveFocus()
+            # Menus: arrows choose and Return confirms without starting a game.
+            w.request('order')
+            press(Qt.Key_Down)
+            press(Qt.Key_Down)
+            press(Qt.Key_Return)
+            self.assertEqual(w.order, 2)
+            self.assertFalse(w.channelsOpen())
+            self.assertEqual(played, ['0'])
+            press(Qt.Key_K, Qt.ControlModifier)
+            for letter in 'favorites':
+                press(getattr(Qt, 'Key_' + letter.upper()))
+            press(Qt.Key_Return)
+            self.assertEqual(w.shelf, 'favorites')
+            self.assertEqual(played, ['0'])
+
+    def test_rebuild(self):
+        # Saving the settings builds a new scene and a new image provider.
+        from PySide6.QtTest import QTest
+        w = self.w
+        w.games = [library.Game(str(i),'/missing','Game %d' % i,'rmxp') for i in range(40)]
+        for view in ('list', 'grid', 'list'):
+            w.cfg['ui']['view'] = view
+            w.build()
+            QTest.qWait(80)
+            self.assertEqual(w.scene.property('stateInfo').toVariant()['tiles']
+                             if hasattr(w.scene.property('stateInfo'), 'toVariant')
+                             else w.scene.property('stateInfo')['tiles'], view == 'grid')
+
+    def test_dialog_keyboard(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtQuickWidgets import QQuickWidget
+        from rpglaunch.ui.lumen_fields import Fields
+        def tab_to(view, name, done, limit=250):
+            for _ in range(limit):
+                QTest.keyClick(view, Qt.Key_Tab)
+                QTest.qWait(5)
+                if done(focused_text(view, name)):
+                    return
+            self.fail('control not reachable with Tab')
+        draft = Fields(self.w, section='shortcuts')
+        draft.show()
+        draft.activateWindow()
+        QTest.qWait(80)
+        view = draft.findChild(QQuickWidget)
+        draft.pane.setProperty('current', 0)
+        theme = draft.form.draft['ui']['theme']
+        tab_to(view, 'text', lambda text: text.startswith(theme))
+        QTest.keyClick(view, Qt.Key_Return)
+        QTest.qWait(30)
+        self.assertNotEqual(draft.form.draft['ui']['theme'], theme)
+        # The rebuilt row still has the focus.
+        self.assertTrue(focused_text(view, 'text')
+                        .startswith(draft.form.draft['ui']['theme']))
+        tab_to(view, 'text', lambda text: text == 'Cancel')
+        QTest.keyClick(view, Qt.Key_Return)
+        self.assertFalse(draft.isVisible())
+        dialog = self.w.entry_dialog(self.w, [library.Game('x','/missing','Sample','rmxp')], True)
+        dialog.show()
+        dialog.activateWindow()
+        QTest.qWait(80)
+        view = dialog.findChild(QQuickWidget)
+        tab_to(view, 'height', lambda height: height == '61')
+        QTest.keyClick(view, Qt.Key_Space)
+        self.assertEqual([ix.row() for ix in dialog.items.selectedIndexes()], [0])
+        dialog.reject()
+
+    def test_art(self):
+        import tempfile
+        from pathlib import Path
+        from PySide6.QtGui import QImage, QColor
+        from rpglaunch import covers
+        from rpglaunch.ui import lumen_art
+        with tempfile.TemporaryDirectory() as tmp:
+            cover, plain = Path(tmp, 'cover.png'), Path(tmp, 'plain.png')
+            image = QImage(4, 2, QImage.Format_RGB32)
+            image.fill(QColor('#ff0000'))
+            image.setPixelColor(0, 0, QColor('#0000ff'))
+            self.assertTrue(image.save(str(cover)))
+            plain.write_bytes(covers.placeholder('Some Game'))
+            self.assertEqual(lumen_art.probe(str(cover), 'x')[:2], (4, 2))
+            # The generated gradient and unreadable files count as "no cover".
+            self.assertIsNone(lumen_art.probe(str(plain), 'Some Game'))
+            self.assertIsNone(lumen_art.probe(str(plain), 'Renamed folder'))
+            self.assertIsNone(lumen_art.probe(str(Path(tmp, 'gone.png')), 'x'))
+            art = self.w.art
+            big = art.requestImage('art/16x8/' + lumen_art.key(str(cover), 1, 'T', ''), None, None)
+            self.assertEqual((big.width(), big.height()), (16, 8))
+            self.assertEqual(big.pixelColor(3, 3).name(), '#0000ff')
+            self.assertEqual(big.pixelColor(4, 3).name(), '#ff0000')
+            for kind in ('art', 'tile', 'ambient'):
+                for path in ('', str(plain.with_name('gone.png'))):
+                    got = art.requestImage(kind + '/120x90/' + lumen_art.key(path, 0, '夢 \udcff', 'XP'), None, None)
+                    self.assertEqual((got.width(), got.height()), (120, 90))
+            self.assertEqual(art.requestImage('nonsense', None, None).width(), 1)
 
     def test_restore_selection(self):
         from PySide6.QtCore import Qt, QPoint
