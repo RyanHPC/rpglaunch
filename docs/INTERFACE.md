@@ -19,7 +19,7 @@ Covers are never cropped or stretched. `lumen_art.py` renders them at device-pix
 
 ## Library workflow
 
-Add a library folder, scan it and filter by engine, favorites or recent play. Sort by name, last play, play count, engine or date added. Grid (Ctrl+1) shows whole covers without captions, in whole rows; List (Ctrl+2) shows one title per line. `cover_w` and `cover_h` set the card size and shape, and `density` tightens both; short windows add a column so two rows still fit. The title of the selected game is shown beside its cover, with its parent folder when the title is unclear or repeated. A game without a title image gets a drawn card with its name on it. Escape backs out of search or menus. A menu opened from a button with the keyboard returns the focus to that button.
+Add a library folder, scan it and filter by engine, favorites or recent play. Sort by name, last play, play count, engine or date added. Grid (Ctrl+1) shows whole covers without captions, in whole rows; List (Ctrl+2) shows one title per line. `cover_w` and `cover_h` set the card size and shape, and `density` tightens both; short windows add a column so two rows still fit. The title of the selected game is shown beside its cover; the folder path is in Details. A game without a title image gets a drawn card with its name on it. Escape backs out of search or menus. A menu opened from a button with the keyboard returns the focus to that button.
 
 | Default key | Action |
 | --- | --- |

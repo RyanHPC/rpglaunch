@@ -239,13 +239,9 @@ Rectangle {
                         Item {
                             Rectangle {anchors.fill:parent;anchors.margins:1;color:entry.chosen?root.selection:over.containsMouse?'#1fc5a5ff':'transparent'}
                             Rectangle {visible:entry.chosen;x:0;y:1;width:2;height:parent.height-2;color:gamesList.activeFocus?'#ffffff':root.accent}
-                            Ink {x:16*root.unit;height:parent.height;width:parent.width-x-hintText.width-24*root.unit
+                            Ink {x:16*root.unit;height:parent.height;width:parent.width-x-10*root.unit;elide:Text.ElideRight
                                 text:modelData.title;color:entry.chosen?'#ffffff':root.muted
                                 font.pixelSize:Math.round((root.stateInfo.compact?14:16)*root.unit)}
-                            // The folder tells namesakes apart; only the selected row shows it.
-                            Mono {id:hintText;visible:entry.chosen&&modelData.unclear;width:visible?Math.min(implicitWidth,parent.width*.4):0
-                                anchors.right:parent.right;anchors.rightMargin:10*root.unit;height:parent.height;elide:Text.ElideMiddle
-                                text:'↳ '+modelData.hint;color:root.accent}
                         }
                     }
                     Accessible.role:Accessible.ListItem;Accessible.name:modelData.title
@@ -336,12 +332,6 @@ Rectangle {
                     horizontalAlignment:hero.side?Text.AlignLeft:Text.AlignHCenter
                     wrapMode:Text.Wrap;maximumLineCount:hero.side?3:2;lineHeight:.9
                     font.pixelSize:Math.round((text.length>48||hero.tight||root.stacked?31:text.length>24?40:50)*root.unit)
-                }
-                // Only when the title alone does not identify the game.
-                Mono {
-                    width:parent.width;visible:!!root.activeGame&&root.activeGame.unclear;elide:Text.ElideMiddle
-                    horizontalAlignment:hero.side?Text.AlignLeft:Text.AlignHCenter
-                    text:visible?'↳ '+root.activeGame.hint:'';color:root.accent;font.pixelSize:Math.round(13*root.unit)
                 }
                 Item {height:(hero.tight?6:12)*root.unit;width:1}
                 Row {

@@ -9,7 +9,6 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 - Library grid showing whole covers, a dense one-line-per-game list, shelf tabs, an always visible search field and engine/sort/view controls in the Qt Quick desktop.
 - Drawn "signal" cards (poles, wires and initials) for games without a title image.
 - Keyboard navigation for the whole Qt Quick interface: arrows, Home/End and Page Up/Down in the library, Tab and Return/Space on buttons, arrows in menus, and the Settings, Properties, removal and restore dialogs.
-- Display-only hint with the parent folder for unclear or repeated titles such as `data`. Titles and saved data are unchanged.
 - `./rpgl backup-saves <game>` copies the standard save files to the data folder; `./rpgl log <game>` shows the log of the last launch of one game; `./rpgl run --last` starts the most recently played game.
 - Cutscenes for RPG Maker 2000/2003 under EasyRPG: EasyRPG has no movie decoder upstream, so a supervised launch now watches for the Play Movie command, freezes the Player, plays the file from `Movie/` fullscreen with mpv or ffplay (skip with Esc/Enter/q), resumes the game and refocuses it (Hyprland). Any failure falls back to the old behaviour. Original files are never modified.
 - Capability detection of the installed Player (version, FFmpeg linkage, "not implemented" stub) in the launcher log, `./rpgl doctor` and the new `./rpgl video status|play|clear-cache`; `./rpgl movies` reports the bridge state.
@@ -23,7 +22,7 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 ### Changed
 
 - Quieter Qt Quick library. Fewer, larger covers with no captions, shown in whole rows; the selected game is a large cover, its title and three buttons. Tabs, engine, sort and grid/list controls are one view button; Settings is in the `≡` menu; search opens from a magnifier or Ctrl+F; the footer (game count, paging arrows, key legend) and the clock were removed from the main screen. Every action stays available by mouse and keyboard, and F1 now lists the navigation keys.
-- Engine, path, play count, last play and cover size moved to Details. The parent folder of an unclear or repeated title appears only for the selected game.
+- Engine, path, play count, last play and cover size moved to Details.
 - Drawn cards in the grid carry the game's name instead of an engine tag.
 - Menus show shortcuts in their own column and return keyboard focus to the button that opened them.
 - The selected cover is no longer cropped to fill the window. A blurred, darkened copy colours the background and the whole cover is shown sharp beside the game details (pixel art stays crisp).
