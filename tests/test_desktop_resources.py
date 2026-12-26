@@ -1,10 +1,11 @@
 """Check desktop defaults and local scene dependencies without a display."""
+import tests  # noqa: F401  puts src/ on the path
 import re
 import unittest
 from pathlib import Path
 
-from rpglaunch import config
-from rpglaunch.ui.strings import translate
+from rpgrimoire import config
+from rpgrimoire.ui.strings import translate
 
 
 class DesktopResources(unittest.TestCase):

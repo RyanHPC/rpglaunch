@@ -1,10 +1,11 @@
+import tests  # noqa: F401  puts src/ on the path
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from rpglaunch import detect, library, covers  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from rpgrimoire import detect, library, covers  # noqa: E402
 from tests import fixtures as fx  # noqa: E402
 
 
@@ -118,19 +119,28 @@ class TestEngines(Base):
 class TestOverride(Base):
     def test_override_wins(self):
         p = fx.rmmv(self.mk("a"))
-        (p / ".rpglengine").write_text("vxace\n")
+        (p / ".rpgrimoireengine").write_text("vxace\n")
         self.assertEqual(detect.detect(p).engine, detect.RMVXACE)
 
     def test_aliases(self):
         for tok, eng in (("2k3", detect.RM2K3), ("MZ", detect.RMMZ),
                          ("vx-ace", detect.RMVXACE), ("xp", detect.RMXP)):
             p = self.mk("o_" + tok)
-            (p / ".rpglengine").write_text(tok)
+            (p / ".rpgrimoireengine").write_text(tok)
             self.assertEqual(detect.detect(p).engine, eng, tok)
+
+    def test_override_file_named_before_the_rename(self):
+        p = fx.rmmv(self.mk("a"))
+        (p / ".rpglengine").write_text("vxace\n")
+        found = detect.detect(p)
+        self.assertEqual(found.engine, detect.RMVXACE)
+        self.assertEqual(found.evidence, [".rpglengine forces rmvxace"])
+        (p / ".rpgrimoireengine").write_text("xp\n")     # the new name wins
+        self.assertEqual(detect.detect(p).engine, detect.RMXP)
 
     def test_invalid_override(self):
         p = fx.rmmz(self.mk("a"))
-        (p / ".rpglengine").write_text("unreal")
+        (p / ".rpgrimoireengine").write_text("unreal")
         self.assertEqual(detect.detect(p).engine, detect.RMMZ)
 
 

@@ -34,4 +34,4 @@ end
 require_relative 'overlay'
 raise unless $windows.any? { |w| w.is_a?(Window_Message) } && $notice == '123 G obtained'
 raise unless $windows.any? { |w| w.is_a?(Window_ShopNumber) && w.instance_variable_get(:@number) == 17 }
-raise unless $windows.first.instance_variable_get(:@commands) == RPGLaunchSpeed::MAIN
+raise unless $windows.first.instance_variable_get(:@commands) == RPGrimoireSpeed::MAIN

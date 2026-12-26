@@ -25,7 +25,7 @@ dist/
 *.swo
 *~
 
-# Local RPGLaunch state
+# Local RPGrimoire state
 library.json
 config.json
 *.log
@@ -34,10 +34,11 @@ config.json
 *.jpg
 *.jpeg
 *.webp
-!/rpglaunch/ui/lumen/*.png
-!/rpglaunch/ui/lumen/*.jpg
-!/rpglaunch/ui/lumen/*.jpeg
-!/rpglaunch/ui/lumen/*.webp
+!/src/rpgrimoire/ui/assets/*.png
+!/src/rpgrimoire/ui/lumen/*.png
+!/src/rpgrimoire/ui/lumen/*.jpg
+!/src/rpgrimoire/ui/lumen/*.jpeg
+!/src/rpgrimoire/ui/lumen/*.webp
 
 # Backups made during live debugging
 *.bak
@@ -48,7 +49,7 @@ config.json
 # Downloaded/runtime binaries must not be committed
 runners/
 .cache/
-.cache-rpglaunch/
+.cache-rpgrimoire/
 *.AppImage
 *.exe
 *.dll

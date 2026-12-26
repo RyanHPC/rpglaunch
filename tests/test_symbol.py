@@ -1,4 +1,5 @@
 """symbol.png: loading, trimming and the glitch. Every picture is made here."""
+import tests  # noqa: F401  puts src/ on the path
 import os
 import struct
 import tempfile
@@ -8,12 +9,12 @@ import zlib
 from pathlib import Path
 from unittest.mock import patch
 
-from rpglaunch import config
+from rpgrimoire import config
 
 try:
     from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRect
     from PySide6.QtGui import QColor, QImage, QPainter
-    from rpglaunch.ui import symbol
+    from rpgrimoire.ui import symbol
 except ImportError as exc:      # pragma: no cover
     symbol, missing = None, str(exc)
 else:

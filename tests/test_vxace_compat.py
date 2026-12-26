@@ -1,3 +1,4 @@
+import tests  # noqa: F401  puts src/ on the path
 import json
 import shutil
 import subprocess
@@ -6,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from rpglaunch import config, detect, runners, mkxp_errors
+from rpgrimoire import config, detect, runners, mkxp_errors
 
 
 class NativeCompat(unittest.TestCase):
@@ -27,7 +28,7 @@ class NativeCompat(unittest.TestCase):
         plan, out = self.build()
         path = Path(out['preloadScript'][0])
         self.assertTrue(path.is_absolute() and path.is_file())
-        self.assertEqual(plan.env['RPGL_FMOD_FALLBACK'], '1')
+        self.assertEqual(plan.env['RPGRIMOIRE_FMOD_FALLBACK'], '1')
         self.assertEqual(list(self.game.iterdir()), [])
 
     def test_other_rgss(self):
@@ -36,7 +37,7 @@ class NativeCompat(unittest.TestCase):
 
     def test_disabled(self):
         self.assertNotIn('preloadScript', self.build(win32_compat=False)[1])
-        self.assertEqual(self.build(fmod_fallback=False)[0].env['RPGL_FMOD_FALLBACK'], '0')
+        self.assertEqual(self.build(fmod_fallback=False)[0].env['RPGRIMOIRE_FMOD_FALLBACK'], '0')
 
     def test_dry(self):
         runners.plan_mkxpz(self.game, detect.RMVXACE, {}, self.exe, dry=True)
@@ -50,7 +51,7 @@ class NativeCompat(unittest.TestCase):
             mkxp_errors.diagnose(path.stat().st_size, 'abc', messages.append)
             self.assertFalse(messages)
             mkxp_errors.diagnose(0, 'abc', messages.append)
-            self.assertIn('rpgl run abc --runner wine', messages[0])
+            self.assertIn('rpgrimoire run abc --runner wine', messages[0])
             self.assertTrue(mkxp_errors.ERROR.search(b'Failed loading user32: x'))
             self.assertFalse(mkxp_errors.ERROR.search(b'Failed loading libfoo.so: x'))
 
@@ -76,7 +77,7 @@ class Win32API
     raise 'Failed loading ' + dll
   end
 end
-ENV['RPGL_FMOD_FALLBACK'] = '1'
+ENV['RPGRIMOIRE_FMOD_FALLBACK'] = '1'
 f = 'Win32API LoadLibrary fmodex.dll System_Create'
 z = 'Win32API CreateWindowEx zeus_fullscreen_update Graphics.load_fullscreen_settings'
 $RGSS_SCRIPTS = [[1,'FModEx Library',nil,f],[2,'Fullscreen',nil,z],[3,'Main',nil,f]]

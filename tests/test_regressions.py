@@ -1,4 +1,5 @@
 """Linux launcher regression tests; multimedia tests need ffmpeg and ffprobe."""
+import tests  # noqa: F401  puts src/ on the path
 import json
 import os
 import shutil
@@ -8,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from rpglaunch import (casefix, cli, config, detect, launcher, library,
+from rpgrimoire import (casefix, cli, config, detect, launcher, library,
                        movies, provision, runners)
 from tests import fixtures as fx
 
@@ -142,7 +143,7 @@ class Regression(unittest.TestCase):
             result = movies.normalize(self.p,{'movies':{'min_bytes':1}},log)
             self.assertEqual(result['transcoded'],1,log.call_args_list)
             self.assertEqual(movies.has_audio('ffprobe',src),audio)
-            self.assertFalse((self.p / ".rpgl").exists())
+            self.assertFalse((self.p / ".rpgrimoire").exists())
             self.assertEqual(before,src.read_bytes())
             src.unlink()
 

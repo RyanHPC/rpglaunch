@@ -4,10 +4,11 @@ Wheel events are built the way Qt's Wayland platform sends them: two fingers
 give Begin/Update/End, a wheel notch has no phase (and, from Qt 6.12, carries a
 pixelDelta as well).
 """
+import tests  # noqa: F401  puts src/ on the path
 import os
 import unittest
 
-from rpglaunch import library
+from rpgrimoire import library
 from tests import test_lumen
 
 

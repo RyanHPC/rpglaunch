@@ -8,9 +8,9 @@ EasyRPG Player has no movie decoder. Checked against upstream (EasyRPG/Player `m
 
 and the game continues. That fork commit moves the command into the base interpreter and adds an `#ifdef HAVE_FFMPEG` branch, but contains no decoder. No release, Flatpak or CI build plays movies, so there is nothing to download.
 
-## What RPGLaunch does
+## What RPGrimoire does
 
-1. **Detection.** `./rpgl doctor` and `./rpgl video status` report the Player version, whether the binary links FFmpeg, whether it still contains the "not implemented" text, and which external player is available. The same facts are written to the launcher log at every launch of a game that has videos.
+1. **Detection.** `./rpgrimoire doctor` and `./rpgrimoire video status` report the Player version, whether the binary links FFmpeg, whether it still contains the "not implemented" text, and which external player is available. The same facts are written to the launcher log at every launch of a game that has videos.
 2. **Movie bridge (default).** For RM2000/2003 games with videos run through a supervised EasyRPG session, the launcher reads the Player output. When the Play Movie warning appears it:
    - looks the file up in the game's `Movie` folder, ignoring case, extension and any folder part (read-only; the game folder is never written);
    - freezes the Player process tree (`SIGSTOP`), so the game, its timers and its music wait exactly where the command ran;
@@ -18,12 +18,12 @@ and the game continues. That fork commit moves the command into the base interpr
    - resumes the Player (`SIGCONT`) and, under Hyprland, asks the compositor to focus the game window again.
 
    Esc, Enter or `q` skip the video (mpv); Space pauses it. Any failure (file missing, player missing or crashing, timeout) is logged, the game is resumed at once and behaves as before: the cutscene is skipped.
-3. **Native Player slot (optional).** If you have an EasyRPG Player build that decodes video, put it under `~/.local/share/rpglaunch/runners/easyrpg-video/` (or let `./rpgl doctor --net` install one, see below). It is used for RM2000/2003 games that have videos, only when detection finds FFmpeg linked and no "not implemented" text. A build with a stored manifest is re-checked by SHA-256 at every launch; a mismatch disables it. When it is in use the bridge is switched off.
+3. **Native Player slot (optional).** If you have an EasyRPG Player build that decodes video, put it under `~/.local/share/rpgrimoire/runners/easyrpg-video/` (or let `./rpgrimoire doctor --net` install one, see below). It is used for RM2000/2003 games that have videos, only when detection finds FFmpeg linked and no "not implemented" text. A build with a stored manifest is re-checked by SHA-256 at every launch; a mismatch disables it. When it is in use the bridge is switched off.
 
 ## Requirements
 
 - `mpv` (preferred) or `ffplay` from `ffmpeg`: `sudo pacman -S mpv`. Both play Indeo, Cinepak, DivX/XviD, MPEG-1/4, WMV and similar legacy codecs through libavcodec. Nothing is converted, so no converted files are created.
-- A supervised launch (the normal GUI and `./rpgl run`). Detached launches cannot be watched.
+- A supervised launch (the normal GUI and `./rpgrimoire run`). Detached launches cannot be watched.
 
 ## Configuration
 
@@ -45,7 +45,7 @@ Keys live under `video` in `config.json` (see [options](OPTIONS.md)); they are n
 
 ### Optional verified download of a native Player
 
-Nothing is downloaded unless you fill all three fields, and only `./rpgl doctor --net` triggers it:
+Nothing is downloaded unless you fill all three fields, and only `./rpgrimoire doctor --net` triggers it:
 
 ```json
 "video": {"managed": {"url": "https://example.org/easyrpg-player-video.tar.gz",
@@ -57,15 +57,15 @@ The URL must be https, the archive's SHA-256 must match before anything is unpac
 
 ## Cache and cleanup
 
-Only two things are written: the mpv key-binding files and downloaded archives, both under `~/.cache/rpglaunch/video`. `./rpgl video clear-cache` deletes them; add `--runner` to also remove the managed Player. Game files and saves are never touched.
+Only two things are written: the mpv key-binding files and downloaded archives, both under `~/.cache/rpgrimoire/video`. `./rpgrimoire video clear-cache` deletes them; add `--runner` to also remove the managed Player. Game files and saves are never touched.
 
 ## Commands
 
-    ./rpgl doctor              # includes the cutscene section
-    ./rpgl video status        # same section on its own
-    ./rpgl video play FILE     # test mpv/ffplay on one video, no game needed
-    ./rpgl video clear-cache [--runner]
-    ./rpgl movies PATH         # existing codec check, plus a "cutscenes" summary
+    ./rpgrimoire doctor              # includes the cutscene section
+    ./rpgrimoire video status        # same section on its own
+    ./rpgrimoire video play FILE     # test mpv/ffplay on one video, no game needed
+    ./rpgrimoire video clear-cache [--runner]
+    ./rpgrimoire movies PATH         # existing codec check, plus a "cutscenes" summary
 
 ## Limits
 

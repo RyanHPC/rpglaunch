@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=RPGrimoire
+GenericName=Game Launcher
+Comment=Library and launcher for RPG Maker games
+Comment[pt_BR]=Biblioteca e inicializador de jogos RPG Maker
+Exec=rpgrimoire
+Icon=rpgrimoire
+Terminal=false
+Categories=Game;
+Keywords=RPG;RPG Maker;launcher;
+StartupWMClass=rpgrimoire

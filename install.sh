@@ -5,7 +5,7 @@ set -euo pipefail
 if ! command -v pacman >/dev/null 2>&1; then
     echo "!! pacman not found: this script is for Arch/Garuda." >&2
     echo "   Install the equivalents of: python pyside6 tk wine winetricks ffmpeg" >&2
-    echo "   gst-plugins-* with your distribution's package manager, then run ./rpgl doctor." >&2
+    echo "   gst-plugins-* with your distribution's package manager, then run ./rpgrimoire doctor." >&2
     exit 1
 fi
 
@@ -20,13 +20,16 @@ mkxp_note() {
 mkxp-z has no package on Arch or the AUR. Options:
   a) AppImage with bundled RTPs:
      https://github.com/bakustarver/rpgmakermlinux-cicpoffs/releases/tag/mkxpz
-     mkdir -p ~/.local/share/rpglaunch/runners
-     mv mkxpz*.AppImage ~/.local/share/rpglaunch/runners/mkxpz.AppImage
-     chmod +x ~/.local/share/rpglaunch/runners/mkxpz.AppImage
-  b) ./rpgl doctor --net   (downloads the Kawariki tarball)
+     mkdir -p ~/.local/share/rpgrimoire/runners
+     mv mkxpz*.AppImage ~/.local/share/rpgrimoire/runners/mkxpz.AppImage
+     chmod +x ~/.local/share/rpgrimoire/runners/mkxpz.AppImage
+  b) ./rpgrimoire doctor --net   (downloads the Kawariki tarball)
+
+Coming from RPGLaunch? Start ./rpgrimoire once before creating a new Wine prefix,
+so that your old one is moved over first.
 
 Wine prefix (only for fallback/overrides; first run can be slow):
-  WINEPREFIX=~/.local/share/rpglaunch/wineprefix wineboot -u
+  WINEPREFIX=~/.local/share/rpgrimoire/wineprefix wineboot -u
 TXT
 }
 

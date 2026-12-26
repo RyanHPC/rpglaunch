@@ -1,5 +1,6 @@
 """Audit round: hostile game folders, per-key config recovery, concurrent
 saves, linked game folders, unknown library fields and the speed tool."""
+import tests  # noqa: F401  puts src/ on the path
 import io
 import json
 import os
@@ -17,7 +18,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from rpglaunch import casefix, cli, config, covers, library
+from rpgrimoire import casefix, cli, config, covers, library
 from tests import fixtures
 from tests.test_runner_robustness import Sandbox
 
@@ -48,7 +49,7 @@ class Quiet(Sandbox):
     def disk(self):
         return json.loads(config.CONFIG_FILE.read_text())
 
-    def rpgl(self, *argv):
+    def rpgrimoire(self, *argv):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             try:
@@ -74,7 +75,7 @@ class HostileCasefix(Quiet):
         self.assertEqual(self.victim.read_text(), '# mine\n')
 
     def test_linked_registry_file_is_not_written(self):
-        (self.game / '.rpgl').mkdir()
+        (self.game / '.rpgrimoire').mkdir()
         (self.game / casefix.REGISTRY).symlink_to(self.victim)
         messages = []
         self.assertEqual(casefix.apply(self.game, messages.append), 0)
@@ -84,17 +85,17 @@ class HostileCasefix(Quiet):
     def test_linked_registry_folder_is_not_written_or_deleted(self):
         outside = self.tmp / 'outside'
         outside.mkdir()
-        (outside / 'links.rpgl-case').write_text('keep\n')
-        (self.game / '.rpgl').symlink_to(outside)
+        (outside / 'links.rpgrimoire-case').write_text('keep\n')
+        (self.game / '.rpgrimoire').symlink_to(outside)
         casefix.apply(self.game, lambda m: None)
         try:
             casefix.undo(self.game)
         except OSError:
             pass  # refusing loudly is the expected behaviour
-        self.assertEqual((outside / 'links.rpgl-case').read_text(), 'keep\n')
+        self.assertEqual((outside / 'links.rpgrimoire-case').read_text(), 'keep\n')
 
     def test_hard_linked_registry_is_not_written(self):
-        (self.game / '.rpgl').mkdir()
+        (self.game / '.rpgrimoire').mkdir()
         os.link(self.victim, self.game / casefix.REGISTRY)
         casefix.apply(self.game, lambda m: None)
         self.untouched()
@@ -209,14 +210,14 @@ class ConcurrentSaves(Quiet):
 
     def test_parallel_processes(self):
         config.load()
-        code = ('import sys, time\nfrom pathlib import Path\nfrom rpglaunch import config\n'
+        code = ('import sys, time\nfrom pathlib import Path\nfrom rpgrimoire import config\n'
                 'base = Path(sys.argv[1])\n'
                 'config.CONFIG_DIR, config.CONFIG_FILE = base, base / "config.json"\n'
                 'config.ensure_dirs = lambda: None\n'
                 'cfg = config.load()\ntime.sleep(0.5)\n'
                 "cfg['library_paths'].append(sys.argv[2])\nconfig.save(cfg)\n")
         jobs = [subprocess.Popen([sys.executable, '-c', code, str(config.CONFIG_DIR),
-                                  f'/games/{i}'], cwd=ROOT) for i in range(4)]
+                                  f'/games/{i}'], cwd=ROOT / 'src') for i in range(4)]
         self.assertEqual([j.wait(60) for j in jobs], [0] * 4)
         self.assertLessEqual({f'/games/{i}' for i in range(4)}, set(self.disk()['library_paths']))
 
@@ -394,24 +395,24 @@ class Commands(Quiet):
 
     def test_scan_makes_a_deleted_cover_again(self):
         self.write_config({'library_paths': [str(self.tmp)]})
-        self.assertEqual(self.rpgl('scan')[0], 0)
+        self.assertEqual(self.rpgrimoire('scan')[0], 0)
         cover = Path(next(g for g in library.load_index() if g.gid == self.gid).cover)
         cover.unlink()
-        self.assertEqual(self.rpgl('scan')[0], 0)
+        self.assertEqual(self.rpgrimoire('scan')[0], 0)
         self.assertTrue(cover.is_file())
 
     def test_backup_saves(self):
         (self.game / 'Save1.rxdata').write_bytes(b'save')
-        code, out = self.rpgl('backup-saves', 'xp game')
+        code, out = self.rpgrimoire('backup-saves', 'xp game')
         self.assertEqual(code, 0, out)
         copy, = config.DATA_DIR.glob(f'save-backup-{self.gid}-*/saves/Save1.rxdata')
         self.assertEqual(copy.read_bytes(), b'save')
         self.assertEqual((self.game / 'Save1.rxdata').read_bytes(), b'save')
 
     def test_backup_saves_without_saves_or_with_a_linked_one(self):
-        self.assertEqual(self.rpgl('backup-saves', 'xp game')[0], 1)
+        self.assertEqual(self.rpgrimoire('backup-saves', 'xp game')[0], 1)
         (self.game / 'Save1.rxdata').symlink_to(self.tmp / 'elsewhere')
-        code, out = self.rpgl('backup-saves', 'xp game')
+        code, out = self.rpgrimoire('backup-saves', 'xp game')
         self.assertEqual(code, 1)
         self.assertIn('nothing was copied', out)
 
@@ -424,7 +425,7 @@ class Commands(Quiet):
             f'{stamp}audio: note before launch\n' + head +
             'NEW \x1b[31mOUTPUT\x1b]0;title\x07\n' f'{stamp}[{self.gid}] exited with code 3\n'
             f'{stamp}[bbbbbbbbbbbb] other: engine=rmvx movies=0 -> runner=wine (x)\nOTHER\n')
-        code, out = self.rpgl('log', 'xp game')
+        code, out = self.rpgrimoire('log', 'xp game')
         self.assertEqual(code, 0, out)
         self.assertIn('audio: note before launch', out)
         self.assertIn('NEW OUTPUT', out)
@@ -439,10 +440,10 @@ class Commands(Quiet):
                                  last_played=50.0))
         rows[0].last_played = 100.0
         library.save_index(rows)
-        code, out = self.rpgl('run', '--last', '--dry-run')
+        code, out = self.rpgrimoire('run', '--last', '--dry-run')
         self.assertIn('xp game', out)
-        self.assertEqual(self.rpgl('run')[0], 2)
-        self.assertEqual(self.rpgl('run', 'xp game', '--last')[0], 2)
+        self.assertEqual(self.rpgrimoire('run')[0], 2)
+        self.assertEqual(self.rpgrimoire('run', 'xp game', '--last')[0], 2)
 
 
 class Installer(Quiet):
@@ -546,9 +547,9 @@ class RubySpeedTool(Quiet):
 
     def volume(self, script, new='0'):
         return self.ruby('''
-ENV['RPGL_SPEED'] = 'v1:F7:F8:4x:0'
-require './rpglaunch/speed'
-S = RPGLaunchSpeed
+ENV['RPGRIMOIRE_SPEED'] = 'v1:F7:F8:4x:0'
+require './src/rpgrimoire/speed'
+S = RPGrimoireSpeed
 def quieter; S.go(:volume, 1); S.confirm; end
 def louder; S.go(:volume, 0); S.confirm; end
 def check(what); raise "#{what}: #{Audio.state.inspect} #{Audio.se.inspect}" unless yield; end
@@ -604,30 +605,30 @@ check('composed') { Audio.ratio == 90 }
 
     def test_aliasing_game_script_with_audio_map_and_volume(self):
         mapping = self.tmp / 'map.tsv'
-        mapping.write_text('town\trpgl_town.wav\n')
+        mapping.write_text('town\trpgrimoire_town.wav\n')
         script = '''
-load './rpglaunch/audio_map.rb'
-ENV['RPGL_SPEED'] = 'v1:F7:F8:4x:0'
-require './rpglaunch/speed'
+load './src/rpgrimoire/audio_map.rb'
+ENV['RPGRIMOIRE_SPEED'] = 'v1:F7:F8:4x:0'
+require './src/rpgrimoire/speed'
 ''' + ALIASING_SCRIPT + '''
 Audio.bgm_play('town', 100); Audio.se_play('town', 100)
-RPGLaunchSpeed.go(:volume, 1); RPGLaunchSpeed.confirm
-raise Audio.state.inspect unless Audio.state[:bgm].values_at(:name, :volume) == ['rpgl_town.wav', 90]
+RPGrimoireSpeed.go(:volume, 1); RPGrimoireSpeed.confirm
+raise Audio.state.inspect unless Audio.state[:bgm].values_at(:name, :volume) == ['rpgrimoire_town.wav', 90]
 '''
-        self.ruby(script, {'RPGL_AUDIO_MAP': str(mapping)})
+        self.ruby(script, {'RPGRIMOIRE_AUDIO_MAP': str(mapping)})
 
     def test_aliasing_game_script_with_audio_map_alone(self):
         mapping = self.tmp / 'map.tsv'
-        mapping.write_text('town\trpgl_town.wav\n')
-        self.ruby("load './rpglaunch/audio_map.rb'\n" + ALIASING_SCRIPT + '''
+        mapping.write_text('town\trpgrimoire_town.wav\n')
+        self.ruby("load './src/rpgrimoire/audio_map.rb'\n" + ALIASING_SCRIPT + '''
 Audio.bgm_play('town'); Audio.se_play('town')
-raise Audio.state.inspect unless Audio.state[:bgm][:name] == 'rpgl_town.wav'
-''', {'RPGL_AUDIO_MAP': str(mapping)})
+raise Audio.state.inspect unless Audio.state[:bgm][:name] == 'rpgrimoire_town.wav'
+''', {'RPGRIMOIRE_AUDIO_MAP': str(mapping)})
 
     def indicator(self, mode):
         self.ruby('''
-ENV['RPGL_SPEED'] = 'v1:F7:F8:4x:1:F6:F10:0:%s:2'
-require './rpglaunch/speed'
+ENV['RPGRIMOIRE_SPEED'] = 'v1:F7:F8:4x:1:F6:F10:0:%s:2'
+require './src/rpgrimoire/speed'
 def toast?; $paint.any? { |p| p[0] == :text && p[1].end_with?('x') }; end
 def green?; $paint.any? { |p| p[0] == :box && p[1][0, 3] == [0, 240, 50] }; end
 want = {'toolbar' => [true, false, true], 'toast' => [true, true, false],
@@ -660,7 +661,7 @@ const document={createElement:el,body:el()};
 const AudioManager={bgmVolume:40,bgsVolume:20,meVolume:40,seVolume:0};
 const window={AudioManager,Input:{},Utils:{},Graphics:{boxWidth:816,boxHeight:624},innerWidth:816,
   innerHeight:624,addEventListener(k,f){h[k]=f},SceneManager:{updateScene(){}}};
-vm.runInNewContext(fs.readFileSync('rpglaunch/speed.js','utf8')+"('SPEC')",
+vm.runInNewContext(fs.readFileSync('src/rpgrimoire/speed.js','utf8')+"('SPEC')",
   {window,document,process,setTimeout(){return 0},clearTimeout(){}});
 h.load();
 function tap(...ks){for(const key of ks)for(const type of ['keydown','keyup'])
@@ -696,8 +697,8 @@ class PropertiesDialog(Quiet):
             from PySide6.QtWidgets import QApplication
         except ImportError:
             self.skipTest('Qt unavailable')
-        from rpglaunch.gui_qt import Window
-        from rpglaunch.ui.settings import Properties
+        from rpgrimoire.gui_qt import Window
+        from rpgrimoire.ui.settings import Properties
         app = QApplication.instance() or QApplication([])
         config.load()
         with patch.object(library, 'load_index', return_value=[]):
@@ -718,8 +719,8 @@ class PropertiesDialog(Quiet):
             from PySide6.QtWidgets import QApplication
         except ImportError:
             self.skipTest('Qt unavailable')
-        from rpglaunch.gui_qt import Window
-        from rpglaunch.ui.settings import Settings
+        from rpgrimoire.gui_qt import Window
+        from rpgrimoire.ui.settings import Settings
         app = QApplication.instance() or QApplication([])
         config.load()
         with patch.object(library, 'load_index', return_value=[]):

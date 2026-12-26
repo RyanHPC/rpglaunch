@@ -1,4 +1,4 @@
-# RPGLaunch guides
+# RPGrimoire guides
 
 Start with [installation and first use](../README.md).
 

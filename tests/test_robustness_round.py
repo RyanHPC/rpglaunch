@@ -1,5 +1,6 @@
 """Messages and robustness round: persistence, cutscene freeze, key file, runner
 choice, NW.js versions, mkxp-z non-UTF-8 folders, configuration and CLI."""
+import tests  # noqa: F401  puts src/ on the path
 import codecs
 import io
 import json
@@ -13,7 +14,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from rpglaunch import cli, config, detect, launcher, library, provision, runners, video
+from rpgrimoire import cli, config, detect, launcher, library, provision, runners, video
 from tests.test_runner_robustness import Sandbox
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,7 +26,7 @@ def game(gid='aaaaaaaaaaaa', **kw):
 
 
 class GuiPersistence(Sandbox):
-    """The window saved the whole list it held and erased what `rpgl run`
+    """The window saved the whole list it held and erased what `rpgrimoire run`
     recorded while it was open."""
 
     def test_plays_recorded_meanwhile_survive_a_gui_save(self):
@@ -33,7 +34,7 @@ class GuiPersistence(Sandbox):
         mine = library.load_index()
         base = library.snapshot(mine)          # the window opens here
         played = game(last_played=1000.0, play_count=3, runner='easyrpg', last_exit_code=0)
-        library.record_run(played)             # `rpgl run` finishes meanwhile
+        library.record_run(played)             # `rpgrimoire run` finishes meanwhile
         mine[0].favorite = True                # the user stars the game in the window
         library.persist(mine, base)
         saved = library.load_index()[0]
@@ -64,7 +65,7 @@ class GuiPersistence(Sandbox):
         mine = library.load_index()
         base = library.snapshot(mine)
         other = library.load_index()
-        other[0].runner_override = 'wine'      # `rpgl set-runner` meanwhile
+        other[0].runner_override = 'wine'      # `rpgrimoire set-runner` meanwhile
         library.save_index(other)
         mine[0].alias = 'Renamed'
         library.persist(mine, base)
@@ -77,7 +78,7 @@ class GuiPersistence(Sandbox):
             from PySide6.QtWidgets import QApplication
         except ImportError:
             self.skipTest('PySide6 unavailable')
-        from rpglaunch.gui_qt import Window
+        from rpgrimoire.gui_qt import Window
         app = QApplication.instance() or QApplication([])
         library.save_index([game()])
         w = Window(config.validate({}))
@@ -105,8 +106,8 @@ class FrozenGameSurvivesLauncherDeath(unittest.TestCase):
         self.addCleanup(victim.kill)
         code = f'''
 import os, signal, sys
-sys.path.insert(0, {str(ROOT)!r})
-from rpglaunch import video
+sys.path.insert(0, {str(ROOT / 'src')!r})
+from rpgrimoire import video
 class P:
     pid = {victim.pid}
     def poll(self): return None
@@ -385,7 +386,7 @@ class LogHandling(Sandbox):
         config.LOG_FILE.write_bytes(b'x' * 100)
         launcher._rotate_log(config.LOG_FILE, limit=50)
         self.assertFalse(config.LOG_FILE.exists())
-        self.assertEqual(config.LOG_FILE.with_name('rpglaunch.log.1').read_bytes(), b'x' * 100)
+        self.assertEqual(config.LOG_FILE.with_name('rpgrimoire.log.1').read_bytes(), b'x' * 100)
 
     def test_unwritable_log_does_not_stop_the_launch(self):
         with patch.object(config, 'LOG_FILE', self.tmp / 'no-such-dir' / 'x.log'), \
@@ -400,8 +401,8 @@ class CliRobustness(Sandbox):
     def run_cli(self, *argv, env=None):
         full = {**os.environ, 'XDG_CONFIG_HOME': str(self.tmp / 'c'), 'XDG_DATA_HOME': str(self.tmp / 'd'),
                 'XDG_STATE_HOME': str(self.tmp / 's'), 'XDG_CACHE_HOME': str(self.tmp / 'k'),
-                'PYTHONPATH': str(ROOT), **(env or {})}
-        return subprocess.run([sys.executable, '-m', 'rpglaunch', *argv], capture_output=True,
+                'PYTHONPATH': str(ROOT / 'src'), **(env or {})}
+        return subprocess.run([sys.executable, '-m', 'rpgrimoire', *argv], capture_output=True,
                               text=True, env=full, timeout=60, cwd=str(self.tmp))
 
     def test_casefix_and_movies_on_a_missing_folder_do_not_traceback(self):
@@ -412,14 +413,14 @@ class CliRobustness(Sandbox):
             self.assertIn('is not a folder', run.stderr)
 
     def test_closed_pipe_is_silent(self):
-        data = self.tmp / 'd' / 'rpglaunch'
+        data = self.tmp / 'd' / 'rpgrimoire'
         data.mkdir(parents=True)
         (data / 'library.json').write_text(json.dumps({'games': [
             game(f'{i:012x}', name=f'Game {i}').to_dict() for i in range(3000)]}))
         env = {**os.environ, 'XDG_CONFIG_HOME': str(self.tmp / 'c'), 'XDG_DATA_HOME': str(self.tmp / 'd'),
                'XDG_STATE_HOME': str(self.tmp / 's'), 'XDG_CACHE_HOME': str(self.tmp / 'k'),
-               'PYTHONPATH': str(ROOT)}
-        proc = subprocess.Popen([sys.executable, '-m', 'rpglaunch', 'list'], env=env,
+               'PYTHONPATH': str(ROOT / 'src')}
+        proc = subprocess.Popen([sys.executable, '-m', 'rpgrimoire', 'list'], env=env,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         proc.stdout.readline()
         proc.stdout.close()
@@ -455,9 +456,9 @@ class CliRobustness(Sandbox):
         self.assertIn('disk is not mounted', err.getvalue())
 
     def test_unencodable_characters_print_instead_of_raising(self):
-        handler = codecs.lookup_error('rpgl')
+        handler = codecs.lookup_error('rpgrimoire')
         raw = io.BytesIO()
-        out = io.TextIOWrapper(raw, encoding='ascii', errors='rpgl')
+        out = io.TextIOWrapper(raw, encoding='ascii', errors='rpgrimoire')
         out.write('A\u00e7\u00e3o \u30c6 \udc83e')
         out.flush()
         self.assertEqual(raw.getvalue(), b'A\\xe7\\xe3o \\u30c6 \x83e')

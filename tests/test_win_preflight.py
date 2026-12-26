@@ -1,8 +1,9 @@
+import tests  # noqa: F401  puts src/ on the path
 import shutil
 import subprocess
 import unittest
 from pathlib import Path
-from rpglaunch.win_preflight import DRIVER
+from rpgrimoire.win_preflight import DRIVER
 
 
 @unittest.skipUnless(shutil.which('ruby'), 'requires ruby')
@@ -15,7 +16,7 @@ Win32API.new('user32', 'GetAsyncKeyState')
 Win32API.new 'kernel32.dll', 'LoadLibrary'
 Win32API.new(dll, fn)
 """
-        p = subprocess.run(['ruby', '-e', DRIVER, 'rpglaunch/vxace_compat.rb'],
+        p = subprocess.run(['ruby', '-e', DRIVER, 'src/rpgrimoire/vxace_compat.rb'],
                            cwd=Path(__file__).resolve().parents[1], text=True,
                            input=json.dumps([[0, 'Probe', code]]), capture_output=True, timeout=20)
         self.assertEqual(p.returncode, 2, p.stderr)
@@ -26,7 +27,7 @@ Win32API.new(dll, fn)
                 ("Win32API.new('kernel32.dll', 'LoadLibrary')", 2),
                 ("Win32API.new('user32', 'GetAsyncKeyState')", 0)):
             q = subprocess.run(
-                ['ruby', '-e', DRIVER, 'rpglaunch/vxace_compat.rb'],
+                ['ruby', '-e', DRIVER, 'src/rpgrimoire/vxace_compat.rb'],
                 cwd=Path(__file__).resolve().parents[1], text=True,
                 input=json.dumps([[0, 'Probe', snippet]]),
                 capture_output=True, timeout=20)

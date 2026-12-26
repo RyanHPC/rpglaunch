@@ -1,4 +1,5 @@
 """Tests for actionable doctor output."""
+import tests  # noqa: F401  puts src/ on the path
 import io
 import sys
 import types
@@ -7,7 +8,7 @@ from contextlib import redirect_stdout
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from rpglaunch import cli
+from rpgrimoire import cli
 
 
 def complete_report(value="/usr/bin/example"):
@@ -60,11 +61,11 @@ class TestDoctorOutput(unittest.TestCase):
             output,
         )
         self.assertIn(
-            "run './rpgl doctor --net' to download mkxp-z 2.4.0",
+            "run './rpgrimoire doctor --net' to download mkxp-z 2.4.0",
             output,
         )
         self.assertIn(
-            "run './rpgl doctor --net' to download NW.js 0.120.0",
+            "run './rpgrimoire doctor --net' to download NW.js 0.120.0",
             output,
         )
         self.assertIn(

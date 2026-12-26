@@ -1,4 +1,5 @@
 """Tests for runner override commands and list output."""
+import tests  # noqa: F401  puts src/ on the path
 import io
 import json
 import unittest
@@ -6,7 +7,7 @@ from contextlib import redirect_stdout
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from rpglaunch import cli, library
+from rpgrimoire import cli, library
 
 
 class TestRunnerOverrideCommands(unittest.TestCase):
@@ -171,7 +172,7 @@ class TestRunnerOverrideList(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(
             output.getvalue(),
-            "library is empty; run './rpgl scan'\n",
+            "library is empty; run './rpgrimoire scan'\n",
         )
 
 

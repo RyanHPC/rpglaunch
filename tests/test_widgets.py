@@ -1,7 +1,8 @@
+import tests  # noqa: F401  puts src/ on the path
 import os
 import unittest
 from unittest.mock import patch
-from rpglaunch import config, library
+from rpgrimoire import config, library
 
 
 @unittest.skipUnless(os.getenv("QT_QPA_PLATFORM") == "offscreen", "offscreen only")
@@ -11,9 +12,9 @@ class WidgetTest(unittest.TestCase):
             from PySide6.QtWidgets import QApplication, QKeySequenceEdit
         except ImportError:
             self.skipTest("PySide6 unavailable")
-        from rpglaunch.gui_qt import Window
-        from rpglaunch.ui.settings import Settings, Properties
-        from rpglaunch.ui.palette import Palette
+        from rpgrimoire.gui_qt import Window
+        from rpgrimoire.ui.settings import Settings, Properties
+        from rpgrimoire.ui.palette import Palette
 
         app = QApplication.instance() or QApplication([])
         with patch.object(library, "load_index", return_value=[]):
@@ -49,8 +50,8 @@ class WidgetTest(unittest.TestCase):
             self.skipTest("PySide6 unavailable")
         import tempfile
         from pathlib import Path
-        from rpglaunch.gui_qt import Window
-        from rpglaunch.ui.dialogs import Entries
+        from rpgrimoire.gui_qt import Window
+        from rpgrimoire.ui.dialogs import Entries
 
         app = QApplication.instance() or QApplication([])
         with tempfile.TemporaryDirectory() as tmp, patch.object(
@@ -86,8 +87,8 @@ class WidgetTest(unittest.TestCase):
             from PySide6.QtGui import QKeySequence
         except ImportError:
             self.skipTest("PySide6 unavailable")
-        from rpglaunch.gui_qt import Window
-        from rpglaunch.ui.settings import Settings, Properties, GROUPS
+        from rpgrimoire.gui_qt import Window
+        from rpgrimoire.ui.settings import Settings, Properties, GROUPS
         import tempfile
         from pathlib import Path
 
@@ -150,8 +151,8 @@ class WidgetTest(unittest.TestCase):
             self.skipTest("PySide6 unavailable")
         import tempfile
         from pathlib import Path
-        from rpglaunch.gui_qt import Window
-        from rpglaunch.ui.dialogs import Entries
+        from rpgrimoire.gui_qt import Window
+        from rpgrimoire.ui.dialogs import Entries
 
         app = QApplication.instance() or QApplication([])
         with tempfile.TemporaryDirectory() as tmp, patch.object(
@@ -192,7 +193,7 @@ class WidgetTest(unittest.TestCase):
         except ImportError:
             self.skipTest("PySide6 unavailable")
         import threading
-        from rpglaunch.gui_qt import Window
+        from rpgrimoire.gui_qt import Window
 
         app = QApplication.instance() or QApplication([])
         ident = threading.get_ident()
@@ -227,7 +228,7 @@ class WidgetTest(unittest.TestCase):
             self.skipTest("PySide6 unavailable")
         from pathlib import Path
         import tempfile
-        from rpglaunch.gui_qt import Window
+        from rpgrimoire.gui_qt import Window
 
         app = QApplication.instance() or QApplication([])
         with tempfile.TemporaryDirectory() as tmp, patch.object(
@@ -271,7 +272,7 @@ class WidgetTest(unittest.TestCase):
             from PySide6.QtTest import QTest
         except ImportError:
             self.skipTest("PySide6 unavailable")
-        from rpglaunch.gui_qt import Window
+        from rpgrimoire.gui_qt import Window
         import threading
 
         released = threading.Event()
@@ -284,7 +285,7 @@ class WidgetTest(unittest.TestCase):
             return 0
 
         with patch.object(library, "load_index", return_value=[game]), patch(
-            "rpglaunch.launcher.run", side_effect=run
+            "rpgrimoire.launcher.run", side_effect=run
         ) as launch, patch.object(library, "save_index"):
             w = Window(config.validate({}))
             w.show()

@@ -1,6 +1,8 @@
-# RPGLaunch
+<p align="center"><img src="docs/images/rpgrimoire-animated.svg" alt="RPGrimoire: a purple grimoire with a glitching signal" width="160"></p>
 
-RPGLaunch is a Linux library and launcher for RPG Maker games. It identifies projects, selects an available runner and records the result of supervised launches. It does not include games or their runtime packages (RTPs).
+# RPGrimoire
+
+RPGrimoire is a Linux library and launcher for RPG Maker games. It identifies projects, selects an available runner and records the result of supervised launches. It does not include games or their runtime packages (RTPs).
 
 ## Library
 
@@ -19,7 +21,7 @@ Search, filter by engine, mark favorites, change covers and keep per-game settin
 
 Wine can be selected or used when native runners are missing. A crash does not trigger a second launch. See [compatibility and exceptions](docs/COMPATIBILITY.md).
 
-> **Tested does not mean guaranteed.** The maintainer opened real games through RPGLaunch on their machine for **all seven engines**. The games worked in those tests. Individual titles may still fail to start or behave incorrectly because scripts, plugins and media formats vary. This is not a full playthrough or a test of every runner.
+> **Tested does not mean guaranteed.** The maintainer opened real games through RPGrimoire on their machine for **all seven engines**. The games worked in those tests. Individual titles may still fail to start or behave incorrectly because scripts, plugins and media formats vary. This is not a full playthrough or a test of every runner.
 
 ## Install on Garuda / Arch Linux
 
@@ -27,35 +29,35 @@ From a checkout of this repository, review [install.sh](install.sh), then run:
 
 ```sh
 ./install.sh
-./rpgl doctor
+./rpgrimoire doctor
 ```
 
-The installer uses pacman for Python 3, PySide6, Tk, Wine and media tools. With paru or yay it also requests EasyRPG Player, EasyRPG RTP and NW.js. Otherwise it prints the package names. Supply any other required RTPs yourself. Optional: `./rpgl doctor --net` attempts to download missing managed mkxp-z and NW.js runners. Review download sources before using them.
+The installer uses pacman for Python 3, PySide6, Tk, Wine and media tools. With paru or yay it also requests EasyRPG Player, EasyRPG RTP and NW.js. Otherwise it prints the package names. Supply any other required RTPs yourself. Optional: `./rpgrimoire doctor --net` attempts to download missing managed mkxp-z and NW.js runners. Review download sources before using them.
 
 ## Quick start
 
-`./rpgl` opens the desktop. Add a folder with **Ctrl+O**, scan with **F5** and search with **Ctrl+F**. Select a game and press **Return** to play. The default library root is `~/Games/RPG`.
+`./rpgrimoire` opens the desktop. Add a folder with **Ctrl+O**, scan with **F5** and search with **Ctrl+F**. Select a game and press **Return** to play. The default library root is `~/Games/RPG`.
 
 For a terminal-only inspection, replace the example path with a project folder:
 
 ```sh
-./rpgl scan
-./rpgl list
-./rpgl detect /path/to/game
-./rpgl run /path/to/game --dry-run
+./rpgrimoire scan
+./rpgrimoire list
+./rpgrimoire detect /path/to/game
+./rpgrimoire run /path/to/game --dry-run
 ```
 
 ## Handy commands
 
-Run `./rpgl list` for game names and ids.
+Run `./rpgrimoire list` for game names and ids.
 
 ```sh
-./rpgl run --last               # play the most recently played game again
-./rpgl backup-saves "Game"      # copy its save files to the data folder
-./rpgl log "Game"               # show the log of its last launch
+./rpgrimoire run --last               # play the most recently played game again
+./rpgrimoire backup-saves "Game"      # copy its save files to the data folder
+./rpgrimoire log "Game"               # show the log of its last launch
 ```
 
-`backup-saves` copies the standard saves (RPG Maker 2000 to MZ) to `~/.local/share/rpglaunch/save-backup-<id>-<date>-*/saves/` and only reads the originals. To restore one, copy it back by hand into the same subfolder of the game. It refuses linked saves, and it does not include saves redirected with `mkxp.appdata`, saves in a Wine prefix or custom save formats. `log` prints up to 200 lines (`--lines 0` for all); games running at the same time can mix their output.
+`backup-saves` copies the standard saves (RPG Maker 2000 to MZ) to `~/.local/share/rpgrimoire/save-backup-<id>-<date>-*/saves/` and only reads the originals. To restore one, copy it back by hand into the same subfolder of the game. It refuses linked saves, and it does not include saves redirected with `mkxp.appdata`, saves in a Wine prefix or custom save formats. `log` prints up to 200 lines (`--lines 0` for all); games running at the same time can mix their output.
 
 A game folder may be a symbolic link (for example to another disk). Links that point back to a folder above themselves or above the library are ignored.
 
@@ -69,11 +71,11 @@ Experimental tools are **off by default**. Back up saves first. With tools enabl
 
 ## Troubleshooting
 
-**"Couldn't play movie" after a cutscene (RPG Maker 2000/2003).** This yellow line can stay on screen for a few seconds after a video. It is printed by EasyRPG Player itself, which has no video decoder; RPGLaunch has already played the video with mpv or ffplay. It is not an error. If you did *not* see the video, run `./rpgl video status` and `./rpgl log "Game"`.
+**"Couldn't play movie" after a cutscene (RPG Maker 2000/2003).** This yellow line can stay on screen for a few seconds after a video. It is printed by EasyRPG Player itself, which has no video decoder; RPGrimoire has already played the video with mpv or ffplay. It is not an error. If you did *not* see the video, run `./rpgrimoire video status` and `./rpgrimoire log "Game"`.
 
-Run `./rpgl diagnose /path/to/game` for a project report or `./rpgl audio-check /path/to/game` for loose audio. Neither launches the game. Packed scripts limit offline inspection.
+Run `./rpgrimoire diagnose /path/to/game` for a project report or `./rpgrimoire audio-check /path/to/game` for loose audio. Neither launches the game. Packed scripts limit offline inspection.
 
-**Report a problem** in this repository's Issues with `./rpgl --version`, the engine, relevant lines from `~/.local/state/rpglaunch/rpglaunch.log` and, if possible, the game name. Include the runner and steps to reproduce. Redact private paths.
+**Report a problem** in this repository's Issues with `./rpgrimoire --version`, the engine, relevant lines from `~/.local/state/rpgrimoire/rpgrimoire.log` and, if possible, the game name. Include the runner and steps to reproduce. Redact private paths.
 
 ## Development and tests
 
@@ -88,4 +90,4 @@ See the [documentation index](docs/README.md) and [changelog](CHANGELOG.md).
 
 ## License
 
-[MIT](LICENSE). The bundled Jersey font has its own [Open Font License](rpglaunch/ui/lumen/Jersey-OFL.txt).
+[MIT](LICENSE). The bundled Jersey font has its own [Open Font License](src/rpgrimoire/ui/lumen/Jersey-OFL.txt).

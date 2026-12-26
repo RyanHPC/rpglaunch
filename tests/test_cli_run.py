@@ -1,3 +1,4 @@
+import tests  # noqa: F401  puts src/ on the path
 import io
 import tempfile
 from contextlib import redirect_stdout
@@ -6,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from rpglaunch import cli, library
+from rpgrimoire import cli, library
 
 
 class TestCmdRun(unittest.TestCase):

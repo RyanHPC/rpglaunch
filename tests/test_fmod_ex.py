@@ -1,3 +1,4 @@
+import tests  # noqa: F401  puts src/ on the path
 import shutil
 import subprocess
 import unittest
@@ -15,9 +16,9 @@ module Audio
   def self.bgm_pos; 12; end
   def self.bgs_pos; 3.5; end
 end
-ENV['RPGL_FMOD_FALLBACK'] = '1'
-ENV['RPGL_ZEUS'] = '0'
-load 'rpglaunch/vxace_compat.rb'
+ENV['RPGRIMOIRE_FMOD_FALLBACK'] = '1'
+ENV['RPGRIMOIRE_ZEUS'] = '0'
+load 'src/rpgrimoire/vxace_compat.rb'
 
 def sample
   pack = Array.new(152) { |i| [i, '', nil, ''] }
@@ -58,17 +59,17 @@ end
 
 def unchanged(pack)
   before = Marshal.dump(pack)
-  RPGLaunchCompat.inspect_pack(pack)
+  RPGrimoireCompat.inspect_pack(pack)
   raise 'partial removal' unless Marshal.dump(pack) == before
 end
 
 ['auto', '0,1,2'].each do |mode|
-  ENV['RPGL_LINKER'] = mode
+  ENV['RPGRIMOIRE_LINKER'] = mode
   pack = sample
   before = Marshal.dump(pack.drop(3))
-  RPGLaunchCompat.inspect_pack(pack)
+  RPGrimoireCompat.inspect_pack(pack)
   raise unless pack[0][3].empty? && pack[1][3].empty?
-  raise unless pack[2][3] == RPGLaunchCompat::FMOD_POSITIONS
+  raise unless pack[2][3] == RPGrimoireCompat::FMOD_POSITIONS
   raise unless before == Marshal.dump(pack.drop(3))
   eval(pack[2][3])
   raise unless FMod::bgm_position.eql?(12.0) && FMod.bgs_position.eql?(3.5)
@@ -76,7 +77,7 @@ end
   raise unless Audio.bgs_play('x', 80, 100, FMod::bgs_position) == 3.5
   pack = sample.take(3)
   pack << [3, '', nil, "x = 1 # FMod.bgs_position\n# FMod.bgm_position\n=begin\nFMod\n=end\n"]
-  RPGLaunchCompat.inspect_pack(pack)
+  RPGrimoireCompat.inspect_pack(pack)
   raise unless pack[2][3].empty?
   ['class Foo', 'class Scene_Test', 'class Game_System', 'module Other', 'DataManager',
    'rgss_main', '$scene = nil', 'require "x"', 'eval(x)', 'File.open(x)',
@@ -98,20 +99,20 @@ module Audio
 end
 raise unless FMod.bgm_position.eql?(0.0) && FMod.bgs_position.eql?(0.0)
 ['off', '0,1'].each do |mode|
-  ENV['RPGL_LINKER'] = mode
+  ENV['RPGRIMOIRE_LINKER'] = mode
   unchanged(sample)
 end
-ENV['RPGL_LINKER'] = 'auto'
+ENV['RPGRIMOIRE_LINKER'] = 'auto'
 pack = sample.take(2)
-RPGLaunchCompat.inspect_pack(pack)
+RPGrimoireCompat.inspect_pack(pack)
 raise unless pack.all? { |row| row[3].empty? }
 pack = sample.drop(2)
-RPGLaunchCompat.inspect_pack(pack)
-raise unless pack.first[3] == RPGLaunchCompat::FMOD_POSITIONS
+RPGrimoireCompat.inspect_pack(pack)
+raise unless pack.first[3] == RPGrimoireCompat::FMOD_POSITIONS
 pack = [[0, 'FMOD Ex Library', nil, sample[2][3].split('module Audio').first],
         [1, 'FMOD Ex Audio', nil, 'module Audio; def self.bgm_play; FMod.play; end; end']]
-RPGLaunchCompat.inspect_pack(pack)
+RPGrimoireCompat.inspect_pack(pack)
 raise unless pack.all? { |row| row[3].empty? }
-ENV['RPGL_FMOD_FALLBACK'] = '0'
+ENV['RPGRIMOIRE_FMOD_FALLBACK'] = '0'
 unchanged(sample)
 ''')

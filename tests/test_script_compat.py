@@ -1,3 +1,4 @@
+import tests  # noqa: F401  puts src/ on the path
 import os
 from pathlib import Path
 import shutil
@@ -9,7 +10,7 @@ from unittest.mock import patch
 import wave
 import zlib
 
-from rpglaunch import profiles, script_pack, trackers, runners
+from rpgrimoire import profiles, script_pack, trackers, runners
 
 
 def num(n):
@@ -109,11 +110,11 @@ $RGSS_SCRIPTS = pack(l,a)
 load ARGV.first
 raise unless $RGSS_SCRIPTS.map(&:last) == ['', '', 'game'] && Audio.bgm_play == :native
 mixed = pack(l,a+"\nclass Game_Map; end")
-RPGLaunchCompat.linker(mixed)
+RPGrimoireCompat.linker(mixed)
 raise unless mixed[0][3] == l
-ENV['RPGL_LINKER'] = '0,1'
+ENV['RPGRIMOIRE_LINKER'] = '0,1'
 other = pack(l,a.sub('32','16'))
-RPGLaunchCompat.linker(other)
+RPGrimoireCompat.linker(other)
 raise unless other[1][3].empty?
 raise unless Win32API.new('optional.dll','ping').Call == 7
 buf = ' '*8
@@ -126,5 +127,5 @@ rescue RuntimeError => e
  raise unless e.message.include?('readprocessmemory')
 end
 '''
-        env = dict(os.environ, RPGL_FMOD_FALLBACK='1', RPGL_LINKER='auto', RPGL_MOUSE='client', RPGL_RULES='optional!ping=7')
+        env = dict(os.environ, RPGRIMOIRE_FMOD_FALLBACK='1', RPGRIMOIRE_LINKER='auto', RPGRIMOIRE_MOUSE='client', RPGRIMOIRE_RULES='optional!ping=7')
         subprocess.run(['ruby','-e',script,str(Path(runners.__file__).with_name('vxace_compat.rb'))],env=env,check=True,timeout=10)

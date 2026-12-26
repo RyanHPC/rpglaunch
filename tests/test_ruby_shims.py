@@ -1,3 +1,4 @@
+import tests  # noqa: F401  puts src/ on the path
 import shutil
 import subprocess
 import unittest
@@ -12,8 +13,8 @@ class RubyShimTests(unittest.TestCase):
 module Audio
   def self.bgm_play(*args); end
 end
-ENV['RPGL_ZEUS'] = '0'
-preload = 'rpglaunch/vxace_compat.rb'
+ENV['RPGRIMOIRE_ZEUS'] = '0'
+preload = 'src/rpgrimoire/vxace_compat.rb'
 targets = [[Array, :choice], [Array, :nitems], [Hash, :index], [Object, :type],
            [File.singleton_class, :exists?], [Dir.singleton_class, :exists?]]
 ''' + body, capture_output=True, text=True, timeout=20)
@@ -37,7 +38,7 @@ end
 ''')
         hits = [line for line in lines if 'Ruby shim:' in line]
         self.assertFalse(any('Ruby shim:' in s for s in lines[:lines.index('loaded')]))
-        self.assertCountEqual(hits, ['[rpgl] Ruby shim: ' + name for name in
+        self.assertCountEqual(hits, ['[rpgrimoire] Ruby shim: ' + name for name in
                                     ('Array#choice', 'Array#nitems', 'Hash#index', 'Object#type',
                                      'File.exists?', 'Dir.exists?')])
 

@@ -1,6 +1,6 @@
 # Desktop and shortcuts
 
-The main window hosts `Library.qml` through PySide6 and keeps as little on screen as it can: the symbol, a magnifier and a menu button (`≡`); the library, led by one view button; and the selected game as a large cover with its title, Play, Favorite and `•••`. The library sits beside the selected game, or below it in portrait windows. The Jersey font ships with its [license](../rpglaunch/ui/lumen/Jersey-OFL.txt).
+The main window hosts `Library.qml` through PySide6 and keeps as little on screen as it can: the symbol, a magnifier and a menu button (`≡`); the library, led by one view button; and the selected game as a large cover with its title, Play, Favorite and `•••`. The library sits beside the selected game, or below it in portrait windows. The Jersey font ships with its [license](../src/rpgrimoire/ui/lumen/Jersey-OFL.txt).
 
 | To reach | Mouse | Keyboard |
 | --- | --- | --- |
@@ -15,11 +15,11 @@ The clock and the number of games are at the foot of the command menu. A status 
 
 ## Symbol
 
-The mark in the top left corner is an original drawing (an eye made of two cables), not artwork from any series. Its accessible name is “RPGLaunch”.
+The mark in the top left corner is an original drawing: a grimoire with a digital signal on its cover, a cable for a bookmark and a slice knocked out of place. It is not artwork from any series. Its accessible name is “RPGrimoire”. The same picture is the window icon and the icon of the [desktop entry](../assets/rpgrimoire.desktop); the source is [rpgrimoire.svg](../src/rpgrimoire/ui/assets/rpgrimoire.svg).
 
 ### Your own symbol
 
-Save a PNG as `~/.config/rpglaunch/symbol.png` (`$XDG_CONFIG_HOME/rpglaunch/symbol.png` if that variable is set), then restart RPGLaunch or save the settings. Delete the file to get the eye back. No picture is shipped for this.
+Save a PNG as `~/.config/rpgrimoire/symbol.png` (`$XDG_CONFIG_HOME/rpgrimoire/symbol.png` if that variable is set), then restart RPGrimoire or save the settings. Delete the file to get the grimoire back. No picture is shipped for this.
 
 The drawing is not redone and its colours are kept:
 
@@ -27,11 +27,11 @@ The drawing is not redone and its colours are kept:
 - Empty borders are trimmed, and the picture is reduced keeping its proportions. It is never enlarged.
 - Limits: PNG only, at most 8 MB, 4096 px per side and 16 million pixels, and no thinner than 8:1 after trimming.
 
-A file that breaks a limit or cannot be read is ignored: the eye stays and a startup warning says why. The interface is dark, so a very dark symbol will be hard to see.
+A file that breaks a limit or cannot be read is ignored: the grimoire stays and a startup warning says why. The interface is dark, so a very dark symbol will be hard to see.
 
 ### Glitch
 
-The eye or your picture breaks up continuously: red and blue drift apart, slices slip and scan lines roll, about nine frames a second from an endless sequence. It stops on the clean picture while the window is unfocused, while a game launched from the window is running, or with Reduce motion on. `symbol.py` builds the frames and `symbol_layer.py` paints them above the Qt Quick scene so the rest of the window is not rendered again (while a menu is open, the scene draws them so they sit under its veil).
+The grimoire or your picture breaks up continuously: red and blue drift apart, slices slip and scan lines roll, about nine frames a second from an endless sequence. It stops on the clean picture while the window is unfocused, while a game launched from the window is running, or with Reduce motion on. `symbol.py` builds the frames and `symbol_layer.py` paints them above the Qt Quick scene so the rest of the window is not rendered again (while a menu is open, the scene draws them so they sit under its veil).
 
 ## Covers
 
@@ -52,7 +52,7 @@ Add a library folder, scan it and filter by engine, favorites or recent play. So
 | Ctrl+D / F2 / Del | Favorite / rename / remove from library |
 | Ctrl+, / Ctrl+L / Ctrl+Q | Settings / log / quit |
 
-These are [launcher defaults](../rpglaunch/shortcuts.py), not in-game bindings. Search and menus can take priority over game actions.
+These are [launcher defaults](../src/rpgrimoire/shortcuts.py), not in-game bindings. Search and menus can take priority over game actions.
 
 Removal changes the library, not game files or saves. The default ignore policy prevents a removed game from returning on the next scan. Restore ignored entries before rescanning. A partial scan does not discard missing entries; check disconnected drives before cleaning them up.
 

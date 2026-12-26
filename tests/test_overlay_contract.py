@@ -1,5 +1,6 @@
+import tests  # noqa: F401  puts src/ on the path
 import unittest
-from rpglaunch import cheats, config, profiles
+from rpgrimoire import cheats, config, profiles
 
 
 class Contract(unittest.TestCase):

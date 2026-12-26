@@ -1,11 +1,12 @@
 """Qt Quick interaction smoke checks. Uses an in-memory library only."""
+import tests  # noqa: F401  puts src/ on the path
 import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from rpglaunch import config, library
+from rpgrimoire import config, library
 
 
 def focused(view, expression):
@@ -38,9 +39,9 @@ class QuickTests(unittest.TestCase):
     def setUpClass(cls):
         try:
             from PySide6.QtWidgets import QApplication
-            from rpglaunch.ui.lumen_window import LibraryWindow
+            from rpgrimoire.ui.lumen_window import LibraryWindow
             global lumen_art
-            from rpglaunch.ui import lumen_art
+            from rpgrimoire.ui import lumen_art
         except ImportError as exc:
             raise unittest.SkipTest(str(exc))
         cls.app = QApplication.instance() or QApplication([])
@@ -269,7 +270,7 @@ class QuickTests(unittest.TestCase):
         from PySide6.QtQuick import QQuickItem
         from PySide6.QtTest import QTest
         w = self.w
-        self.assertEqual(w.windowTitle(), 'RPGLaunch')
+        self.assertEqual(w.windowTitle(), 'RPGrimoire')
         mark = w.scene.findChild(QQuickItem, 'mark')
         tick = mark.findChild(QObject, 'markTick')
         w.scene.setProperty('focused', True)
@@ -292,7 +293,7 @@ class QuickTests(unittest.TestCase):
         self.assertFalse(tick.property('running'))
         self.assertEqual(mark.property('frame'), 0)
         # The pictures: transparent background, and the glitch really differs.
-        frames = [w.art.requestImage('mark/116x64/%d-c5a5ff' % n, None, None) for n in range(4)]
+        frames = [w.art.requestImage('mark/116x64/%d' % n, None, None) for n in range(4)]
         self.assertEqual(frames[0].pixelColor(0, 0).alpha(), 0)
         for frame in frames[1:]:
             self.assertNotEqual(frame, frames[0])
@@ -335,7 +336,7 @@ class QuickTests(unittest.TestCase):
         from PySide6.QtCore import QObject
         from PySide6.QtQuick import QQuickItem
         from PySide6.QtTest import QTest
-        from rpglaunch import launcher
+        from rpgrimoire import launcher
         w = self.w
         game = library.Game('p', '/missing', 'Sample', 'rmxp')
         w.games = [game]
@@ -401,10 +402,10 @@ class QuickTests(unittest.TestCase):
                     self.assertEqual(w.art.symbol is not None, used)
                     self.assertEqual(w.scene.property('symbolShape') > 0, used)
                     self.assertEqual(len(problems), name in ('corrupt', 'huge'))
-                    shown = w.art.requestImage('mark/%dx%d/0-c5a5ff' % (
+                    shown = w.art.requestImage('mark/%dx%d/0' % (
                         mark.width(), mark.height()), None, None)
-                    eye = lumen_art.mark(int(mark.width()), int(mark.height()), '#c5a5ff')[0]
-                    self.assertEqual(shown != eye, used)
+                    built_in = lumen_art.mark(int(mark.width()), int(mark.height()))[0]
+                    self.assertEqual(shown != built_in, used)
                     w.scene.setProperty('focused', True)
                     QTest.qWait(250)
                     self.assertGreater(mark.property('frame'), 0)
@@ -463,7 +464,7 @@ class QuickTests(unittest.TestCase):
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest
         from PySide6.QtQuickWidgets import QQuickWidget
-        from rpglaunch.ui.lumen_fields import Fields
+        from rpgrimoire.ui.lumen_fields import Fields
         def tab_to(view, name, done, limit=250):
             for _ in range(limit):
                 QTest.keyClick(view, Qt.Key_Tab)
@@ -502,8 +503,8 @@ class QuickTests(unittest.TestCase):
         import tempfile
         from pathlib import Path
         from PySide6.QtGui import QImage, QColor
-        from rpglaunch import covers
-        from rpglaunch.ui import lumen_art
+        from rpgrimoire import covers
+        from rpgrimoire.ui import lumen_art
         with tempfile.TemporaryDirectory() as tmp:
             cover, plain = Path(tmp, 'cover.png'), Path(tmp, 'plain.png')
             image = QImage(4, 2, QImage.Format_RGB32)
@@ -538,7 +539,7 @@ class QuickTests(unittest.TestCase):
         dialog.reject()
 
     def test_draft(self):
-        from rpglaunch.ui.lumen_fields import Fields
+        from rpgrimoire.ui.lumen_fields import Fields
         from PySide6.QtWidgets import QKeySequenceEdit
         w = self.w
         draft = Fields(w, section='shortcuts')

@@ -1,3 +1,4 @@
+import tests  # noqa: F401  puts src/ on the path
 import shutil
 import subprocess
 import unittest
@@ -16,7 +17,7 @@ module Graphics
   def self.width; 640; end
   def self.height; 480; end
 end
-load 'rpglaunch/vxace_compat.rb'
+load 'src/rpgrimoire/vxace_compat.rb'
 keyboard = Win32API.new('user32', 'GetKeyboardState')
 rect = Win32API.new('user32', 'GetClientRect')
 raise unless keyboard.call('') == 0 && rect.Call(1, nil) == 0

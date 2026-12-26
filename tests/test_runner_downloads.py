@@ -1,4 +1,5 @@
 """A cached runner archive that cannot be extracted must not be reused."""
+import tests  # noqa: F401  puts src/ on the path
 import io
 import os
 import tarfile
@@ -7,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from rpglaunch import config, provision
+from rpgrimoire import config, provision
 
 URL = 'https://dl.nwjs.io/v0.120.0/nwjs-v0.120.0-linux-x64.tar.gz'
 

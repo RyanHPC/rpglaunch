@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>RPGrimoire</title>
+  <!-- Outline: dark against light backgrounds, a lavender rim against dark ones. -->
+  <path fill="#2a1454" stroke="#2a1454" stroke-width="7" stroke-linejoin="round" d="M9 5H48V23H9Z M15 23H54V36H15Z M9 36H48V54H9Z"/>
+  <path fill="#c5a5ff" stroke="#c5a5ff" stroke-width="3.5" stroke-linejoin="round" d="M9 5H48V23H9Z M15 23H54V36H15Z M9 36H48V54H9Z"/>
+  <!-- The cover, its middle slice slipped sideways. -->
+  <path fill="#7b45e0" d="M9 5H48V23H9Z M15 23H54V36H15Z M9 36H48V47H9Z"/>
+  <path fill="#4a2596" d="M9 5h9v18H9Z M15 23h9v13h-9Z M9 36h9v11H9Z"/>
+  <!-- Metal corners of a grimoire. -->
+  <path fill="#e2d2ff" d="M37 5h11v11Z M37 47h11V36Z"/>
+  <!-- Pages. -->
+  <path fill="#f3eeff" d="M9 47h39v7H9Z"/>
+  <path fill="#9879c3" d="M13 50h35v1.5H13Z"/>
+  <!-- A digital signal across the cover. -->
+  <path fill="none" stroke="#ffffff" stroke-width="4" stroke-linejoin="miter" d="M23 34h6V23h8v13h6v-8h8"/>
+  <!-- Glitch fragments. -->
+  <path fill="#89f5d5" d="M57 23h5v4h-5Z M2 32h9v4H2Z"/>
+  <path fill="#ff5fc8" d="M51 16h8v4h-8Z M5 23h6v4H5Z"/>
+  <!-- A cable for a bookmark, ending in a plug. -->
+  <path fill="none" stroke="#2a1454" stroke-width="7" d="M36 49v5q0 5 5 5h9"/>
+  <path fill="none" stroke="#c5a5ff" stroke-width="3.5" d="M36 47v7q0 5 5 5h9"/>
+  <path fill="#c5a5ff" stroke="#2a1454" stroke-width="2" d="M49 54h10v9H49Z"/>
+</svg>

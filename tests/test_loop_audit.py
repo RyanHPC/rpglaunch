@@ -1,3 +1,4 @@
+import tests  # noqa: F401  puts src/ on the path
 import importlib.util
 import json
 import shutil
@@ -7,7 +8,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from rpglaunch.loop_audit import audit, expectations, inspect
+from rpgrimoire.loop_audit import audit, expectations, inspect
 
 
 class Audit(unittest.TestCase):

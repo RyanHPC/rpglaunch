@@ -1,5 +1,5 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
-const script=fs.readFileSync(require.resolve('../rpglaunch/speed.js'),'utf8');
+const script=fs.readFileSync(require.resolve('../src/rpgrimoire/speed.js'),'utf8');
 for(const version of ['MV','MZ']) {
     const h={}, nodes=[], calls=[];
     let flag=false, val=8;

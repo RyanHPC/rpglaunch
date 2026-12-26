@@ -1,9 +1,10 @@
+import tests  # noqa: F401  puts src/ on the path
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from rpglaunch import catalog, config, library
-from rpglaunch.ui.strings import translate
+from rpgrimoire import catalog, config, library
+from rpgrimoire.ui.strings import translate
 
 
 class LibraryPolicy(unittest.TestCase):
@@ -45,12 +46,12 @@ class LibraryPolicy(unittest.TestCase):
         self.assertEqual(cfg["future"], 5)
 
     def test_cancel(self):
-        with patch("rpglaunch.detect.detect") as detect:
+        with patch("rpgrimoire.detect.detect") as detect:
             self.assertFalse(library.scan_root(".", 4, 100, lambda folder: False))
             detect.assert_not_called()
 
     def test_profile(self):
-        from rpglaunch import profiles, runners
+        from rpgrimoire import profiles, runners
 
         cfg = config.validate(
             {
@@ -67,7 +68,7 @@ class LibraryPolicy(unittest.TestCase):
         self.assertEqual(cfg["soundfont"], "")
 
     def test_keys(self):
-        from rpglaunch.shortcuts import DEFAULTS, conflicts
+        from rpgrimoire.shortcuts import DEFAULTS, conflicts
 
         self.assertIsNone(conflicts(DEFAULTS))
         self.assertTrue(conflicts({**DEFAULTS, "Search": "Ctrl+k"}))
@@ -76,7 +77,7 @@ class LibraryPolicy(unittest.TestCase):
 
     def test_mkxp_lock_contention(self):
         import fcntl
-        from rpglaunch import launcher
+        from rpgrimoire import launcher
 
         with tempfile.TemporaryDirectory() as dest, patch.object(
             config, "STATE_DIR", Path(dest)

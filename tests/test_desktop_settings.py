@@ -1,14 +1,15 @@
+import tests  # noqa: F401  puts src/ on the path
 import unittest
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
-from rpglaunch import config
+from rpgrimoire import config
 
 
 class DesktopSettings(unittest.TestCase):
     def test_disk_hit(self):
         try:
-            from rpglaunch.ui import thumbs
+            from rpgrimoire.ui import thumbs
         except ImportError:
             self.skipTest('no Qt')
         with tempfile.TemporaryDirectory() as tmp, patch.object(config,'CACHE_DIR',Path(tmp)):
@@ -31,7 +32,7 @@ class DesktopSettings(unittest.TestCase):
         self.assertEqual(config.validate(new),new)
 
     def test_swap(self):
-        from rpglaunch import shortcuts
+        from rpgrimoire import shortcuts
         keys=shortcuts.DEFAULTS.copy()
         shortcuts.swap(keys,'Search','Commands')
         self.assertEqual(keys['Search'],'Ctrl+K')
@@ -47,10 +48,10 @@ class DesktopSettings(unittest.TestCase):
             self.skipTest('no Qt')
         from PySide6.QtTest import QTest
         from PySide6.QtCore import Qt
-        from rpglaunch.gui_qt import Window
-        from rpglaunch.ui.settings import Settings, GROUPS
+        from rpgrimoire.gui_qt import Window
+        from rpgrimoire.ui.settings import Settings, GROUPS
         app=QApplication.instance() or QApplication([])
-        with patch('rpglaunch.library.load_index',return_value=[]):
+        with patch('rpgrimoire.library.load_index',return_value=[]):
             w=Window(config.validate({}))
         s=Settings(w)
         s.nav.setCurrentRow(list(GROUPS).index('Shortcuts'))

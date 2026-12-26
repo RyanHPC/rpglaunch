@@ -1,3 +1,4 @@
+import tests  # noqa: F401  puts src/ on the path
 import shutil
 import subprocess
 import unittest
@@ -11,9 +12,9 @@ class StandaloneAudio(unittest.TestCase):
 module Audio
   def self.bgm_play(*); end
 end
-ENV['RPGL_FMOD_FALLBACK'] = '1'
-ENV['RPGL_ZEUS'] = '0'
-load 'rpglaunch/vxace_compat.rb'
+ENV['RPGRIMOIRE_FMOD_FALLBACK'] = '1'
+ENV['RPGRIMOIRE_ZEUS'] = '0'
+load 'src/rpgrimoire/vxace_compat.rb'
 lib = <<~SRC
   # module Other; end
   module FModEx
@@ -30,11 +31,11 @@ SRC
 wrapper = "module Audio\n def self.bgm_play(*a); FModEx.play(*a); end\nend\n"
 keep = "class Game_System\n def marker; 42; end\nend\nclass Quest; end\n"
 rows = ->(*ss) { ss.each_with_index.map { |s,i| [i, i.zero? ? 'FModEx Library' : 'Som', nil, s.dup] } }
-raise unless RPGLaunchCompat.mixed?(lib, true)
+raise unless RPGrimoireCompat.mixed?(lib, true)
 [rows.call(lib), rows.call(lib + wrapper + keep), rows.call(lib + keep, wrapper)].each do |pack|
   before = pack.map { |r| r[3].dup }
   pack[0][1] = 'XP Library' if pack.size > 1
-  RPGLaunchCompat.inspect_pack(pack)
+  RPGrimoireCompat.inspect_pack(pack)
   pack.each_with_index do |r,i|
     raise 'remaining DLL or wrapper' if r[3] =~ /LoadLibrary|bgm_play/
     raise 'class lost' if before[i].include?(keep) && !r[3].include?(keep)
@@ -43,12 +44,12 @@ raise unless RPGLaunchCompat.mixed?(lib, true)
 end
 [lib + "class Broken\n", lib + "FModEx.init(32)\n", lib.sub('System_Create','Other')].each do |src|
   pack = rows.call(src)
-  RPGLaunchCompat.inspect_pack(pack)
+  RPGrimoireCompat.inspect_pack(pack)
   raise unless pack.first[3] == src
 end
-ENV['RPGL_FMOD_FALLBACK'] = '0'
+ENV['RPGRIMOIRE_FMOD_FALLBACK'] = '0'
 pack = rows.call(lib)
-RPGLaunchCompat.inspect_pack(pack)
+RPGrimoireCompat.inspect_pack(pack)
 raise unless pack.first[3] == lib
 '''
         subprocess.run(['ruby', '-'], input=code, text=True, check=True,

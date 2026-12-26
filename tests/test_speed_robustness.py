@@ -1,6 +1,7 @@
 """Regression tests for the injected speed/cheat scripts (speed.rb, speed.js,
 native_windows.rb). They drive the real scripts with mocks of the RGSS and
 RPG Maker MV/MZ APIs: no game, mkxp-z or NW.js is involved."""
+import tests  # noqa: F401  puts src/ on the path
 import os
 import shutil
 import subprocess
@@ -13,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Mock RGSS runtime shared by the Ruby cases. Window classes are opt-in so the
 # generic (sprite drawn) fallback and the native window path can both be reached.
 PRELUDE = r'''
-ROOT = ENV.fetch('RPGL_ROOT')
+ROOT = ENV.fetch('RPGRIMOIRE_ROOT')
 def check(cond, msg); raise msg unless cond; end
 module Graphics
   def self.width; 544; end
@@ -101,8 +102,8 @@ if ENV['WINDOWS']
   end
 end
 # Scroll mode off: two quick taps on the same key would start auto-scroll.
-ENV['RPGL_SPEED'] = 'v1:F7:F8:4x:1:F6:F10:0:toolbar:2:0:pt-BR:off:100:0'
-require File.expand_path('rpglaunch/speed', ROOT)
+ENV['RPGRIMOIRE_SPEED'] = 'v1:F7:F8:4x:1:F6:F10:0:toolbar:2:0:pt-BR:off:100:0'
+require File.expand_path('src/rpgrimoire/speed', ROOT)
 def tap(*keys)
   keys.each do |key|
     $key = key
@@ -111,8 +112,8 @@ def tap(*keys)
     Graphics.update
   end
 end
-def disabled?; RPGLaunchSpeed.instance_variable_get(:@disabled); end
-def ivar(name); RPGLaunchSpeed.instance_variable_get(name); end
+def disabled?; RPGrimoireSpeed.instance_variable_get(:@disabled); end
+def ivar(name); RPGrimoireSpeed.instance_variable_get(name); end
 def texts; $paint.select { |p| p[0] == 't' }.map { |p| p[5] }; end
 '''
 
@@ -216,7 +217,7 @@ begin
 rescue RGSSReset
 end
 $key = nil
-check(!RPGLaunchSpeed.modal?, 'the toolbar is still modal after Reset')
+check(!RPGrimoireSpeed.modal?, 'the toolbar is still modal after Reset')
 Graphics.update   # must return instead of waiting for F6/Esc
 puts 'ok'
 '''
@@ -253,7 +254,7 @@ puts 'ok'
 
 NODE_HARNESS = r'''
 const fs = require('fs'), vm = require('vm'), assert = require('assert');
-const script = fs.readFileSync(process.env.RPGL_ROOT + '/rpglaunch/speed.js', 'utf8');
+const script = fs.readFileSync(process.env.RPGRIMOIRE_ROOT + '/src/rpgrimoire/speed.js', 'utf8');
 const h = {};
 function el() { return {children: [], style: {}, appendChild(n) { this.children.push(n); }}; }
 const document = {createElement: el, body: el()};
@@ -287,7 +288,7 @@ def run_ruby(source, **env):
         # Written as a file: Ruby reads it as UTF-8 whatever the locale is.
         path.write_text(PRELUDE + source, encoding='utf-8')
         return subprocess.run(['ruby', str(path)], cwd=ROOT, timeout=30, capture_output=True,
-                              env={**os.environ, 'RPGL_ROOT': str(ROOT), **env})
+                              env={**os.environ, 'RPGRIMOIRE_ROOT': str(ROOT), **env})
 
 
 @unittest.skipUnless(shutil.which('ruby'), 'requires ruby')
@@ -342,7 +343,7 @@ class RubyCases(unittest.TestCase):
 class NodeCases(unittest.TestCase):
     def test_text_variable_is_left_alone(self):
         done = subprocess.run(['node', '-e', NODE_HARNESS], cwd=ROOT, timeout=30, capture_output=True,
-                              env={**os.environ, 'RPGL_ROOT': str(ROOT)})
+                              env={**os.environ, 'RPGRIMOIRE_ROOT': str(ROOT)})
         self.assertEqual(done.returncode, 0, done.stderr.decode('utf-8', 'replace'))
 
 

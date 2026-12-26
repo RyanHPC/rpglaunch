@@ -50,8 +50,8 @@ if ENV['RGSS'] == '1'
     def gain_item(id,n); self.item = [id,n]; end
   end
 end
-ENV['RPGL_SPEED'] = 'v1:F7:F8:4x:1:F6:F10:0:toolbar:2:0:pt-BR'
-require_relative '../rpglaunch/speed'
+ENV['RPGRIMOIRE_SPEED'] = 'v1:F7:F8:4x:1:F6:F10:0:toolbar:2:0:pt-BR'
+require_relative '../src/rpgrimoire/speed'
 def tap(*keys)
   keys.each do |key|
     $key = key
@@ -60,7 +60,7 @@ def tap(*keys)
     Graphics.update
   end
 end
-nav = RPGLaunchNav
+nav = RPGrimoireNav
 raise unless nav.interval(2) < nav.interval(0)
 raise unless %i[RIGHT LEFT UP DOWN].map { |k| nav.quantity(12,k,99) } == [13,11,22,2]
 raise unless nav.quantity(11,:UP,17) == 17 && nav.quantity(1,:DOWN,99) == 1
@@ -70,8 +70,8 @@ r.poll(:DOWN,true,0,true); r.poll(:DOWN,true,0.2,true)
 raise unless r.poll(nil,false,0.4,true) == :DOWN
 r.poll(:X,true,0.5,true); raise if r.auto
 tap(nil); raise if $paint
-tap(:F10); raise unless RPGLaunchSpeed.uses_key?(:F6)
-puts JSON.generate(RPGLaunchSpeed::MAIN) if ENV['CAPTURE']
+tap(:F10); raise unless RPGrimoireSpeed.uses_key?(:F6)
+puts JSON.generate(RPGrimoireSpeed::MAIN) if ENV['CAPTURE']
 tap(:RETURN,:RETURN); raise unless hero.level == 13
 tap(:RETURN,:F10,:DOWN,:RETURN,:DOWN,:RETURN); raise unless $game_party.gold == 2250
 tap(:RETURN,:F10,:DOWN,:RETURN,:ESCAPE,:DOWN,:RETURN,:END,:RETURN,:UP,:UP,:RETURN)

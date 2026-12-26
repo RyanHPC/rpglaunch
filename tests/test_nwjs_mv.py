@@ -1,3 +1,4 @@
+import tests  # noqa: F401  puts src/ on the path
 import os
 import sys
 import tempfile
@@ -5,8 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from rpglaunch import config, runners  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from rpgrimoire import config, runners  # noqa: E402
 
 
 class TestPlanNwjsMv(unittest.TestCase):

@@ -1,3 +1,4 @@
+import tests  # noqa: F401  puts src/ on the path
 import contextlib
 import io
 import json
@@ -9,7 +10,7 @@ import wave
 from pathlib import Path
 from unittest.mock import patch
 
-from rpglaunch import audio, cli, config, detect, launcher, library, runners
+from rpgrimoire import audio, cli, config, detect, launcher, library, runners
 
 RUBY = Path(runners.__file__).parent
 
@@ -41,7 +42,7 @@ class NativeAudio(unittest.TestCase):
             conf = json.loads((self.base / 'mkxp.json').read_text())
             self.assertEqual(conf['rgssVersion'], version)
             self.assertTrue(conf['preloadScript'][0].endswith('vxace_compat.rb'))
-            self.assertEqual(plan.env['RPGL_FMOD_FALLBACK'], '1')
+            self.assertEqual(plan.env['RPGRIMOIRE_FMOD_FALLBACK'], '1')
         self.cfg['mkxp']['legacy_rgss'] = False
         self.assertFalse(runners.compat('rmxp', self.cfg['mkxp']))
         self.assertTrue(runners.compat('rmvxace', self.cfg['mkxp']))
@@ -104,7 +105,7 @@ class NativeAudio(unittest.TestCase):
 
     def test_supervised_session(self):
         self.sound.touch()
-        wav = self.base / 'rpgl_test.wav'
+        wav = self.base / 'rpgrimoire_test.wav'
         wav.touch()
         game = library.Game('id', str(self.root), 'XP', 'rmxp')
         original = self.base / 'mkxp.json'
@@ -113,7 +114,7 @@ class NativeAudio(unittest.TestCase):
 
         def started(argv, cwd, env, **kwargs):
             from unittest.mock import Mock
-            mapping = Path(env['RPGL_AUDIO_MAP'])
+            mapping = Path(env['RPGRIMOIRE_AUDIO_MAP'])
             sessions.append(mapping.parent)
             self.assertTrue(mapping.is_file())
             self.assertEqual(json.loads(original.read_text())['RTP'][0], str(mapping.parent))
@@ -162,7 +163,7 @@ class NativeAudio(unittest.TestCase):
     @unittest.skipUnless(shutil.which('ruby'), 'requires ruby')
     def test_ruby_audio(self):
         self.sound.touch()
-        wav = self.base / 'rpgl_test.wav'
+        wav = self.base / 'rpgrimoire_test.wav'
         wav.touch()
         with patch.object(audio, 'probe', return_value='adpcm_ms'), patch.object(audio, 'convert', return_value=wav):
             cfg = {**self.cfg, **self.scan()}
@@ -175,8 +176,8 @@ module Audio
   def self.se_play(*args); args; end
 end
 load ARGV.first
-raise unless Audio.se_play('Audio\\SE\\bow2', 75, 100) == ['rpgl_test.wav', 75, 100]
-raise unless Audio.se_play('Audio/SE/Bow2.wav') == ['rpgl_test.wav']
+raise unless Audio.se_play('Audio\\SE\\bow2', 75, 100) == ['rpgrimoire_test.wav', 75, 100]
+raise unless Audio.se_play('Audio/SE/Bow2.wav') == ['rpgrimoire_test.wav']
 raise unless Audio.se_play('Other') == ['Other']
 ''', conf['preloadScript'][0]], env=plan.env, check=True, capture_output=True)
 
@@ -195,7 +196,7 @@ module Input
 end
 $RGSS_SCRIPTS = [[0,'Main',nil,'unchanged']]
 load ARGV.first
-eval(RPGLaunchCompat::FULLSCREEN)
+eval(RPGrimoireCompat::FULLSCREEN)
 Graphics.update
 raise unless Graphics.fullscreen
 raise unless Win32API.new('kernel32.dll','GetTickCount').Call.is_a?(Integer)

@@ -2,6 +2,7 @@
 
 Every test here failed on the code before the matching fix.
 """
+import tests  # noqa: F401  puts src/ on the path
 import errno
 import io
 import os
@@ -14,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from rpglaunch import asset_names, audio, cli, config, easy_backend, launcher, library, runners
+from rpgrimoire import asset_names, audio, cli, config, easy_backend, launcher, library, runners
 
 RUBY_DIR = Path(runners.__file__).parent
 
@@ -33,7 +34,7 @@ class Base(unittest.TestCase):
         cache = patch.object(config, 'CACHE_DIR', self.base / 'cache')
         cache.start()
         self.addCleanup(cache.stop)
-        self.wav = self.base / 'rpgl_fake.wav'
+        self.wav = self.base / 'rpgrimoire_fake.wav'
         self.wav.write_bytes(b'RIFF' + bytes(60))
 
     def put(self, rel, data=b'x'):
@@ -136,7 +137,7 @@ class Leftovers(Base):
         self.assertTrue(new.exists())
 
     def test_sweep_keeps_converted_files_and_codec_records(self):
-        keep = [self.cache / 'audio/v1/rpgl_abc.wav', self.cache / 'audio/v1/abc.codec']
+        keep = [self.cache / 'audio/v1/rpgrimoire_abc.wav', self.cache / 'audio/v1/abc.codec']
         for item in keep:
             item.write_bytes(b'x' * 100)
             self.age(item, 10 ** 7)
@@ -298,7 +299,7 @@ class RubyShim(Base):
     def test_invalid_encoding_name_is_passed_through(self):
         # tr/sub raise ArgumentError for bytes that are invalid in the encoding.
         mapping = self.base / 'map.tsv'
-        mapping.write_text('Audio/SE/ok.wav\trpgl_ok.wav\nAudio/SE/ok\trpgl_ok.wav\n', encoding='utf8')
+        mapping.write_text('Audio/SE/ok.wav\trpgrimoire_ok.wav\nAudio/SE/ok\trpgrimoire_ok.wav\n', encoding='utf8')
         script = r'''
 $calls = []
 module Audio
@@ -310,10 +311,10 @@ Audio.se_play(bad, 100)
 Audio.se_play('Audio\\SE\\OK', 100)
 Audio.se_play('./audio/se/ok.WAV', 100)
 Audio.se_play('Audio/SE/other', 100)
-abort($calls.inspect) unless $calls == [bad, 'rpgl_ok.wav', 'rpgl_ok.wav', 'Audio/SE/other']
+abort($calls.inspect) unless $calls == [bad, 'rpgrimoire_ok.wav', 'rpgrimoire_ok.wav', 'Audio/SE/other']
 '''
         result = subprocess.run(['ruby', '-e', script, str(RUBY_DIR / 'audio_map.rb')],
-                                env={**os.environ, 'RPGL_AUDIO_MAP': str(mapping)},
+                                env={**os.environ, 'RPGRIMOIRE_AUDIO_MAP': str(mapping)},
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 

@@ -3,6 +3,7 @@
 Everything runs against fakes: shell/Python scripts stand in for the EasyRPG
 Player, mpv and downloads. No real game, FFmpeg or network is used.
 """
+import tests  # noqa: F401  puts src/ on the path
 import contextlib
 import hashlib
 import io
@@ -21,7 +22,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from rpglaunch import cli, config, easy_backend, launcher, library, provision, video
+from rpgrimoire import cli, config, easy_backend, launcher, library, provision, video
 
 from tests.fixtures import rm2k3
 

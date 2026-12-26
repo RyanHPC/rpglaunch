@@ -2,16 +2,16 @@
 
 ## Offline checks
 
-Start with `./rpgl diagnose /path/to/game`. Inspect the `Scripts` path in `Game.ini` and compare case and extracted names. Use `--show 0` for a numbered section. The restricted [Marshal reader](../rpglaunch/script_pack.py) accepts loose `Scripts.rxdata`, `Scripts.rvdata` or `Scripts.rvdata2`, not encrypted `.rgssad`, `.rgss2a` or `.rgss3a` archives. A partial report does not mean a game cannot start.
+Start with `./rpgrimoire diagnose /path/to/game`. Inspect the `Scripts` path in `Game.ini` and compare case and extracted names. Use `--show 0` for a numbered section. The restricted [Marshal reader](../src/rpgrimoire/script_pack.py) accepts loose `Scripts.rxdata`, `Scripts.rvdata` or `Scripts.rvdata2`, not encrypted `.rgssad`, `.rgss2a` or `.rgss3a` archives. A partial report does not mean a game cannot start.
 
-- `python3 -m rpglaunch.ruby_scan /path/to/Scripts.rxdata` uses local Ruby, JSON and Ripper. `--rgss-only` narrows the inventory. `--ruby` selects a host executable. `MISSING` describes the host before preload; `POSSIBLE` requires receiver confirmation. `WARNING` calls for semantic review. `PARTIAL` means parsing or decoding was incomplete.
-- `python3 -m rpglaunch.win_preflight /path/to/Scripts.rxdata` simulates the default profile with Ruby's syntax tree. It reports literal Win32 calls and distinguishes replaced, accepted, conditional, dynamic and rejected calls. Exit 2 signals incomplete or unresolved inspection. The game scripts are not executed.
+- `python3 -m rpgrimoire.ruby_scan /path/to/Scripts.rxdata` uses local Ruby, JSON and Ripper. `--rgss-only` narrows the inventory. `--ruby` selects a host executable. `MISSING` describes the host before preload; `POSSIBLE` requires receiver confirmation. `WARNING` calls for semantic review. `PARTIAL` means parsing or decoding was incomplete.
+- `python3 -m rpgrimoire.win_preflight /path/to/Scripts.rxdata` simulates the default profile with Ruby's syntax tree. It reports literal Win32 calls and distinguishes replaced, accepted, conditional, dynamic and rejected calls. Exit 2 signals incomplete or unresolved inspection. The game scripts are not executed.
 
-The host Ruby version is not necessarily the one embedded in mkxp-z. Check `[rpgl] runtime:` in the launch log. Game scripts can be available to the in-memory preload even when offline tools cannot see them.
+The host Ruby version is not necessarily the one embedded in mkxp-z. Check `[rpgrimoire] runtime:` in the launch log. Game scripts can be available to the in-memory preload even when offline tools cannot see them.
 
 ## Runtime policy
 
-`mkxp.win32_compat` enables the [preload](../rpglaunch/vxace_compat.rb) for VX Ace. XP and VX also require `mkxp.legacy_rgss`. Both flags default to true. Compatibility changes are in memory, not edits to game scripts.
+`mkxp.win32_compat` enables the [preload](../src/rpgrimoire/vxace_compat.rb) for VX Ace. XP and VX also require `mkxp.legacy_rgss`. Both flags default to true. Compatibility changes are in memory, not edits to game scripts.
 
 Missing legacy methods can be supplied by shims: `Array#nitems` counts non-nil entries, `Array#choice` samples an item, `Hash#index` looks up a key by value, `Object#type` returns the class and `File.exists?` / `Dir.exists?` delegate to current methods. Check byte indexing, character literals and custom input extensions separately. A syntax scan cannot prove equivalent semantics.
 

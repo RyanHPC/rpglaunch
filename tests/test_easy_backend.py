@@ -1,3 +1,4 @@
+import tests  # noqa: F401  puts src/ on the path
 import contextlib
 import io
 import os
@@ -7,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from rpglaunch import config, easy_backend as easy, launcher, library, provision, runners
+from rpgrimoire import config, easy_backend as easy, launcher, library, provision, runners
 
 
 class EasyBackendTests(unittest.TestCase):

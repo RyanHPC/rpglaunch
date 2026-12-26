@@ -1,3 +1,4 @@
+import tests  # noqa: F401  puts src/ on the path
 import shutil
 import subprocess
 import unittest
@@ -11,9 +12,9 @@ class LoopTable(unittest.TestCase):
 module Audio
   def self.bgm_play(*args); args; end
 end
-ENV['RPGL_FMOD_FALLBACK'] = '1'
-ENV['RPGL_LINKER'] = 'auto'
-load 'rpglaunch/vxace_compat.rb'
+ENV['RPGRIMOIRE_FMOD_FALLBACK'] = '1'
+ENV['RPGRIMOIRE_LINKER'] = 'auto'
+load 'src/rpgrimoire/vxace_compat.rb'
 def pack
   [[0, 'RGSS Linker', nil, <<~'LINK'], [1, 'Audio (Fmodex)', nil, <<~'AUDIO']]
     Win32API.new('RGSS Linker.dll','RGSSLinker_Initialize')
@@ -44,7 +45,7 @@ end
         log = self.run_ruby('''
 2.times do
   rows = pack
-  RPGLaunchCompat.inspect_pack(rows)
+  RPGrimoireCompat.inspect_pack(rows)
   raise unless rows.all? { |row| row[3].empty? }
 end
 raise unless Audio.bgm_play('song',80,100,3.5) == ['song',80,100,3.5]
@@ -59,10 +60,10 @@ raise unless Audio.bgm_play('song',80,100,3.5) == ['song',80,100,3.5]
         log = self.run_ruby('''
 rows = pack
 rows.last[3] << "class Game_Player; end"
-RPGLaunchCompat.inspect_pack(rows)
+RPGrimoireCompat.inspect_pack(rows)
 raise if rows.last[3].empty?
-ENV['RPGL_LINKER'] = 'off'
-RPGLaunchCompat.inspect_pack(pack)
+ENV['RPGRIMOIRE_LINKER'] = 'off'
+RPGrimoireCompat.inspect_pack(pack)
 ''')
         self.assertNotIn('LOOP_TABLE', log)
 
@@ -75,7 +76,7 @@ module Audio
   def self.bgm_play; FMod; end
 end
 SRC
-RPGLaunchCompat.inspect_pack(rows)
+RPGrimoireCompat.inspect_pack(rows)
 raise unless rows.last[3].empty?
 ''')
         self.assertIn('unrecognized expression', log)

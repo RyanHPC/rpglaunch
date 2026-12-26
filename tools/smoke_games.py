@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real-game RPGLaunch smoke tests.
+"""Real-game RPGrimoire smoke tests.
 
 Does not prove image, sound, controls, or gameplay.
 Checks detection, launch plan, startup, survival for a few seconds,
@@ -19,9 +19,9 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-RPGL = ROOT / "rpgl"
+RPGRIMOIRE = ROOT / "rpgrimoire"
 HOME = Path.home()
-STATE_LOG = HOME / ".local/state/rpglaunch/rpglaunch.log"
+STATE_LOG = HOME / ".local/state/rpgrimoire/rpgrimoire.log"
 
 CASES = [
     {
@@ -251,13 +251,13 @@ def smoke(case, seconds, output_dir):
         return "\n".join(report) + "\n"
 
     detect_code, detect_out = run_capture(
-        [RPGL, "detect", game], timeout=20
+        [RPGRIMOIRE, "detect", game], timeout=20
     )
     report.append(f"\n--- DETECT, code {detect_code} ---")
     report.append(detect_out.rstrip())
 
     dry_code, dry_out = run_capture(
-        [RPGL, "run", game, "--runner", runner, "--dry-run"],
+        [RPGRIMOIRE, "run", game, "--runner", runner, "--dry-run"],
         timeout=20,
     )
     report.append(f"\n--- DRY-RUN, code {dry_code} ---")
@@ -267,7 +267,7 @@ def smoke(case, seconds, output_dir):
     log_offset = STATE_LOG.stat().st_size if STATE_LOG.exists() else 0
 
     command = [
-        str(RPGL), "run", str(game), "--runner", runner
+        str(RPGRIMOIRE), "run", str(game), "--runner", runner
     ]
     raw_log = output_dir / f"{name}.terminal.log"
 
@@ -367,7 +367,7 @@ def smoke(case, seconds, output_dir):
     report.append("\n--- TERMINAL OUTPUT ---")
     report.append(terminal_text.rstrip() or "(empty)")
 
-    report.append("\n--- NEW RPGLaunch LOG LINES ---")
+    report.append("\n--- NEW RPGrimoire LOG LINES ---")
     report.append(log_delta(log_offset).rstrip() or "(none)")
 
     report.append("\n--- VIDEO INTEGRITY ---")
@@ -379,7 +379,7 @@ def smoke(case, seconds, output_dir):
     else:
         report.append("OK: no video was changed")
 
-    backup = game / ".rpgl/movies-original"
+    backup = game / ".rpgrimoire/movies-original"
     if backup.is_dir():
         files = [p for p in backup.rglob("*") if p.is_file()]
         report.append(f"Video backup: {len(files)} file(s)")
@@ -414,12 +414,12 @@ def main():
     args = parser.parse_args()
 
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    output_dir = Path("/tmp") / f"rpglaunch-smoke-{stamp}"
+    output_dir = Path("/tmp") / f"rpgrimoire-smoke-{stamp}"
     output_dir.mkdir(parents=True)
 
     report_path = output_dir / "report.txt"
     sections = [
-        "RPGLaunch - automatic smoke test report",
+        "RPGrimoire - automatic smoke test report",
         f"Local date: {datetime.now().isoformat(timespec='seconds')}",
         f"Project: {ROOT}",
         f"Python: {sys.version.splitlines()[0]}",
@@ -437,7 +437,7 @@ def main():
         "",
     ]
 
-    doctor_code, doctor_out = run_capture([RPGL, "doctor"], timeout=30)
+    doctor_code, doctor_out = run_capture([RPGRIMOIRE, "doctor"], timeout=30)
     sections.extend([
         f"DOCTOR, code {doctor_code}",
         doctor_out.rstrip(),

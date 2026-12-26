@@ -1,10 +1,11 @@
+import tests  # noqa: F401  puts src/ on the path
 import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from rpglaunch import asset_names, audio, config, library, launcher, runners
+from rpgrimoire import asset_names, audio, config, library, launcher, runners
 
 
 class Assets(unittest.TestCase):
@@ -97,7 +98,7 @@ class Assets(unittest.TestCase):
     def test_checks_report_alias_without_launch(self):
         from contextlib import redirect_stdout
         from io import StringIO
-        from rpglaunch import cli
+        from rpgrimoire import cli
         from tests import fixtures
         fixtures.rm2k(self.game)
         for command in ('diagnose', 'audio-check'):
@@ -112,12 +113,12 @@ class Assets(unittest.TestCase):
             self.assertEqual(list(self.folder.iterdir()), [self.src])
 
     def test_restore_disabled(self):
-        from rpglaunch import cli
+        from rpgrimoire import cli
         with patch('sys.stderr'):
             self.assertEqual(cli.cmd_movies(Mock(path=self.game, restore=True), {}), 2)
 
     def test_undo_parser(self):
-        from rpglaunch import cli
+        from rpgrimoire import cli
         with patch.object(cli.casefix, 'undo', return_value=0) as undo, \
                 patch('builtins.print'), patch.object(config, 'load', return_value={}):
             self.assertEqual(cli.main(['casefix', str(self.game), '--undo']), 0)

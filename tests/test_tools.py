@@ -1,9 +1,10 @@
+import tests  # noqa: F401  puts src/ on the path
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import unittest
-from rpglaunch import cheats, config, profiles
+from rpgrimoire import cheats, config, profiles
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -58,8 +59,8 @@ Graphics.renders = Graphics.frame_count = 0
 Graphics.frame_rate = base = ARGV[0].to_i
 rate = ARGV[1].to_i
 $keys = rate == 1 ? [] : [:F8]
-ENV['RPGL_SPEED'] = "v1:F7:F8:#{[2,rate].max}x:1"
-require_relative 'rpglaunch/speed'
+ENV['RPGRIMOIRE_SPEED'] = "v1:F7:F8:#{[2,rate].max}x:1"
+require_relative 'src/rpgrimoire/speed'
 (base*rate).times { Graphics.update }
 raise unless Graphics.renders == base && Graphics.frame_count == base*rate && Graphics.frame_rate == base
 [:F10,nil,:DOWN,nil,:RETURN,nil,:DOWN,nil,:RETURN,nil,:F6].each { |k| $keys = [k]; Graphics.update }
@@ -73,7 +74,7 @@ raise unless $game_player.through
 
     @unittest.skipUnless(shutil.which('node'), 'requires node')
     def test_nw_recovery(self):
-        js = (ROOT / 'rpglaunch/speed.js').read_text()
+        js = (ROOT / 'src/rpgrimoire/speed.js').read_text()
         subprocess.run(['node','-e', '''
 let count=0, h={};
 const window={Input:{},addEventListener(k,f){h[k]=f},SceneManager:{

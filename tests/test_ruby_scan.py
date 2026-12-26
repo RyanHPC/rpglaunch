@@ -1,11 +1,12 @@
+import tests  # noqa: F401  puts src/ on the path
 import shutil
 import tempfile
 import unittest
 import zlib
 from pathlib import Path
 
-from rpglaunch.ruby_scan import scan
-from rpglaunch.script_pack import sections
+from rpgrimoire.ruby_scan import scan
+from rpgrimoire.script_pack import sections
 
 
 @unittest.skipUnless(shutil.which('ruby'), 'requires ruby')

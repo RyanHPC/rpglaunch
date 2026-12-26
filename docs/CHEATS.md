@@ -34,4 +34,4 @@ The volume entry changes music and sound effects together, in steps of 10, for t
 - **mkxp-z:** Ruby preload, sprite toolbar and game-window adapters. Optional `integer_scaling` can leave borders. Custom scripts may replace the expected window classes.
 - **NW.js:** temporary package and SVG toolbar on standard MV/MZ projects. Custom plugins can intercept keys. Both implementations may fall back to simpler windows; glyphs and layout are not guaranteed.
 - **EasyRPG:** no injected toolbar or inventory editor. Properties shows a reference guide. Check Player controls for F/G speed, F1 settings and F9 debug in TestPlay where supported.
-- **Wine:** no injected tools. Look for `[rpgl-speed]` in supported runtime logs when diagnosing activation. Stub tests do not certify every game's windows or timing.
+- **Wine:** no injected tools. Look for `[rpgrimoire-speed]` in supported runtime logs when diagnosing activation. Stub tests do not certify every game's windows or timing.

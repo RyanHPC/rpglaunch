@@ -5,6 +5,7 @@ docstring of each class names the symptom that was reproduced. No real game,
 runner or network host is used: runners are shell scripts and the only
 server is a loopback socket.
 """
+import tests  # noqa: F401  puts src/ on the path
 import http.client
 import http.server
 import io
@@ -21,13 +22,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from rpglaunch import (cli, config, detect, easy_backend, launcher, library,
+from rpgrimoire import (cli, config, detect, easy_backend, launcher, library,
                        provision, runners, video)
 from tests import fixtures as fx
 
 
 class Sandbox(unittest.TestCase):
-    """Redirect every RPGLaunch directory into a temporary folder."""
+    """Redirect every RPGrimoire directory into a temporary folder."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -42,7 +43,7 @@ class Sandbox(unittest.TestCase):
             'WINEPREFIX': data / 'wineprefix',
             'CONFIG_FILE': conf / 'config.json',
             'LIBRARY_FILE': data / 'library.json',
-            'LOG_FILE': state / 'rpglaunch.log',
+            'LOG_FILE': state / 'rpgrimoire.log',
         }
         for name, value in values.items():
             patcher = patch.object(config, name, value)
@@ -225,7 +226,7 @@ class FontConfigCache(Sandbox):
 
 class WinePrefix(Sandbox):
     """An empty "prefix" resolved to the current directory, so Wine created
-    its prefix wherever RPGLaunch had been started."""
+    its prefix wherever RPGrimoire had been started."""
 
     def plan(self, wine_cfg):
         game = self.tmp / 'g'
@@ -280,19 +281,19 @@ class EncodingSetting(Sandbox):
 
 
 class OverrideFileBom(Sandbox):
-    """.rpglengine saved by a Windows editor starts with a BOM; the engine
+    """.rpgrimoireengine saved by a Windows editor starts with a BOM; the engine
     name was then unrecognised and the forced engine was silently ignored."""
 
     def test_bom_is_ignored(self):
         game = self.tmp / 'g'
         game.mkdir()
-        (game / '.rpglengine').write_bytes(b'\xef\xbb\xbfmz\r\n')
+        (game / '.rpgrimoireengine').write_bytes(b'\xef\xbb\xbfmz\r\n')
         self.assertEqual(detect.detect(game).engine, detect.RMMZ)
 
     def test_plain_file_still_works(self):
         game = self.tmp / 'g'
         game.mkdir()
-        (game / '.rpglengine').write_text('2003\n')
+        (game / '.rpgrimoireengine').write_text('2003\n')
         self.assertEqual(detect.detect(game).engine, detect.RM2K3)
 
 
@@ -343,7 +344,7 @@ class ShiftJisMovieNames(Sandbox):
 
 
 class ConcurrentRuns(Sandbox):
-    """Two `rpgl run` processes each saved the index they loaded at start,
+    """Two `rpgrimoire run` processes each saved the index they loaded at start,
     so whichever ended last erased the other game's play count and time."""
 
     def entry(self, name):
@@ -358,7 +359,7 @@ class ConcurrentRuns(Sandbox):
 
         def fake_run(game, cfg, wait):
             if game.name == 'Two':
-                # Another `rpgl run` finishes meanwhile and records game One.
+                # Another `rpgrimoire run` finishes meanwhile and records game One.
                 other = {g.name: g for g in library.load_index()}
                 other['One'].play_count, other['One'].last_played = 1, 111.0
                 library.save_index(list(other.values()))
@@ -468,13 +469,13 @@ class MkxpNonUtf8Path(Sandbox):
 
 
 class NwOverlayCleanup(Sandbox):
-    """Each launch with the speed tool created a rpgl-speed-* folder in the
+    """Each launch with the speed tool created a rpgrimoire-speed-* folder in the
     cache and never removed it."""
 
     def test_overlay_is_removed_after_the_game_exits(self):
         record = self.tmp / 'record.txt'
         fake = self.script('nw', 'for last; do :; done\n'
-                                 'test -f "$last/rpgl-speed.js" && echo overlay >> "$RECORD"\n'
+                                 'test -f "$last/rpgrimoire-speed.js" && echo overlay >> "$RECORD"\n'
                                  'exit 0\n')
         game = self.tmp / 'games' / 'MZ Game'
         fx.rmmz(game)
@@ -488,13 +489,13 @@ class NwOverlayCleanup(Sandbox):
             code = launcher.run(entry, cfg)
         self.assertEqual(code, 0)
         self.assertEqual(record.read_text().split(), ['overlay'], 'the game never saw the overlay')
-        self.assertEqual(list(config.CACHE_DIR.glob('rpgl-speed-*')), [])
+        self.assertEqual(list(config.CACHE_DIR.glob('rpgrimoire-speed-*')), [])
         self.assertTrue((game / 'index.html').is_file())
 
 
 @unittest.skipIf(os.geteuid() == 0, 'root ignores directory permissions')
 class ReadOnlyMkxpFolder(Sandbox):
-    """mkxp-z installed in a folder RPGLaunch cannot write failed at launch
+    """mkxp-z installed in a folder RPGrimoire cannot write failed at launch
     ("Permission denied") instead of falling back to the next runner."""
 
     def test_falls_back_to_wine_and_says_why(self):

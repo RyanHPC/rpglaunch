@@ -1,3 +1,4 @@
+import tests  # noqa: F401  puts src/ on the path
 import shutil
 import subprocess
 import unittest
@@ -14,9 +15,9 @@ class FModFileRead(unittest.TestCase):
 module Audio
   def self.bgm_play(*); end
 end
-ENV['RPGL_FMOD_FALLBACK'] = '1'
-ENV['RPGL_ZEUS'] = '0'
-load 'rpglaunch/vxace_compat.rb'
+ENV['RPGRIMOIRE_FMOD_FALLBACK'] = '1'
+ENV['RPGRIMOIRE_ZEUS'] = '0'
+load 'src/rpgrimoire/vxace_compat.rb'
 def lib(read)
   <<~SRC
     # Extensions to Game_System and Scene_Battle remember the position
@@ -64,9 +65,9 @@ end
         log = self.run_ruby(r'''
 p1 = pack('File.open("Audio/BGM/Looptimes.txt", "r")')
 before = p1.drop(1).map { |r| r[3].dup }
-RPGLaunchCompat.inspect_pack(p1)
+RPGrimoireCompat.inspect_pack(p1)
 raise 'library kept' if p1[0][3] =~ /LoadLibrary|bgm_play/
-raise 'positions shim missing' unless p1[0][3] == RPGLaunchCompat::FMOD_POSITIONS
+raise 'positions shim missing' unless p1[0][3] == RPGrimoireCompat::FMOD_POSITIONS
 raise 'consumers changed' unless p1.drop(1).map { |r| r[3] } == before
 ''')
         self.assertIn('FMOD -> RGSS Audio', log)
@@ -77,7 +78,7 @@ raise 'consumers changed' unless p1.drop(1).map { |r| r[3] } == before
  'File.open("x.txt")', 'File.open(name, mode)', 'File.write("x.txt", "1")'].each do |read|
   p1 = pack(read)
   before = p1[0][3].dup
-  RPGLaunchCompat.inspect_pack(p1)
+  RPGrimoireCompat.inspect_pack(p1)
   raise "replaced: #{read}" unless p1[0][3] == before
 end
 ''')

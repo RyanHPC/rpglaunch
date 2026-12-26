@@ -6,6 +6,7 @@ Every failure below was reproduced before the fix with
 ``UnicodeEncodeError: 'utf-8' codec can't encode characters ... surrogates
 not allowed``.
 """
+import tests  # noqa: F401  puts src/ on the path
 import hashlib
 import io
 import json
@@ -17,8 +18,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from rpglaunch import casefix, cli, config, library
-from rpglaunch import detect
+from rpgrimoire import casefix, cli, config, library
+from rpgrimoire import detect
 from tests import fixtures as fx
 
 

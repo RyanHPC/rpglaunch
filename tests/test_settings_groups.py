@@ -1,8 +1,9 @@
+import tests  # noqa: F401  puts src/ on the path
 import os
 import unittest
 from unittest.mock import patch
-from rpglaunch import config, library
-from rpglaunch.ui.sections import section, GROUPS
+from rpgrimoire import config, library
+from rpgrimoire.ui.sections import section, GROUPS
 
 
 class SettingsGroups(unittest.TestCase):
@@ -30,8 +31,8 @@ class SettingsGroups(unittest.TestCase):
             from PySide6.QtWidgets import QApplication
         except ImportError:
             self.skipTest('no Qt')
-        from rpglaunch.gui_qt import Window
-        from rpglaunch.ui.palette import Palette
+        from rpgrimoire.gui_qt import Window
+        from rpgrimoire.ui.palette import Palette
         app = QApplication.instance() or QApplication([])
         games = [library.Game('a', '', 'A', 'rmxp', favorite=True),
                  library.Game('b', '', 'B', 'rmvx')]

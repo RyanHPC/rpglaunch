@@ -1,3 +1,4 @@
+import tests  # noqa: F401  puts src/ on the path
 import json
 import os
 from pathlib import Path
@@ -7,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from rpglaunch import cheats, config, profiles, runners, easy_backend
+from rpgrimoire import cheats, config, profiles, runners, easy_backend
 
 
 class Speed(unittest.TestCase):
@@ -34,7 +35,7 @@ class Speed(unittest.TestCase):
                     data = json.loads(exe.with_name('mkxp.json').read_text())
                     self.assertEqual('speed.rb' in str(data.get('preloadScript')), enabled)
                     if enabled:
-                        self.assertEqual(plan.env['RPGL_SPEED'], 'v1:F7:F8:4x:1')
+                        self.assertEqual(plan.env['RPGRIMOIRE_SPEED'], 'v1:F7:F8:4x:1')
                 self.assertFalse(list(game.iterdir()))
             self.assertNotIn('--test-play', runners.plan_easyrpg(game, cfg, 'player').argv)
             cfg['cheats']['test_play'] = True
@@ -74,11 +75,11 @@ class Speed(unittest.TestCase):
             self.assertEqual(pkg.read_text(), text)
             self.assertTrue((dst / 'save').samefile(src / 'save'))
             self.assertTrue((dst / json.loads((dst / pkg.name).read_text())['inject_js_end']).is_file())
-            self.assertFalse((src / 'rpgl-speed.js').exists())
-            (src / 'rpgl-speed.js').write_text('original')
+            self.assertFalse((src / 'rpgrimoire-speed.js').exists())
+            (src / 'rpgrimoire-speed.js').write_text('original')
             with self.assertRaises(FileExistsError):
                 cheats.nw_overlay(src, folder, '')
-            self.assertEqual((src / 'rpgl-speed.js').read_text(), 'original')
+            self.assertEqual((src / 'rpgrimoire-speed.js').read_text(), 'original')
 
     @unittest.skipUnless(shutil.which('ruby'), 'Ruby unavailable')
     def test_ruby(self):
@@ -93,8 +94,8 @@ module Input
   def self.pressex?(k); $keys.include?(k); end
 end
 Graphics.frame_rate = 40
-ENV['RPGL_SPEED'] = 'v1:F7:F8:4x:0'
-require_relative 'rpglaunch/speed'
+ENV['RPGRIMOIRE_SPEED'] = 'v1:F7:F8:4x:0'
+require_relative 'src/rpgrimoire/speed'
 [[[],40],[[:F7],80],[[:F7],80],[[:F8],160],[[],80],[[:F7],120],
  [[],120],[[:F7],160],[[],160],[[:F7],40]].each do |keys,expected|
   $keys = keys
@@ -129,10 +130,10 @@ m._nextScene={}; expect(1);
             from PySide6.QtWidgets import QApplication
         except ImportError:
             self.skipTest('Qt unavailable')
-        from rpglaunch import library
-        from rpglaunch.gui_qt import Window
-        from rpglaunch.ui.settings import Settings, Properties
-        from rpglaunch.ui.palette import Palette
+        from rpgrimoire import library
+        from rpgrimoire.gui_qt import Window
+        from rpgrimoire.ui.settings import Settings, Properties
+        from rpgrimoire.ui.palette import Palette
         app = QApplication.instance() or QApplication([])
         with patch.object(config, 'PROBLEMS', []), patch.object(library, 'load_index', return_value=[]):
             w = Window(config.validate({}))

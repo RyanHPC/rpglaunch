@@ -1,9 +1,10 @@
+import tests  # noqa: F401  puts src/ on the path
 import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from rpglaunch import detect, runners  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from rpgrimoire import detect, runners  # noqa: E402
 
 ALL = {"easyrpg": Path("/e"), "mkxpz": Path("/m"),
        "nwjs": Path("/n"), "wine": Path("/w")}
