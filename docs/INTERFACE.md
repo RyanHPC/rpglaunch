@@ -1,6 +1,6 @@
 # Desktop and shortcuts
 
-The main window hosts `Library.qml` through PySide6 and keeps as little on screen as it can: the symbol, a magnifier and a menu button (`≡`); the library, led by one view button; and the selected game as a large cover with its title, Play, Favorite and `•••`. The library sits beside the selected game, or below it in portrait windows. The cover has a reserved, invisible space, so the name (up to two lines) and the buttons stay in place whatever its shape. The Jersey font ships with its [license](../rpglaunch/ui/lumen/Jersey-OFL.txt).
+The main window hosts `Library.qml` through PySide6 and keeps as little on screen as it can: the symbol, a magnifier and a menu button (`≡`); the library, led by one view button; and the selected game as a large cover with its title, Play, Favorite and `•••`. The library sits beside the selected game, or below it in portrait windows. The Jersey font ships with its [license](../rpglaunch/ui/lumen/Jersey-OFL.txt).
 
 | To reach | Mouse | Keyboard |
 | --- | --- | --- |
