@@ -42,7 +42,26 @@ Rectangle {
     function go(key){request(key,-1)}
     function search(){if(details)go("Details"); searchOpen=true; field.text=query; field.forceActiveFocus(); field.selectAll()}
     function hideSearch(){if(field.activeFocus)root.forceActiveFocus()}
-    function reveal(){if(selected>=0) gamesList.positionViewAtIndex(selected,GridView.Contain)}
+    // Keyboard moves keep the selection whole. Once the person scrolls away,
+    // nothing but the keyboard brings the list back to it.
+    property bool following: true
+    property real wheelStamp: 0         // set by the window before each wheel event
+    property real pointerX: -1
+    property real pointerY: -1
+    // Where the view must be for the selected game to be whole.
+    function place(){
+        if(selected<0 || selected>=games.length)return null
+        gamesList.forceLayout()
+        const top=gamesList.originY+Math.floor(selected/gamesList.columns)*gamesList.step
+        const now=scroller.heading()
+        return Math.min(top,Math.max(now,top+gamesList.step-gamesList.height))
+    }
+    function reveal(){following=true; const y=place(); if(y!==null)scroller.goTo(y)}
+    // The same without motion: after a refresh or a change of geometry.
+    function settle(){following=true; const y=place(); if(y!==null)scroller.jump(y)}
+    function keep(){if(following)settle(); else gamesList.returnToBounds()}
+    // A refresh that lists the same games puts the view back where it was.
+    function keepPlace(y){gamesList.forceLayout(); scroller.jump(y); if(following)settle()}
     function filterMenu(){menuField.clear(); applyFilter()}
     function applyFilter(){shown=channels.filter(c=>!commandSearch||c.title.toLowerCase().includes(menuField.text.toLowerCase())); menuIndex=0}
     function menuStep(delta){if(shown.length){menuIndex=(menuIndex+delta+shown.length)%shown.length; menuView.positionViewAtIndex(menuIndex,ListView.Contain)}}
@@ -232,24 +251,45 @@ Rectangle {
                 cellWidth:!tiles?shelf.width:root.stacked?Math.floor((shelf.width+shelf.spacing)/columns):artWidth+shelf.spacing
                 cellHeight:tiles?shelf.cellTall:Math.round((root.stateInfo.compact?34:44)*root.unit)
                 width:cellWidth*columns
-                // Whole rows only: a sliced cover reads as noise.
-                height:room<cellHeight?room:Math.floor(room/cellHeight)*cellHeight
-                clip:true;snapMode:GridView.SnapToRow
+                // The view rests anywhere: covers may be cut by either edge.
+                height:room
+                clip:true
                 activeFocusOnTab:true;keyNavigationEnabled:false
                 model:root.games;currentIndex:-1;boundsBehavior:Flickable.StopAtBounds
-                cacheBuffer:Math.round(step*2)
+                cacheBuffer:Math.round(step*3)
+                readonly property bool busy: scroller.busy || bar.pressed || moving
+                onBusyChanged:if(busy)dwell.stop()
                 ScrollBar.vertical:ScrollBar {
-                    id:bar;policy:gamesList.contentHeight>gamesList.height+1?ScrollBar.AlwaysOn:ScrollBar.AlwaysOff
-                    parent:shelf;x:shelf.width+Math.round(8*root.unit);y:gamesList.y;height:gamesList.height
-                    implicitWidth:10;padding:3
-                    contentItem:Rectangle {implicitWidth:4;radius:2;color:root.accent;opacity:bar.pressed||bar.hovered?.9:.28}
+                    id:bar;objectName:'libraryBar'
+                    policy:gamesList.contentHeight>gamesList.height+1?ScrollBar.AlwaysOn:ScrollBar.AlwaysOff
+                    parent:shelf;x:shelf.width+Math.round(8*root.unit)-3;y:gamesList.y;height:gamesList.height
+                    implicitWidth:16;padding:0
+                    minimumSize:Math.min(.5,40*root.unit/Math.max(1,height))
+                    onPressedChanged:if(pressed){scroller.stop();root.following=false}
+                    // A thin wire with a bead that thickens under the pointer.
+                    background:Item {
+                        Rectangle {anchors.horizontalCenter:parent.horizontalCenter;width:1;height:parent.height;color:root.line;opacity:.55}
+                    }
+                    contentItem:Item {
+                        implicitWidth:16;implicitHeight:40
+                        Rectangle {
+                            anchors.horizontalCenter:parent.horizontalCenter;height:parent.height
+                            width:bar.pressed||bar.hovered?8:4;radius:width/2;color:root.accent
+                            opacity:bar.pressed?1:bar.hovered?.85:scroller.busy?.65:.34
+                            Behavior on width {enabled:root.motion;NumberAnimation{duration:140;easing.type:Easing.OutCubic}}
+                            Behavior on opacity {enabled:root.motion;NumberAnimation{duration:220}}
+                        }
+                    }
                 }
-                onWidthChanged:Qt.callLater(root.reveal)
-                onHeightChanged:Qt.callLater(root.reveal)
-                onCellHeightChanged:Qt.callLater(root.reveal)
+                onWidthChanged:Qt.callLater(root.keep)
+                onHeightChanged:Qt.callLater(root.keep)
+                onCellHeightChanged:Qt.callLater(root.keep)
                 delegate:Item {
                     id:entry;width:gamesList.cellWidth;height:gamesList.cellHeight
                     readonly property bool chosen:index===root.selected
+                    readonly property bool hot:over.containsMouse&&!gamesList.busy
+                    property real lock:chosen?1:0
+                    Behavior on lock {enabled:root.motion;NumberAnimation{duration:210;easing.type:Easing.OutCubic}}
                     Loader {
                         anchors.fill:parent
                         sourceComponent:gamesList.tiles?tile:row
@@ -271,11 +311,14 @@ Rectangle {
                                 }
                                 // Everything but the selected game steps back.
                                 Rectangle {
-                                    anchors.fill:parent;color:'#090811';opacity:entry.chosen?0:over.containsMouse?.06:.2
-                                    Behavior on opacity {enabled:root.motion;NumberAnimation{duration:110}}
+                                    anchors.fill:parent;color:'#090811';opacity:entry.chosen?0:entry.hot?.06:.2
+                                    Behavior on opacity {enabled:root.motion;NumberAnimation{duration:190}}
                                 }
+                                // The frame closes in on the chosen cover, and fades out behind.
                                 Rectangle {
-                                    visible:entry.chosen;anchors.fill:parent;anchors.margins:-Math.round(5*root.unit)
+                                    objectName:entry.chosen?'chosenFrame':''
+                                    visible:entry.lock>0;opacity:entry.lock
+                                    anchors.fill:parent;anchors.margins:-Math.round(5*root.unit*(2-entry.lock))
                                     color:'transparent';border.width:2;border.color:gamesList.activeFocus?'#ffffff':root.accent
                                 }
                             }
@@ -286,7 +329,8 @@ Rectangle {
                                 horizontalAlignment:Text.AlignHCenter;maximumLineCount:1
                                 text:modelData.title.replace(/\s+/g,' ')
                                 font.pixelSize:Math.round(13*root.unit);font.bold:entry.chosen
-                                color:entry.chosen?'#ffffff':over.containsMouse?'#f4f1ff':root.muted
+                                color:entry.chosen?'#ffffff':entry.hot?'#f4f1ff':root.muted
+                                Behavior on color {enabled:root.motion;ColorAnimation{duration:190}}
                                 style:Text.Raised;styleColor:'#d0000000'
                             }
                         }
@@ -294,10 +338,18 @@ Rectangle {
                     Component {
                         id:row
                         Item {
-                            Rectangle {anchors.fill:parent;anchors.margins:1;color:entry.chosen?root.selection:over.containsMouse?'#1fc5a5ff':'transparent'}
-                            Rectangle {visible:entry.chosen;x:0;y:1;width:2;height:parent.height-2;color:gamesList.activeFocus?'#ffffff':root.accent}
+                            Rectangle {
+                                anchors.fill:parent;anchors.margins:1;color:entry.chosen?root.selection:entry.hot?'#1fc5a5ff':'#00352552'
+                                Behavior on color {enabled:root.motion;ColorAnimation{duration:170}}
+                            }
+                            Rectangle {
+                                visible:entry.lock>0;opacity:entry.lock;x:0;width:2
+                                height:Math.round((parent.height-2)*entry.lock);anchors.verticalCenter:parent.verticalCenter
+                                color:gamesList.activeFocus?'#ffffff':root.accent
+                            }
                             Ink {x:16*root.unit;height:parent.height;width:parent.width-x-10*root.unit;elide:Text.ElideRight
                                 text:modelData.title;color:entry.chosen?'#ffffff':root.muted
+                                Behavior on color {enabled:root.motion;ColorAnimation{duration:170}}
                                 font.pixelSize:Math.round((root.stateInfo.compact?14:16)*root.unit)}
                         }
                     }
@@ -305,8 +357,13 @@ Rectangle {
                     MouseArea {id:over;anchors.fill:parent;hoverEnabled:true;acceptedButtons:Qt.LeftButton|Qt.RightButton;cursorShape:Qt.PointingHandCursor
                         // Rows follow the pointer at once. In the grid the pointer has to rest,
                         // so crossing other covers on the way to Play changes nothing.
-                        onPositionChanged:{
-                            if(gamesList.moving || entry.chosen){dwell.stop();return}
+                        onPositionChanged:mouse=>{
+                            // Covers scrolling under a resting pointer also arrive here:
+                            // only a pointer that really moved counts.
+                            const at=over.mapToItem(null,mouse.x,mouse.y)
+                            if(Math.abs(at.x-root.pointerX)+Math.abs(at.y-root.pointerY)<2)return
+                            root.pointerX=at.x;root.pointerY=at.y
+                            if(gamesList.busy || entry.chosen){dwell.stop();return}
                             if(!gamesList.tiles){root.request('pick',index);return}
                             dwell.row=index;dwell.restart()
                         }
@@ -315,8 +372,33 @@ Rectangle {
                         onDoubleClicked:mouse=>{if(mouse.button===Qt.LeftButton)root.request('Play',index)}
                     }
                 }
-                Timer {id:dwell;interval:140;property int row:-1;onTriggered:root.request('pick',row)}
+                Timer {id:dwell;interval:140;property int row:-1;onTriggered:if(!gamesList.busy)root.request('pick',row)}
             }
+            Glide {
+                id:scroller;objectName:'glide'
+                x:gamesList.x;y:gamesList.y;width:gamesList.width;height:gamesList.height
+                view:gamesList;motion:root.motion;pixel:root.pixel;stamp:root.wheelStamp;notch:Math.round(110*root.unit)
+                onMoved:root.following=false
+            }
+            // Only where an edge actually cuts a row, and only as much as it does:
+            // at rest on a row boundary the library looks as it always did.
+            component Fade: Rectangle {
+                property bool upper: true
+                readonly property real past: gamesList.contentY-gamesList.originY
+                readonly property real hidden: upper?past:gamesList.contentHeight-gamesList.height-past
+                readonly property real sliver: (upper?past:past+gamesList.height)%Math.max(1,gamesList.step)
+                readonly property real ramp: Math.min(24,gamesList.step/3)
+                x:gamesList.x;width:gamesList.width;height:Math.round(Math.min(26*root.unit,gamesList.step*.6))
+                y:upper?gamesList.y:gamesList.y+gamesList.height-height
+                opacity:hidden<1?0:Math.max(0,Math.min(1,(sliver-shelf.pad)/ramp,(gamesList.step-sliver)/ramp))
+                visible:opacity>0
+                gradient:Gradient {
+                    GradientStop {position:0;color:upper?'#8c090811':'#00090811'}
+                    GradientStop {position:1;color:upper?'#00090811':'#8c090811'}
+                }
+            }
+            Fade {objectName:'fadeTop'}
+            Fade {objectName:'fadeBottom';upper:false}
             Column {
                 // Centred on the window: with no matches the right side is empty too.
                 y:shelf.headroom+48*root.unit;visible:!root.games.length;spacing:18*root.unit;width:stage.width-2*stage.margin
@@ -343,7 +425,10 @@ Rectangle {
             readonly property bool tight: height < 420*root.unit
             readonly property real spacing: Math.round((tight?14:28)*root.unit)
             readonly property real areaWidth: side?Math.round(width*.58):width
-            readonly property real areaHeight: side?height:Math.max(60,height-info.height-spacing)
+            // The text block at rest, summed from its parts: while its height is
+            // still easing, the cover must not be rendered again at every step.
+            readonly property real infoHeight: title.height+breath.height+actions.high+2*info.spacing
+            readonly property real areaHeight: side?height:Math.max(60,height-infoHeight-spacing)
             readonly property real nativeWidth: root.activeGame?root.activeGame.nw:4
             readonly property real nativeHeight: root.activeGame?root.activeGame.nh:3
             // Whole cover, never cropped. Snap to a whole multiple when that
@@ -355,32 +440,68 @@ Rectangle {
             }
             readonly property real artWidth: Math.round(nativeWidth*factor)/root.pixel
             readonly property real artHeight: Math.round(nativeHeight*factor)/root.pixel
-            readonly property real offset: side?0:Math.max(0,Math.round((height-artHeight-spacing-info.height)*(root.stacked?0:.45)))
+            readonly property real offset: side?0:Math.max(0,Math.round((height-artHeight-spacing-infoHeight)*(root.stacked?0:.45)))
+
+            // What is on screen. It eases towards the new size when the game
+            // changes, so the cover, the name and the buttons glide together.
+            property string shownKey: ''
+            property real shownWidth: 0
+            property real shownHeight: 0
+            property real shownOffset: 0
+            property real shownTitle: 0
+            property real slip: 0               // the name's colours, apart
+            function retune(){
+                const game=root.activeGame
+                if(!game){shownKey='';return}
+                const changed=game.key!==shownKey
+                const animate=root.motion && visible && shownKey!=='' && (changed||morph.running)
+                const url=root.picture('art',artWidth*root.pixel,artHeight*root.pixel,game.key)
+                if(changed)picture.show(url,artWidth,artHeight,animate)
+                else picture.fit(url,artWidth,artHeight)
+                if(changed){
+                    shownKey=game.key
+                    if(animate)decode.restart(); else {decode.stop();slip=0}
+                }
+                morph.stop()
+                if(animate){
+                    toWidth.to=artWidth;toHeight.to=artHeight;toOffset.to=offset;toTitle.to=title.height
+                    morph.start()
+                } else {shownWidth=artWidth;shownHeight=artHeight;shownOffset=offset;shownTitle=title.height}
+            }
+            // Everything that changes in one event is dealt with once.
+            function later(){Qt.callLater(hero.retune)}
+            readonly property string signalKey: root.activeGame?root.activeGame.key:''
+            onSignalKeyChanged: later()
+            onArtWidthChanged: later()
+            onArtHeightChanged: later()
+            onOffsetChanged: later()
+            onVisibleChanged: later()
+            Component.onCompleted: later()
+            Connections {
+                target: root
+                function onMotionChanged(){if(!root.motion){morph.stop();decode.stop();picture.settle();hero.slip=0} hero.later()}
+                function onPixelChanged(){hero.later()}
+            }
+            ParallelAnimation {
+                id:morph
+                NumberAnimation {id:toWidth;target:hero;property:'shownWidth';duration:260;easing.type:Easing.OutCubic}
+                NumberAnimation {id:toHeight;target:hero;property:'shownHeight';duration:260;easing.type:Easing.OutCubic}
+                NumberAnimation {id:toOffset;target:hero;property:'shownOffset';duration:260;easing.type:Easing.OutCubic}
+                NumberAnimation {id:toTitle;target:hero;property:'shownTitle';duration:260;easing.type:Easing.OutCubic}
+            }
+            NumberAnimation {id:decode;target:hero;property:'slip';from:1;to:0;duration:280;easing.type:Easing.OutCubic}
 
             Item {
-                id:window
-                width:hero.artWidth;height:hero.artHeight
+                id:window;objectName:'heroFrame'
+                width:hero.shownWidth;height:hero.shownHeight
                 x:Math.round((hero.areaWidth-width)/2)
-                y:hero.side?Math.round((hero.height-height)/2):hero.offset
+                y:Math.round(hero.side?(hero.height-height)/2:hero.shownOffset)
                 Repeater {
                     model:4
                     Rectangle {anchors.fill:parent;anchors.margins:-(index+1)*5;color:'transparent';border.width:5;border.color:'#000000';opacity:.26-index*.06}
                 }
                 Rectangle {anchors.fill:parent;anchors.margins:-1;color:'transparent';border.width:1;border.color:root.line}
-                Image {
-                    id:cover;anchors.fill:parent;smooth:false
-                    source:root.activeGame?root.picture('art',hero.artWidth*root.pixel,hero.artHeight*root.pixel,root.activeGame.key):''
-                }
-                Rectangle {id:sweep;width:parent.width;height:2;color:root.accent;opacity:0}
-            }
-            // One thin scan line when the signal changes.
-            property string signalKey: root.activeGame?root.activeGame.key:''
-            onSignalKeyChanged: if(root.motion && visible)tune.restart()
-            ParallelAnimation {
-                id:tune
-                NumberAnimation {target:cover;property:'opacity';from:.35;to:1;duration:180}
-                NumberAnimation {target:sweep;property:'y';from:0;to:hero.artHeight;duration:240;easing.type:Easing.OutQuad}
-                NumberAnimation {target:sweep;property:'opacity';from:.8;to:0;duration:240}
+                Cover {id:picture;objectName:'cover';anchors.fill:parent;accent:root.accent;pixel:root.pixel}
             }
 
             Column {
@@ -389,15 +510,32 @@ Rectangle {
                 y:hero.side?Math.round((hero.height-height)/2):window.y+window.height+hero.spacing
                 width:hero.side?hero.width-hero.areaWidth-stage.margin:Math.min(hero.width,760*root.unit)
                 spacing:Math.round((hero.tight?4:8)*root.unit)
-                Rune {
-                    width:parent.width;text:root.activeGame?root.activeGame.title:''
-                    horizontalAlignment:hero.side?Text.AlignLeft:Text.AlignHCenter
-                    wrapMode:Text.Wrap;maximumLineCount:hero.side?3:2;lineHeight:.9
-                    // Kana and kanji are about twice as wide as Latin letters.
-                    readonly property int span: text.length+(text.match(/[\u2e80-\u9fff\uac00-\ud7a3\uff00-\uff60]/g)||[]).length
-                    font.pixelSize:Math.round((span>48||hero.tight||root.stacked?31:span>24?40:50)*root.unit)
+                Item {
+                    id:titleBox;width:parent.width;height:hero.shownTitle
+                    // Two tinted echoes of the new name close in on it.
+                    Repeater {
+                        model:[[1,'#c5a5ff'],[-1,'#89f5d5']]
+                        Rune {
+                            x:Math.round(modelData[0]*12*root.unit*hero.slip);width:title.width
+                            visible:hero.slip>.01;opacity:hero.slip*.6;color:modelData[1]
+                            text:title.text;font.pixelSize:title.font.pixelSize
+                            horizontalAlignment:title.horizontalAlignment
+                            wrapMode:Text.Wrap;maximumLineCount:title.maximumLineCount;lineHeight:.9
+                        }
+                    }
+                    Rune {
+                        id:title;objectName:'heroTitle'
+                        width:parent.width;text:root.activeGame?root.activeGame.title:''
+                        opacity:1-hero.slip*.65
+                        horizontalAlignment:hero.side?Text.AlignLeft:Text.AlignHCenter
+                        wrapMode:Text.Wrap;maximumLineCount:hero.side?3:2;lineHeight:.9
+                        // Kana and kanji are about twice as wide as Latin letters.
+                        readonly property int span: text.length+(text.match(/[\u2e80-\u9fff\uac00-\ud7a3\uff00-\uff60]/g)||[]).length
+                        font.pixelSize:Math.round((span>48||hero.tight||root.stacked?31:span>24?40:50)*root.unit)
+                        onHeightChanged:hero.later()
+                    }
                 }
-                Item {height:(hero.tight?6:12)*root.unit;width:1}
+                Item {id:breath;height:(hero.tight?6:12)*root.unit;width:1}
                 Row {
                     id:actions
                     x:hero.side?0:Math.round((info.width-width)/2)

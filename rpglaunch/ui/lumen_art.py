@@ -185,6 +185,7 @@ class Art(QQuickImageProvider):
         families = QFontDatabase.applicationFontFamilies(font)
         self.family = families[0] if families else 'DejaVu Sans'
         self.sources = {}
+        self.tiles = {}
         # Read once per scene: a restart or saving the settings reloads it.
         self.symbol = symbol.load()
         self.clean = (None, None)
@@ -276,9 +277,14 @@ class Art(QQuickImageProvider):
             if kind == 'mark':
                 frame, color = token.split('-')
                 result = self.mark(width, height, '#' + color, int(frame))
+            elif kind == 'tile' and ident in self.tiles:
+                # Scrolling back must not compose the same picture again.
+                result = self.tiles[ident] = self.tiles.pop(ident)
             else:
                 path, _, title, _ = json.loads(base64.urlsafe_b64decode(token))
                 result = self.render(kind, width, height, path, title)
+                if kind == 'tile':
+                    self.keep(ident, result)
         except (ValueError, TypeError, OSError, OverflowError):
             result = QImage(1, 1, QImage.Format_RGB32)
             result.fill(QColor(14, 11, 26))
@@ -286,6 +292,13 @@ class Art(QQuickImageProvider):
             size.setWidth(result.width())
             size.setHeight(result.height())
         return result
+
+    def keep(self, ident, picture):
+        """Remember finished tiles, least recently shown first, within 48 MB."""
+        self.tiles[ident] = picture
+        total = sum(i.sizeInBytes() for i in self.tiles.values())
+        while len(self.tiles) > 1 and total > 48 << 20:
+            total -= self.tiles.pop(next(iter(self.tiles))).sizeInBytes()
 
     def render(self, kind, width, height, path, title):
         source = self.source(path)

@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import time
 
-from PySide6.QtCore import QEvent, QUrl, QTimer
+from PySide6.QtCore import QEvent, QObject, QUrl, QTimer
 from PySide6.QtGui import QShortcut, QKeySequence
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtQuickWidgets import QQuickWidget
@@ -42,6 +42,19 @@ def tidy(path):
     return text.encode('utf-8', 'replace').decode('utf-8')
 
 
+class WheelClock(QObject):
+    """Hand each wheel event's own time to the scene, ahead of the event."""
+
+    def __init__(self, view, scene):
+        super().__init__(view)
+        self.scene = scene
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Wheel:
+            self.scene.setProperty('wheelStamp', float(event.timestamp()))
+        return False
+
+
 class LibraryWindow(Window):
     def build(self):
         from .lumen_fields import QuickEntries
@@ -70,6 +83,7 @@ class LibraryWindow(Window):
         self.statusBar().hide()
         self.scene = view.rootObject()
         self.scene.request.connect(self.request)
+        view.installEventFilter(WheelClock(view, self.scene))
         self.scene.setProperty('focused', self.isActiveWindow())
         custom = self.art.symbol
         self.scene.setProperty('symbolShape', custom.width() / custom.height() if custom else 0)
@@ -79,6 +93,7 @@ class LibraryWindow(Window):
         self.order = config.OPTIONS['order'].index(ui['order'])
         self.inspect = False
         self.rows = []
+        self.listed = None          # what the scene last showed
         # Nonvisual selection and command adapters for Window.actions/remove/rescan.
         self.grid = QListWidget()
         self.search = QLineEdit()
@@ -186,6 +201,8 @@ class LibraryWindow(Window):
     def refresh(self):
         ui = self.cfg['ui']
         old = self.current()
+        view = self.scene.findChild(QQuickItem, 'groveList')
+        place = view.property('contentY')
         self.lookup = {g.gid:g for g in self.games}
         self.rows = catalog.visible(self.games, self.search.text(), self.engine,
                                     self.shelf, config.OPTIONS['order'][self.order])
@@ -203,6 +220,10 @@ class LibraryWindow(Window):
             items.append(self.entry(game, repeated[game.title.casefold()] > 1))
         self.grid.setCurrentRow(selected)
         self.grid.blockSignals(False)
+        # The same games in the same layout keep the scroll position.
+        listed = (self.tiles, ui['density'], ui['cover_w'], ui['cover_h'],
+                  [g.gid for g in self.rows])
+        same, self.listed = listed == self.listed, listed
         self.scene.setProperty('selected', -1)
         # Empty while the view settings change: GridView keeps a stale row
         # origin when its cells change shape under existing items.
@@ -227,7 +248,10 @@ class LibraryWindow(Window):
         self.scene.setProperty('listStart', max(0,selected-6))
         self.scene.setProperty('selected', selected)
         self.sceneProgress(self.T('Playing')+' / '+self.running.title if self.running else self.T('Scanning…') if self.task else '')
-        QTimer.singleShot(0, self.scene.reveal)
+        if same:
+            self.scene.keepPlace(place)
+        else:
+            QTimer.singleShot(0, self.scene.settle)
 
     def entry(self, game, repeated):
         """Display-only description of one game; nothing is saved."""

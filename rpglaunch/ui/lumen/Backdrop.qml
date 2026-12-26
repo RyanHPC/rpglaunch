@@ -13,7 +13,7 @@ Item {
     onArtChanged: settle.restart()
     Component.onCompleted: settle.restart()
     Timer {
-        id: settle; interval: 96
+        id: settle; interval: 120
         onTriggered: {
             if (blend.running) return
             screen.pending=null
@@ -47,7 +47,7 @@ Item {
     Layer {id:first}
     Layer {id:second;opacity:0}
     NumberAnimation {
-        id:blend;property:'opacity';from:0;to:1;duration:screen.motion?310:0;easing.type:Easing.InOutQuad
+        id:blend;property:'opacity';from:0;to:1;duration:screen.motion?450:0;easing.type:Easing.InOutSine
         onFinished:{screen.front.opacity=0;screen.front=target;target.z=0;if(screen.art!==target.path)settle.restart()}
     }
     Rectangle {anchors.fill:parent;z:2;color:screen.contrast?'#b8050409':screen.light?'#1cdaaaff':'#14331a60'}
@@ -61,15 +61,4 @@ Item {
         GradientStop{position:0;color:screen.light?'#60090811':'#a8090811'} GradientStop{position:.55;color:screen.light?'#30090811':'#78090811'}
         GradientStop{position:1;color:'#e0090811'}
     }}
-    // Overhead power lines, barely there: the Wired is always humming.
-    Canvas {
-        anchors.fill:parent;z:5;visible:!screen.contrast;opacity:.13
-        onWidthChanged:requestPaint();onHeightChanged:requestPaint()
-        onPaint:{
-            const p=getContext('2d');p.reset();p.strokeStyle='#c5a5ff';p.lineWidth=1
-            for(const [from,to,sag] of [[8,44,34],[22,56,52]]){
-                p.beginPath();p.moveTo(0,from);p.quadraticCurveTo(width*.46,to+sag,width,to);p.stroke()
-            }
-        }
-    }
 }
