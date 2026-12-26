@@ -6,12 +6,14 @@ import time
 
 from PySide6.QtCore import QEvent, QUrl, QTimer
 from PySide6.QtGui import QShortcut, QKeySequence
+from PySide6.QtQuick import QQuickItem
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtWidgets import QListWidget, QListWidgetItem, QPushButton, QLineEdit, QLabel
 
 from .. import catalog, config, detect
 from ..gui_qt import Window
 from . import lumen_art
+from .symbol_layer import SymbolLayer
 from .widgets import Theme, ROLE
 
 
@@ -69,6 +71,10 @@ class LibraryWindow(Window):
         self.scene = view.rootObject()
         self.scene.request.connect(self.request)
         self.scene.setProperty('focused', self.isActiveWindow())
+        custom = self.art.symbol
+        self.scene.setProperty('symbolShape', custom.width() / custom.height() if custom else 0)
+        self.scene.setProperty('playing', bool(self.running))
+        self.layer = SymbolLayer(view, self.scene.findChild(QQuickItem, 'mark'), self.art)
         self.tiles = ui['view'] == 'grid'
         self.order = config.OPTIONS['order'].index(ui['order'])
         self.inspect = False
@@ -105,6 +111,16 @@ class LibraryWindow(Window):
         # The symbol only moves while this window has the focus.
         if event.type() == QEvent.ActivationChange and getattr(self, 'scene', None) is not None:
             self.scene.setProperty('focused', self.isActiveWindow())
+
+    # The symbol rests while a game launched from here is running.
+    def play(self):
+        super().play()
+        self.scene.setProperty('playing', bool(self.running))
+
+    def finish(self, value, err):
+        # First: the base class may open a modal error dialog before returning.
+        self.scene.setProperty('playing', False)
+        super().finish(value, err)
 
     def sceneProgress(self, value):
         self.scene.setProperty('progress', value)

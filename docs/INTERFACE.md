@@ -1,6 +1,6 @@
 # Desktop and shortcuts
 
-The main window hosts `Library.qml` through PySide6 and keeps as little on screen as it can: the symbol, a magnifier and a menu button (`≡`); the library, led by one view button; and the selected game as a large cover with its title, Play, Favorite and `•••`. The library sits beside the selected game, or below it in portrait windows. The Jersey font ships with its [license](../rpglaunch/ui/lumen/Jersey-OFL.txt).
+The main window hosts `Library.qml` through PySide6 and keeps as little on screen as it can: the symbol, a magnifier and a menu button (`≡`); the library, led by one view button; and the selected game as a large cover with its title, Play, Favorite and `•••`. The library sits beside the selected game, or below it in portrait windows. The cover has a reserved, invisible space, so the name (up to two lines) and the buttons stay in place whatever its shape. The Jersey font ships with its [license](../rpglaunch/ui/lumen/Jersey-OFL.txt).
 
 | To reach | Mouse | Keyboard |
 | --- | --- | --- |
@@ -15,7 +15,23 @@ The clock and the number of games are at the foot of the command menu. A status 
 
 ## Symbol
 
-The mark in the top left corner is an original drawing (an eye made of two cables), not artwork from any series. `Mark.qml` shows a short glitch every 5 to 11 seconds; it stands still while the window is unfocused or Reduce motion is on. Its accessible name is “RPGLaunch”.
+The mark in the top left corner is an original drawing (an eye made of two cables), not artwork from any series. Its accessible name is “RPGLaunch”.
+
+### Your own symbol
+
+Save a PNG as `~/.config/rpglaunch/symbol.png` (`$XDG_CONFIG_HOME/rpglaunch/symbol.png` if that variable is set), then restart RPGLaunch or save the settings. Delete the file to get the eye back. No picture is shipped for this.
+
+The drawing is not redone and its colours are kept:
+
+- If the outer border is opaque and one flat colour (slight noise is tolerated), that colour is made transparent where it connects to the border. The same colour enclosed by the drawing stays. To keep a background, leave a transparent margin of at least 1 px around it.
+- Empty borders are trimmed, and the picture is reduced keeping its proportions. It is never enlarged.
+- Limits: PNG only, at most 8 MB, 4096 px per side and 16 million pixels, and no thinner than 8:1 after trimming.
+
+A file that breaks a limit or cannot be read is ignored: the eye stays and a startup warning says why. The interface is dark, so a very dark symbol will be hard to see.
+
+### Glitch
+
+The eye or your picture breaks up continuously: red and blue drift apart, slices slip and scan lines roll, about nine frames a second from an endless sequence. It stops on the clean picture while the window is unfocused, while a game launched from the window is running, or with Reduce motion on. `symbol.py` builds the frames and `symbol_layer.py` paints them above the Qt Quick scene so the rest of the window is not rendered again (while a menu is open, the scene draws them so they sit under its veil).
 
 ## Covers
 

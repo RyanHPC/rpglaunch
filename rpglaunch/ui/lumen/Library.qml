@@ -13,6 +13,8 @@ Rectangle {
     property string query: ''
     property bool details: false
     property bool focused: false        // set from the window's activation
+    property bool playing: false        // a game launched from here is running
+    property real symbolShape: 0        // width/height of symbol.png; 0: the eye
     property bool commandSearch: false
     property string caption: ''
     property var channels: []
@@ -116,8 +118,12 @@ Rectangle {
                 objectName:'mark'
                 // The picture keeps a margin for the glitch: pull it back to the edge.
                 x:stage.margin-Math.round(6*root.unit);anchors.verticalCenter:parent.verticalCenter
-                width:Math.round(66*root.unit);height:Math.round(width*32/58)
-                accent:root.accent;pixel:root.pixel;live:root.motion&&root.focused
+                // A user's own symbol gets a taller box, shaped after the picture.
+                height:Math.round(shape>0?58*root.unit:width*32/58)
+                width:Math.round(shape>0?Math.min(132,52*shape+12)*root.unit:66*root.unit)
+                shape:root.symbolShape
+                accent:root.accent;pixel:root.pixel;live:root.motion&&root.focused&&!root.playing
+                direct:!root.overlay
             }
             Rectangle {
                 id:searchBox
@@ -193,7 +199,8 @@ Rectangle {
                 return Math.max(2,fit, six*(sideHigh/shape+spacing)-spacing<=widthCap?six:0)
             }
             // Stacked: columns follow the width; the cover above takes what is left.
-            readonly property real topShare: stage.bodyHeight*(hero.activeHeight>.9?.52:.46)
+            // Fixed: neither the grid nor the buttons may follow the cover's shape.
+            readonly property real topShare: stage.bodyHeight*.46
             readonly property real stackedRoom: Math.max(1,stage.bodyHeight-topShare-gap-headroom)
             readonly property real stackedWidth: stage.width-2*stage.margin
             readonly property int stackedColumns: Math.max(2,Math.floor((stackedWidth+spacing)/(wanted+spacing)),
@@ -321,8 +328,10 @@ Rectangle {
 
         // ---- selected game: the cover, its name, three buttons -------------
         // Side by side it starts at the first cover and ends at the last name.
+        // The cover has a reserved, unpainted slot and the text below it a fixed
+        // height, so the name and the buttons never move between games.
         Item {
-            id:hero;visible:!!root.activeGame;enabled:!root.overlay
+            id:hero;objectName:'hero';visible:!!root.activeGame;enabled:!root.overlay
             readonly property bool aligned: !root.stacked && gamesList.tiles
             x:root.stacked?stage.margin:shelf.x+shelf.width+stage.margin*1.6
             y:aligned?stage.bodyY+shelf.headroom+shelf.pad:stage.bodyY
@@ -331,13 +340,15 @@ Rectangle {
                   :root.stacked?Math.round(stage.bodyHeight-shelf.gap-shelf.headroom
                       -(gamesList.tiles?shelf.stackedRows*shelf.cellTall:stage.bodyHeight-shelf.topShare-shelf.gap-shelf.headroom))
                   :aligned?shelf.namesEnd-shelf.headroom-shelf.pad:stage.bodyHeight
-            readonly property real activeHeight: root.activeGame?root.activeGame.nh/root.activeGame.nw:.75
             // Wide and short: cover beside the text instead of above it.
             readonly property bool side: width > height*1.75
             readonly property bool tight: height < 420*root.unit
             readonly property real spacing: Math.round((tight?14:28)*root.unit)
             readonly property real areaWidth: side?Math.round(width*.58):width
             readonly property real areaHeight: side?height:Math.max(60,height-info.height-spacing)
+            // Room for the longest name at the largest size this layout uses.
+            readonly property real nameSize: Math.round((tight||root.stacked?31:50)*root.unit)
+            readonly property int nameLines: side && height>=Math.ceil(nameSize*1.08)*3+info.spare ?3:2
             readonly property real nativeWidth: root.activeGame?root.activeGame.nw:4
             readonly property real nativeHeight: root.activeGame?root.activeGame.nh:3
             // Whole cover, never cropped. Snap to a whole multiple when that
@@ -349,13 +360,13 @@ Rectangle {
             }
             readonly property real artWidth: Math.round(nativeWidth*factor)/root.pixel
             readonly property real artHeight: Math.round(nativeHeight*factor)/root.pixel
-            readonly property real offset: side?0:Math.max(0,Math.round((height-artHeight-spacing-info.height)*(root.stacked?0:.45)))
 
             Item {
-                id:window
+                id:window;objectName:'heroCover'
                 width:hero.artWidth;height:hero.artHeight
+                // Centred both ways in the reserved slot.
                 x:Math.round((hero.areaWidth-width)/2)
-                y:hero.side?Math.round((hero.height-height)/2):hero.offset
+                y:Math.round((hero.areaHeight-height)/2)
                 Repeater {
                     model:4
                     Rectangle {anchors.fill:parent;anchors.margins:-(index+1)*5;color:'transparent';border.width:5;border.color:'#000000';opacity:.26-index*.06}
@@ -380,20 +391,31 @@ Rectangle {
             Column {
                 id:info
                 x:hero.side?hero.areaWidth+stage.margin:Math.round((hero.width-width)/2)
-                y:hero.side?Math.round((hero.height-height)/2):window.y+window.height+hero.spacing
+                // Stacked above the buttons it ends exactly where the hero ends.
+                y:hero.side?Math.round((hero.height-height)/2):hero.height-height
                 width:hero.side?hero.width-hero.areaWidth-stage.margin:Math.min(hero.width,760*root.unit)
                 spacing:Math.round((hero.tight?4:8)*root.unit)
-                Rune {
-                    width:parent.width;text:root.activeGame?root.activeGame.title:''
-                    horizontalAlignment:hero.side?Text.AlignLeft:Text.AlignHCenter
-                    wrapMode:Text.Wrap;maximumLineCount:hero.side?3:2;lineHeight:.9
-                    // Kana and kanji are about twice as wide as Latin letters.
-                    readonly property int span: text.length+(text.match(/[\u2e80-\u9fff\uac00-\ud7a3\uff00-\uff60]/g)||[]).length
-                    font.pixelSize:Math.round((span>48||hero.tight||root.stacked?31:span>24?40:50)*root.unit)
+                // Everything in this column except the name itself.
+                readonly property real spare: (hero.tight?6:12)*root.unit+actions.high+2*spacing
+                Item {
+                    objectName:'heroNameBox'
+                    width:parent.width;height:Math.ceil(hero.nameSize*1.08)*hero.nameLines
+                    Rune {
+                        objectName:'heroName'
+                        width:parent.width;text:root.activeGame?root.activeGame.title:''
+                        horizontalAlignment:hero.side?Text.AlignLeft:Text.AlignHCenter
+                        verticalAlignment:Text.AlignTop
+                        // A fixed pitch: kana fall back to a much taller font.
+                        wrapMode:Text.Wrap;maximumLineCount:hero.nameLines
+                        lineHeightMode:Text.FixedHeight;lineHeight:Math.ceil(font.pixelSize*1.08)
+                        // Kana and kanji are about twice as wide as Latin letters.
+                        readonly property int span: text.length+(text.match(/[\u2e80-\u9fff\uac00-\ud7a3\uff00-\uff60]/g)||[]).length
+                        font.pixelSize:Math.round((span>48||hero.tight||root.stacked?31:span>24?40:50)*root.unit)
+                    }
                 }
                 Item {height:(hero.tight?6:12)*root.unit;width:1}
                 Row {
-                    id:actions
+                    id:actions;objectName:'heroActions'
                     x:hero.side?0:Math.round((info.width-width)/2)
                     spacing:8*root.unit
                     readonly property real high: (hero.tight?40:48)*root.unit

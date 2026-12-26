@@ -7,12 +7,14 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 ### Changed
 
 - The Qt Quick grid shows each game's title under its cover, on one line, and fits whole rows to the window (six games at 1288×680).
-- The corner text became an original symbol with an occasional glitch (still when unfocused or with Reduce motion).
+- The corner text became an original symbol with a continuous glitch (still when unfocused, while a game runs or with Reduce motion).
+- The large cover has a reserved, invisible space: the name and the buttons no longer move with the shape of the cover or the length of the name. In portrait windows the grid no longer changes with the selected cover either.
 - `≡` lists only application commands; game actions are in `•••`. The `Commands` entry that reopened the menu is gone (Ctrl+K unchanged).
 - Clearer favorite and `•••` buttons; the large cover lines up with the grid.
 
 ### Added
 
+- A `symbol.png` in the configuration folder replaces the eye, with its own colours (see the [interface guide](docs/INTERFACE.md#your-own-symbol)).
 - Library grid showing whole covers, a dense one-line-per-game list, shelf tabs, an always visible search field and engine/sort/view controls in the Qt Quick desktop.
 - Drawn "signal" cards (poles, wires and initials) for games without a title image.
 - Keyboard navigation for the whole Qt Quick interface: arrows, Home/End and Page Up/Down in the library, Tab and Return/Space on buttons, arrows in menus, and the Settings, Properties, removal and restore dialogs.

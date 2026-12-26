@@ -1,6 +1,8 @@
 """Qt Quick interaction smoke checks. Uses an in-memory library only."""
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from rpglaunch import config, library
@@ -37,12 +39,20 @@ class QuickTests(unittest.TestCase):
         try:
             from PySide6.QtWidgets import QApplication
             from rpglaunch.ui.lumen_window import LibraryWindow
+            global lumen_art
+            from rpglaunch.ui import lumen_art
         except ImportError as exc:
             raise unittest.SkipTest(str(exc))
         cls.app = QApplication.instance() or QApplication([])
         cls.window = LibraryWindow
 
     def setUp(self):
+        # A symbol.png of the person running the tests must not change them.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        isolated = patch.object(config, 'CONFIG_DIR', Path(folder.name))
+        isolated.start()
+        self.addCleanup(isolated.stop)
         with patch.object(library, 'load_index', return_value=[]):
             self.w = self.window(config.validate({}))
         self.w.show()
@@ -255,40 +265,232 @@ class QuickTests(unittest.TestCase):
                          [w.current().title])
 
     def test_symbol(self):
-        from PySide6.QtCore import QMetaObject, QObject
+        from PySide6.QtCore import QObject
         from PySide6.QtQuick import QQuickItem
         from PySide6.QtTest import QTest
         w = self.w
         self.assertEqual(w.windowTitle(), 'RPGLaunch')
         mark = w.scene.findChild(QQuickItem, 'mark')
-        rest, beat = (mark.findChild(QObject, name) for name in ('markRest', 'markBeat'))
+        tick = mark.findChild(QObject, 'markTick')
         w.scene.setProperty('focused', True)
-        self.assertTrue(rest.property('running'))
-        # One burst shows other frames and always ends on the clean one.
-        seen = set()
-        mark.frameChanged.connect(lambda: seen.add(mark.property('frame')))
-        rest.setProperty('interval', 10)
-        QTest.qWait(30)
-        QTest.qWait(600)
-        self.assertTrue(seen - {0})
-        self.assertFalse(beat.property('running'))
-        self.assertEqual(mark.property('frame'), 0)
-        # Losing the focus stops it at once, even in the middle of a burst.
-        mark.setProperty('frame', 2)
-        QMetaObject.invokeMethod(beat, 'start')
+        self.assertTrue(tick.property('running'))
+        # The signal never rests: new frames keep coming, none of them repeated.
+        seen = []
+        mark.frameChanged.connect(lambda: seen.append(mark.property('frame')))
+        QTest.qWait(900)
+        self.assertGreaterEqual(len(seen), 4)
+        self.assertEqual(len(seen), len(set(seen)))
+        self.assertNotIn(0, seen)
+        # Losing the focus stops it at once on the clean frame.
         w.scene.setProperty('focused', False)
-        self.assertFalse(rest.property('running') or beat.property('running'))
+        self.assertFalse(tick.property('running'))
         self.assertEqual(mark.property('frame'), 0)
         # So does "reduce motion".
         w.cfg['ui']['reduce_motion'] = True
         w.refresh()
         w.scene.setProperty('focused', True)
-        self.assertFalse(rest.property('running'))
+        self.assertFalse(tick.property('running'))
+        self.assertEqual(mark.property('frame'), 0)
         # The pictures: transparent background, and the glitch really differs.
         frames = [w.art.requestImage('mark/116x64/%d-c5a5ff' % n, None, None) for n in range(4)]
         self.assertEqual(frames[0].pixelColor(0, 0).alpha(), 0)
         for frame in frames[1:]:
             self.assertNotEqual(frame, frames[0])
+
+    def test_symbol_layer(self):
+        # Animated frames are painted above the scene, which is left untouched.
+        from PySide6.QtCore import QPointF
+        from PySide6.QtQuick import QQuickItem
+        from PySide6.QtTest import QTest
+        w = self.w
+        w.games = [library.Game('s', '/missing', 'Sample', 'rmxp')]
+        w.refresh()
+        mark = w.scene.findChild(QQuickItem, 'mark')
+        picture = next(c for c in mark.childItems() if c.property('source') is not None)
+        w.scene.setProperty('focused', True)
+        QTest.qWait(250)
+        self.assertTrue(w.layer.isVisible())
+        self.assertFalse(picture.isVisible())
+        source = picture.property('source')
+        QTest.qWait(400)
+        self.assertEqual(picture.property('source'), source)
+        corner = mark.mapToScene(QPointF(0, 0))
+        self.assertAlmostEqual(w.layer.x(), corner.x(), delta=1)
+        self.assertAlmostEqual(w.layer.y(), corner.y(), delta=1)
+        # A menu dims the whole scene, so the scene draws the frames meanwhile.
+        w.request('palette')
+        QTest.qWait(300)
+        self.assertFalse(w.layer.isVisible())
+        self.assertTrue(picture.isVisible())
+        self.assertGreater(mark.property('frame'), 0)
+        w.request('back')
+        QTest.qWait(300)
+        self.assertTrue(w.layer.isVisible())
+        w.scene.setProperty('focused', False)
+        self.assertFalse(w.layer.isVisible())
+        self.assertTrue(picture.isVisible())
+
+    def test_symbol_rests_while_playing(self):
+        import threading
+        from PySide6.QtCore import QObject
+        from PySide6.QtQuick import QQuickItem
+        from PySide6.QtTest import QTest
+        from rpglaunch import launcher
+        w = self.w
+        game = library.Game('p', '/missing', 'Sample', 'rmxp')
+        w.games = [game]
+        w.refresh()
+        mark = w.scene.findChild(QQuickItem, 'mark')
+        tick = mark.findChild(QObject, 'markTick')
+        w.scene.setProperty('focused', True)
+        over = threading.Event()
+        self.addCleanup(over.set)
+
+        def run(played, cfg):
+            over.wait(10)
+            return 0
+        with patch.object(launcher, 'run', run), patch.object(type(w), 'persist', lambda _: None):
+            w.play()
+            QTest.qWait(150)
+            # Even with the focus still here.
+            self.assertTrue(w.scene.property('playing'))
+            self.assertFalse(tick.property('running'))
+            self.assertEqual(mark.property('frame'), 0)
+            over.set()
+            for _ in range(100):
+                QTest.qWait(20)
+                if not w.task:
+                    break
+        self.assertFalse(w.scene.property('playing'))
+        self.assertTrue(tick.property('running'))
+
+    def rebuilt(self, folder):
+        """A window whose configuration folder is `folder`."""
+        # The startup warning is a modal dialog: record it instead of showing it.
+        warned = patch.object(self.window, 'error')
+        warned.start()
+        self.addCleanup(warned.stop)
+        with patch.object(config, 'CONFIG_DIR', Path(folder)), \
+                patch.object(config, 'PROBLEMS', []), \
+                patch.object(library, 'load_index', return_value=[]), \
+                patch('warnings.warn'):
+            w = self.window(config.validate({}))
+            problems = list(config.PROBLEMS)
+        self.addCleanup(w.close)
+        self.addCleanup(w.deleteLater)
+        w.show()
+        self.app.processEvents()
+        return w, problems
+
+    def test_user_symbol(self):
+        from PySide6.QtQuick import QQuickItem
+        from PySide6.QtTest import QTest
+        from tests.test_symbol import picture, huge_header
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder, 'symbol.png')
+            cases = {'absent': None, 'valid': picture(),
+                     'corrupt': b'\x89PNG\r\n\x1a\nnot really', 'huge': huge_header()}
+            for name, data in cases.items():
+                with self.subTest(name):
+                    target.unlink(missing_ok=True)
+                    if data:
+                        target.write_bytes(data)
+                    w, problems = self.rebuilt(folder)
+                    mark = w.scene.findChild(QQuickItem, 'mark')
+                    used = name == 'valid'
+                    self.assertEqual(w.art.symbol is not None, used)
+                    self.assertEqual(w.scene.property('symbolShape') > 0, used)
+                    self.assertEqual(len(problems), name in ('corrupt', 'huge'))
+                    shown = w.art.requestImage('mark/%dx%d/0-c5a5ff' % (
+                        mark.width(), mark.height()), None, None)
+                    eye = lumen_art.mark(int(mark.width()), int(mark.height()), '#c5a5ff')[0]
+                    self.assertEqual(shown != eye, used)
+                    w.scene.setProperty('focused', True)
+                    QTest.qWait(250)
+                    self.assertGreater(mark.property('frame'), 0)
+
+    def test_fixed_hero(self):
+        from PySide6.QtCore import QPointF
+        from PySide6.QtGui import QImage, QColor
+        from PySide6.QtQuick import QQuickItem
+        from PySide6.QtTest import QTest
+        w = self.w
+        shapes = ((640, 200), (400, 400), (300, 600), (544, 416), (32, 32), (1600, 90))
+        names = ('Short', 'A much longer name that has to wrap onto two lines of the screen ' * 3,
+                 'ゆめ' * 24, 'Short', 'Ag', 'Another rather long game name, on two lines')
+
+        def walk(item):
+            yield item
+            for child in item.childItems():
+                yield from walk(child)
+
+        def box(item):
+            top = item.mapToScene(QPointF(0, 0))
+            end = item.mapToScene(QPointF(item.width(), item.height()))
+            return (top.x(), top.y(), end.x(), end.y())
+
+        with tempfile.TemporaryDirectory() as folder:
+            games = []
+            for i in range(18):
+                width, height = shapes[i % 6]
+                image = QImage(width, height, QImage.Format_RGB32)
+                image.fill(QColor.fromHsv(i * 20, 180, 200))
+                path = str(Path(folder, '%d.png' % i))
+                image.save(path)
+                games.append(library.Game(str(i), '/missing', '%s %d' % (names[i % 6].strip(), i),
+                                          'rmxp', cover=path))
+            w.games = games
+            for size in ((1280, 820), (1288, 680), (1920, 1080), (760, 430),
+                         (1400, 500), (600, 900), (440, 660), (900, 1000)):
+                for mode in ('Grid', 'List'):
+                    w.resize(*size)
+                    w.request(mode)
+                    QTest.qWait(60)
+                    hero = w.scene.findChild(QQuickItem, 'hero')
+                    cover, slot_name, actions = (w.scene.findChild(QQuickItem, n) for n in
+                                                 ('heroCover', 'heroNameBox', 'heroActions'))
+                    name = w.scene.findChild(QQuickItem, 'heroName')
+                    grid = w.scene.findChild(QQuickItem, 'groveList')
+                    fixed, centres = set(), set()
+                    for row in range(6):
+                        w.pick(row)
+                        QTest.qWait(30)
+                        game = w.rows[row]
+                        with self.subTest(size=size, mode=mode, title=game.title):
+                            fixed.add((box(slot_name), box(actions), box(grid)))
+                            art, outer = box(cover), box(hero)
+                            centres.add((round((art[0] + art[2]) / 4), round((art[1] + art[3]) / 4)))
+                            # Whole, undistorted and inside its slot.
+                            source = QImage(game.cover)
+                            self.assertAlmostEqual(cover.height(), cover.width() * source.height()
+                                                   / source.width(), delta=1.5)
+                            self.assertGreaterEqual(art[0], outer[0] - 1)
+                            self.assertGreaterEqual(art[1], outer[1] - 1)
+                            self.assertLessEqual(art[2], outer[2] + 1)
+                            self.assertLessEqual(art[3], outer[3] + 1)
+                            # The name is never cut to make it fit, nor does it spill.
+                            self.assertLessEqual(name.height(), slot_name.height() + .5)
+                            self.assertLessEqual(box(actions)[3], outer[3] + .5)
+                            self.assertLessEqual(box(actions)[3], w.scene.height())
+                            if game.title.startswith(('A much', 'ゆめ')):
+                                self.assertGreaterEqual(name.property('lineCount'), 2)
+                    with self.subTest(size=size, mode=mode):
+                        self.assertEqual(len(fixed), 1)
+                        self.assertLessEqual(len({c[0] for c in centres}), 2)    # rounding
+                        self.assertLessEqual(len({c[1] for c in centres}), 2)
+                        if mode == 'Grid' and size[0] >= size[1] * 1.05:
+                            # Flush with the grid: first cover's top, last name's bottom.
+                            w.pick(0)
+                            grid.setProperty('contentY', 0)
+                            QTest.qWait(50)
+                            labels = [box(i) for i in walk(grid)
+                                      if i.objectName() == 'tileName' and i.isVisible()]
+                            view = box(grid)
+                            whole = [b for b in labels if b[1] >= view[1] and b[3] <= view[3] + 1]
+                            scale = w.scene.property('zoom')
+                            pad = round(5 * w.scene.property('unit')) * scale
+                            self.assertAlmostEqual(box(hero)[1], view[1] + pad, delta=1)
+                            self.assertAlmostEqual(box(actions)[3], max(b[3] for b in whole), delta=1)
 
     def test_quiet_entries(self):
         w = self.w

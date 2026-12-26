@@ -7,7 +7,8 @@ pixels, so covers are shown 1:1 and are never resampled a second time:
             whole multiples) for pixel art and smooth for large images;
 * `tile`    the whole cover inside a grid cell, over its own blurred colours;
 * `ambient` a heavily blurred, darkened copy used as the window background;
-* `mark`    the RPGLaunch symbol, whole or in one of its glitched frames.
+* `mark`    the corner symbol (the eye or the user's symbol.png), clean
+            (frame 0) or glitched (any other frame number).
 
 A game without a usable cover gets a drawn "signal" card instead. Nothing here
 writes to disk or changes the library.
@@ -26,6 +27,7 @@ from PySide6.QtGui import (QImage, QImageReader, QPainter, QColor, QFont, QFontD
 from PySide6.QtQuick import QQuickImageProvider
 
 from .. import covers
+from . import symbol
 
 # Longest side up to which a cover is treated as pixel art (RPG Maker title
 # screens are 320x240 to 816x624).
@@ -33,10 +35,6 @@ PIXEL_ART_LIMIT = 960
 CARD_SIZE = (640, 480)
 # The symbol's own units; the margin at both sides leaves room for the glitch.
 MARK_SIZE = (58, 32)
-# Per frame: slices (top, height, shift) and the colour of the displaced ghost.
-MARK_GLITCH = {1: (((11, 5, 4),), '#4fd8ff'),
-               2: (((5, 4, -5), (19, 6, 3)), '#ff5c8a'),
-               3: (((15, 2, -3), (24, 3, 5)), '#4fd8ff')}
 MAX_PIXELS = 40_000_000
 _probes = {}
 
@@ -163,24 +161,21 @@ def _glyph(width, height, color):
     return image
 
 
-def mark(width, height, color, frame):
-    base = _glyph(width, height, color)
-    if frame not in MARK_GLITCH:
-        return base
-    slices, tint = MARK_GLITCH[frame]
-    ghost = _glyph(width, height, tint)
-    unit = width / MARK_SIZE[0]
-    result = QImage(base)
-    painter = QPainter(result)
-    for top, tall, shift in slices:
-        band = QRectF(0, round(top * unit), width, round(tall * unit))
-        painter.setCompositionMode(QPainter.CompositionMode_Clear)
-        painter.fillRect(band, Qt.transparent)
-        painter.setCompositionMode(QPainter.CompositionMode_SourceOver)
-        painter.drawImage(band.translated(round(-shift * unit / 2), 0), ghost, band)
-        painter.drawImage(band.translated(round(shift * unit), 0), base, band)
+def mark(width, height, color, custom=None):
+    """The clean symbol on a transparent canvas, and its sideways margin."""
+    if custom is None:
+        return _glyph(width, height, color), width * 5 / MARK_SIZE[0]
+    # The user's picture keeps its own colours. It is reduced, never enlarged.
+    margin_x, margin_y = round(height * 6 / 58), round(height * 3 / 58)
+    room = QSize(max(1, width - 2 * margin_x), max(1, height - 2 * margin_y))
+    if custom.width() > room.width() or custom.height() > room.height():
+        custom = custom.scaled(room, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    image = QImage(width, height, QImage.Format_ARGB32_Premultiplied)
+    image.fill(Qt.transparent)
+    painter = QPainter(image)
+    painter.drawImage((width - custom.width()) // 2, (height - custom.height()) // 2, custom)
     painter.end()
-    return result
+    return image, margin_x
 
 
 class Art(QQuickImageProvider):
@@ -190,6 +185,18 @@ class Art(QQuickImageProvider):
         families = QFontDatabase.applicationFontFamilies(font)
         self.family = families[0] if families else 'DejaVu Sans'
         self.sources = {}
+        # Read once per scene: a restart or saving the settings reloads it.
+        self.symbol = symbol.load()
+        self.clean = (None, None)
+
+    def mark(self, width, height, color, frame):
+        token = (width, height, color)
+        if self.clean[0] != token:
+            self.clean = (token, mark(width, height, color, self.symbol))
+        image, margin = self.clean[1]
+        if not frame:
+            return image
+        return symbol.glitch(image, frame, margin, max(1, height / (58 if self.symbol else 36)))
 
     def source(self, path):
         if path not in self.sources:
@@ -268,7 +275,7 @@ class Art(QQuickImageProvider):
             width, height = (max(1, min(4096, int(v))) for v in shape.split('x'))
             if kind == 'mark':
                 frame, color = token.split('-')
-                result = mark(width, height, '#' + color, int(frame))
+                result = self.mark(width, height, '#' + color, int(frame))
             else:
                 path, _, title, _ = json.loads(base64.urlsafe_b64decode(token))
                 result = self.render(kind, width, height, path, title)
