@@ -1,4 +1,6 @@
-<p align="center"><img src="docs/images/rpgrimoire-animated.svg" alt="RPGrimoire: a purple grimoire with a glitching signal" width="160"></p>
+<p align="center"><img src="docs/images/rpgrimoire-animated.svg" alt="RPGrimoire: a glitching purple eye above the RPGrimoire wordmark" width="640"></p>
+
+<p align="center">Keep your RPG Maker games in one library and launch them on Linux.</p>
 
 # RPGrimoire
 

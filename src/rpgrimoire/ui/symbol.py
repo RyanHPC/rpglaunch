@@ -2,7 +2,7 @@
 
 The picture is never redrawn: a flat background is made transparent, empty
 borders are trimmed and it is only ever reduced, keeping its proportions and
-colours. Anything wrong with the file means the built-in grimoire stays.
+colours. Anything wrong with the file means the built-in eye stays.
 """
 import os
 import random
@@ -152,7 +152,7 @@ def prepare(image):
 
 
 def load(file=None):
-    """The user's symbol ready to draw, or None for the built-in grimoire."""
+    """The user's symbol ready to draw, or None for the built-in eye."""
     file = file or path()
     try:
         image = prepare(_decode(_read(file)))
@@ -165,7 +165,7 @@ def load(file=None):
     except FileNotFoundError:
         return None
     except Exception as exc:        # a bad picture must never stop the launcher
-        config.warn(file, f'symbol not used, keeping the grimoire: {exc}')
+        config.warn(file, f'symbol not used, keeping the eye: {exc}')
         return None
 
 

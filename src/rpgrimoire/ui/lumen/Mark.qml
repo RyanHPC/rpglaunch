@@ -1,13 +1,14 @@
 import QtQuick
 
-// The symbol in the corner: the grimoire, or the user's own symbol.png. While
+// The symbol in the corner: the drawn eye, or the user's own symbol.png. While
 // live, its signal never stops breaking up. Each frame is a small picture the
 // provider builds from the symbol itself. While `direct`, frames are painted by
 // SymbolLayer above the scene, so the scene itself is not rendered again.
 Item {
     id: mark
+    property color accent: '#c5a5ff'
     property real pixel: 1              // device pixels per logical unit
-    property real shape: 0              // width/height of the user's picture; 0: the grimoire
+    property real shape: 0              // width/height of the user's picture; 0: the eye
     property bool live: false           // false: stands still on the clean frame
     property bool direct: true          // false while a menu covers the symbol
     readonly property bool layered: direct && frame > 0
@@ -16,7 +17,7 @@ Item {
     property int step: Math.floor(Math.random() * 1000000)
     function picture(n) {
         return 'image://lumen/mark/' + Math.round(width*pixel) + 'x' + Math.round(height*pixel)
-            + '/' + n
+            + '/' + n + '-' + String(accent).slice(-6)
     }
     onLiveChanged: if(!live)frame=0
     Accessible.role: Accessible.Graphic

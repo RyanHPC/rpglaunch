@@ -30,8 +30,9 @@ class SymbolLayer(QWidget):
         area = QRectF(mark.mapToScene(QPointF(0, 0)),
                       mark.mapToScene(QPointF(mark.width(), mark.height())))
         pixel = mark.property('pixel')
-        self.picture = self.art.requestImage('mark/%dx%d/%d' % (
-            round(mark.width() * pixel), round(mark.height() * pixel), frame), None, None)
+        self.picture = self.art.requestImage('mark/%dx%d/%d-%s' % (
+            round(mark.width() * pixel), round(mark.height() * pixel), frame,
+            mark.property('accent').name()[1:]), None, None)
         bounds = area.toAlignedRect()
         self.target = area.translated(-bounds.topLeft())
         if self.geometry() != bounds:

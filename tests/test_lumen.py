@@ -293,7 +293,7 @@ class QuickTests(unittest.TestCase):
         self.assertFalse(tick.property('running'))
         self.assertEqual(mark.property('frame'), 0)
         # The pictures: transparent background, and the glitch really differs.
-        frames = [w.art.requestImage('mark/116x64/%d' % n, None, None) for n in range(4)]
+        frames = [w.art.requestImage('mark/116x64/%d-c5a5ff' % n, None, None) for n in range(4)]
         self.assertEqual(frames[0].pixelColor(0, 0).alpha(), 0)
         for frame in frames[1:]:
             self.assertNotEqual(frame, frames[0])
@@ -402,10 +402,10 @@ class QuickTests(unittest.TestCase):
                     self.assertEqual(w.art.symbol is not None, used)
                     self.assertEqual(w.scene.property('symbolShape') > 0, used)
                     self.assertEqual(len(problems), name in ('corrupt', 'huge'))
-                    shown = w.art.requestImage('mark/%dx%d/0' % (
+                    shown = w.art.requestImage('mark/%dx%d/0-c5a5ff' % (
                         mark.width(), mark.height()), None, None)
-                    built_in = lumen_art.mark(int(mark.width()), int(mark.height()))[0]
-                    self.assertEqual(shown != built_in, used)
+                    eye = lumen_art.mark(int(mark.width()), int(mark.height()), '#c5a5ff')[0]
+                    self.assertEqual(shown != eye, used)
                     w.scene.setProperty('focused', True)
                     QTest.qWait(250)
                     self.assertGreater(mark.property('frame'), 0)

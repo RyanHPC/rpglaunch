@@ -14,7 +14,7 @@ Rectangle {
     property bool details: false
     property bool focused: false        // set from the window's activation
     property bool playing: false        // a game launched from here is running
-    property real symbolShape: 0        // width/height of symbol.png; 0: the grimoire
+    property real symbolShape: 0        // width/height of symbol.png; 0: the eye
     property bool commandSearch: false
     property string caption: ''
     property var channels: []
@@ -137,11 +137,11 @@ Rectangle {
                 objectName:'mark'
                 // The picture keeps a margin for the glitch: pull it back to the edge.
                 x:stage.margin-Math.round(6*root.unit);anchors.verticalCenter:parent.verticalCenter
-                // The box follows the picture's shape; the grimoire is square.
-                height:Math.round(58*root.unit)
-                width:Math.round(Math.min(132,52*(shape>0?shape:1)+12)*root.unit)
+                // A user's own symbol gets a taller box, shaped after the picture.
+                height:Math.round(shape>0?58*root.unit:width*32/58)
+                width:Math.round(shape>0?Math.min(132,52*shape+12)*root.unit:66*root.unit)
                 shape:root.symbolShape
-                pixel:root.pixel;live:root.motion&&root.focused&&!root.playing
+                accent:root.accent;pixel:root.pixel;live:root.motion&&root.focused&&!root.playing
                 direct:!root.overlay
             }
             Rectangle {

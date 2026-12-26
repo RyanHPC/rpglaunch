@@ -10,7 +10,7 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 
 ### Changed
 
-- New symbol: a purple grimoire with a glitching signal, in the top left corner (your own `symbol.png` still wins), as the window icon, in the new `assets/rpgrimoire.desktop` entry and at the top of the README.
+- The eye is the symbol everywhere: in the top left corner (your own `symbol.png` still wins), as the window icon, in the new `assets/rpgrimoire.desktop` entry and, above an animated RPGrimoire wordmark, at the top of the README.
 - The Qt Quick grid shows each game's title under its cover, on one line, and fits whole rows to the window (six games at 1288×680).
 - The corner text became an original symbol with a continuous glitch (still when unfocused, while a game runs or with Reduce motion).
 - `≡` lists only application commands; game actions are in `•••`. The `Commands` entry that reopened the menu is gone (Ctrl+K unchanged).

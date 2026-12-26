@@ -25,7 +25,7 @@ SVG = {
 
 
 def app_icon():
-    """The grimoire, for the window, the task bar and the fallback header."""
+    """The eye, for the window, the task bar and the fallback header."""
     return QIcon(str(ASSETS / 'rpgrimoire.png'))   # needs no SVG plugin
 
 

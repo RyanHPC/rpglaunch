@@ -7,7 +7,7 @@ pixels, so covers are shown 1:1 and are never resampled a second time:
             whole multiples) for pixel art and smooth for large images;
 * `tile`    the whole cover inside a grid cell, over its own blurred colours;
 * `ambient` a heavily blurred, darkened copy used as the window background;
-* `mark`    the corner symbol (the grimoire or the user's symbol.png), clean
+* `mark`    the corner symbol (the eye or the user's symbol.png), clean
             (frame 0) or glitched (any other frame number).
 
 A game without a usable cover gets a drawn "signal" card instead. Nothing here
@@ -33,8 +33,8 @@ from . import symbol
 # screens are 320x240 to 816x624).
 PIXEL_ART_LIMIT = 960
 CARD_SIZE = (640, 480)
-# Drawn from rpgrimoire.svg. The PNG needs no QtSvg, an optional package on Arch.
-SYMBOL = Path(__file__).with_name('assets') / 'rpgrimoire.png'
+# The symbol's own units; the margin at both sides leaves room for the glitch.
+MARK_SIZE = (58, 32)
 MAX_PIXELS = 40_000_000
 _probes = {}
 
@@ -132,23 +132,39 @@ def initials(title):
     return ''.join(w[0] for w in useful[:2]).upper()
 
 
-def _glyph(width, height):
-    """The built-in grimoire, square, against the left edge of the box."""
-    margin = round(height * 6 / 58)
-    side = max(1, min(height - 2 * margin, width - 2 * margin))
+def _glyph(width, height, color):
+    """An eye made of two overhead cables, crossing where they are tied off.
+
+    Original drawing: the iris is a ring with a broken connection, the pupil
+    one square pixel, and each cable ends in a node.
+    """
     image = QImage(width, height, QImage.Format_ARGB32_Premultiplied)
     image.fill(Qt.transparent)
     painter = QPainter(image)
-    painter.drawImage(margin, (height - side) // 2, QImage(str(SYMBOL)).scaled(
-        side, side, Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.scale(width / MARK_SIZE[0], height / MARK_SIZE[1])
+    painter.translate((MARK_SIZE[0] - 48) / 2, 0)
+    ink = QColor(color)
+    painter.setPen(QPen(ink, 2.3, Qt.SolidLine, Qt.RoundCap))
+    painter.setBrush(Qt.NoBrush)
+    for start, control, end in (((2, 20), (24, -7), (44, 19)), ((4, 12), (26, 39), (46, 12))):
+        path = QPainterPath(QPointF(*start))
+        path.quadTo(QPointF(*control), QPointF(*end))
+        painter.drawPath(path)
+    # Qt angles are sixteenths of a degree; the gap sits at the upper right.
+    painter.setPen(QPen(ink, 2.6, Qt.SolidLine, Qt.FlatCap))
+    painter.drawArc(QRectF(17, 9, 14, 14), 75 * 16, 320 * 16)
+    painter.fillRect(QRectF(21.5, 13.5, 5, 5), ink)
+    for x, y in ((2, 20), (46, 12)):
+        painter.fillRect(QRectF(x - 2, y - 2, 4, 4), ink)
     painter.end()
-    return image, margin
+    return image
 
 
-def mark(width, height, custom=None):
+def mark(width, height, color, custom=None):
     """The clean symbol on a transparent canvas, and its sideways margin."""
     if custom is None:
-        return _glyph(width, height)
+        return _glyph(width, height, color), width * 5 / MARK_SIZE[0]
     # The user's picture keeps its own colours. It is reduced, never enlarged.
     margin_x, margin_y = round(height * 6 / 58), round(height * 3 / 58)
     room = QSize(max(1, width - 2 * margin_x), max(1, height - 2 * margin_y))
@@ -174,10 +190,10 @@ class Art(QQuickImageProvider):
         self.symbol = symbol.load()
         self.clean = (None, None)
 
-    def mark(self, width, height, frame):
-        token = (width, height)
+    def mark(self, width, height, color, frame):
+        token = (width, height, color)
         if self.clean[0] != token:
-            self.clean = (token, mark(width, height, self.symbol))
+            self.clean = (token, mark(width, height, color, self.symbol))
         image, margin = self.clean[1]
         if not frame:
             return image
@@ -259,7 +275,8 @@ class Art(QQuickImageProvider):
             kind, shape, token = ident.split('/', 2)
             width, height = (max(1, min(4096, int(v))) for v in shape.split('x'))
             if kind == 'mark':
-                result = self.mark(width, height, int(token))
+                frame, color = token.split('-')
+                result = self.mark(width, height, '#' + color, int(frame))
             elif kind == 'tile' and ident in self.tiles:
                 # Scrolling back must not compose the same picture again.
                 result = self.tiles[ident] = self.tiles.pop(ident)
