@@ -4,7 +4,10 @@
 <style>
 .f,.w{visibility:hidden}
 @media (prefers-reduced-motion:no-preference){
-.clean{visibility:hidden}
+.clean{animation:calm 4s step-end infinite}
+@keyframes calm{0%{opacity:0}65%{opacity:1}}
+.burst{animation:burst 4s step-end infinite}
+@keyframes burst{0%{opacity:1}65%{opacity:0}}
 .f{animation:t 2.664s step-end infinite}
 @keyframes t{0%{visibility:visible}4.17%{visibility:hidden}}
 .still{animation:still 8s step-end infinite}
@@ -70,6 +73,7 @@
 <g transform="translate(275 63) scale(5)">
 <g filter="url(#eyeglow)" opacity=".8"><use href="#eyeB"/></g>
 <g class="clean" style="isolation:isolate"><use href="#eyeG" style="mix-blend-mode:screen"/><use href="#eyeR" style="mix-blend-mode:screen"/><use href="#eyeB" style="mix-blend-mode:screen"/></g>
+<g class="burst">
 <g class="f" mask="url(#scan2)"><svg x="-8" y="0" width="82" height="18" viewBox="-8 0 82 18"><use href="#c1_0"/></svg><svg x="-8" y="18" width="82" height="2" viewBox="-8 18 82 2"><use href="#c1_0" x="1"/></svg><svg x="-8" y="20" width="82" height="12" viewBox="-8 20 82 12"><use href="#c1_0"/></svg><svg x="-8" y="32" width="82" height="1" viewBox="-8 32 82 1"><use href="#c1_0" x="2"/></svg><svg x="-8" y="33" width="82" height="3" viewBox="-8 33 82 3"><use href="#c1_0"/></svg></g>
 <g class="f" style="animation-delay:-2.553s" mask="url(#scan2)"><svg x="-8" y="0" width="82" height="10" viewBox="-8 0 82 10"><use href="#cm1_1"/></svg><svg x="-8" y="10" width="82" height="2" viewBox="-8 10 82 2"><use href="#cm1_1" x="-1"/></svg><svg x="-8" y="12" width="82" height="1" viewBox="-8 12 82 1"><use href="#cm1_1" x="1"/></svg><svg x="-8" y="13" width="82" height="23" viewBox="-8 13 82 23"><use href="#cm1_1"/></svg></g>
 <g class="f" style="animation-delay:-2.442s" mask="url(#scan1)"><svg x="-8" y="0" width="82" height="16" viewBox="-8 0 82 16"><use href="#cm1_1"/></svg><svg x="-8" y="16" width="82" height="1" viewBox="-8 16 82 1"><use href="#cm1_1" x="2"/></svg><svg x="-8" y="17" width="82" height="10" viewBox="-8 17 82 10"><use href="#cm1_1"/></svg><svg x="-8" y="27" width="82" height="2" viewBox="-8 27 82 2"><use href="#cm1_1" x="-1"/></svg><svg x="-8" y="29" width="82" height="7" viewBox="-8 29 82 7"><use href="#cm1_1"/></svg></g>
@@ -94,6 +98,7 @@
 <g class="f" style="animation-delay:-.333s" mask="url(#scan1)"><svg x="-8" y="0" width="82" height="21" viewBox="-8 0 82 21"><use href="#cm1_m1"/></svg><svg x="-8" y="21" width="82" height="1" viewBox="-8 21 82 1"><use href="#cm1_m1" x="1"/></svg><svg x="-8" y="22" width="82" height="14" viewBox="-8 22 82 14"><use href="#cm1_m1"/></svg></g>
 <g class="f" style="animation-delay:-.222s" mask="url(#scan0)"><svg x="-8" y="0" width="82" height="17" viewBox="-8 0 82 17"><use href="#cm1_1"/></svg><svg x="-8" y="17" width="82" height="2" viewBox="-8 17 82 2"><use href="#cm1_1" x="2"/></svg><svg x="-8" y="19" width="82" height="2" viewBox="-8 19 82 2"><use href="#cm1_1"/></svg><svg x="-8" y="21" width="82" height="2" viewBox="-8 21 82 2"><use href="#cm1_1" x="-1"/></svg><svg x="-8" y="23" width="82" height="13" viewBox="-8 23 82 13"><use href="#cm1_1"/></svg></g>
 <g class="f" style="animation-delay:-.111s" mask="url(#scan0)"><svg x="-8" y="0" width="82" height="20" viewBox="-8 0 82 20"><use href="#c1_m1"/></svg><svg x="-8" y="20" width="82" height="1" viewBox="-8 20 82 1"><use href="#c1_m1" x="1"/></svg><svg x="-8" y="21" width="82" height="15" viewBox="-8 21 82 15"><use href="#c1_m1"/></svg></g>
+</g>
 </g>
 </g>
 <rect x=".5" y=".5" width="879" height="439" rx="13.5" fill="none" stroke="#5d4b80" stroke-opacity=".55"/>

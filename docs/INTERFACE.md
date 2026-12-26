@@ -19,7 +19,7 @@ The mark in the top left corner is an original drawing: an eye made of two overh
 
 The window icon, the fallback header and the [desktop entry](../assets/rpgrimoire.desktop) use the same eye, always lavender, centred in a square with a thin dark outline so that it also reads on light backgrounds. The source is [rpgrimoire.svg](../src/rpgrimoire/ui/assets/rpgrimoire.svg); `rpgrimoire.png` beside it is its 256 px rendering, so no SVG plugin is needed. A `symbol.png` of your own replaces only the corner mark.
 
-The [README banner](images/rpgrimoire-banner-v4.svg) is a very dark purple CRT screen with the glitching eye above a typewriter wordmark: black letters with a thin white edge that follows their worn edges and a mottled blue-violet glow. The letters are paths (no font is loaded) taken from Special Elite, under the Apache License 2.0. With reduced motion requested it shows a still frame. It belongs to the README only; the launcher does not use it.
+The [README banner](images/rpgrimoire-banner-v5.svg) is a very dark purple CRT screen with the glitching eye above a typewriter wordmark: black letters with a thin white edge that follows their worn edges and a mottled blue-violet glow. The letters are paths (no font is loaded) taken from Special Elite, under the Apache License 2.0. With reduced motion requested it shows a still frame. It belongs to the README only; the launcher does not use it.
 
 ### Your own symbol
 
