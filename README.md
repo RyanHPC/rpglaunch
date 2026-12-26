@@ -1,7 +1,5 @@
 <p align="center"><img src="docs/images/rpgrimoire-banner-v5.svg" alt="RPGrimoire: a glitching purple eye above the RPGrimoire wordmark in black, white-edged worn typewriter letters with a mottled blue-violet glow, on a dark purple CRT screen" width="640"></p>
 
-<p align="center">Keep your RPG Maker games in one library and launch them on Linux.</p>
-
 # RPGrimoire
 
 RPGrimoire is a Linux library and launcher for RPG Maker games. It identifies projects, selects an available runner and records the result of supervised launches. It does not include games or their runtime packages (RTPs).
