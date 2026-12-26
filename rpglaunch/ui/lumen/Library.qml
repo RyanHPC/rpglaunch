@@ -12,6 +12,7 @@ Rectangle {
     property string progress: ''
     property string query: ''
     property bool details: false
+    property bool focused: false        // set from the window's activation
     property bool commandSearch: false
     property string caption: ''
     property var channels: []
@@ -108,12 +109,15 @@ Rectangle {
             light:root.stateInfo.theme==='light'||(root.stateInfo.theme==='system' && Qt.styleHints.colorScheme===Qt.Light)
         }
 
-        // ---- top: a name, a magnifier, a menu ------------------------------
+        // ---- top: the symbol, a magnifier, a menu --------------------------
         Item {
             id:header;width:parent.width;height:stage.headerHeight;enabled:!root.overlay
-            Rune {
-                x:stage.margin;height:parent.height;text:'/// RPGLaunch';color:root.accent;opacity:.8
-                font.pixelSize:Math.round(26*root.unit);elide:Text.ElideNone
+            Mark {
+                objectName:'mark'
+                // The picture keeps a margin for the glitch: pull it back to the edge.
+                x:stage.margin-Math.round(6*root.unit);anchors.verticalCenter:parent.verticalCenter
+                width:Math.round(66*root.unit);height:Math.round(width*32/58)
+                accent:root.accent;pixel:root.pixel;live:root.motion&&root.focused
             }
             Rectangle {
                 id:searchBox
@@ -152,14 +156,57 @@ Rectangle {
             }
         }
 
-        // ---- library: covers only ------------------------------------------
+        // ---- library: covers and their names -------------------------------
         Item {
             id:shelf;enabled:!root.overlay
             visible:!!root.stateInfo.total
             x:stage.margin
-            y:root.stacked?hero.y+hero.height+stage.margin*.6:stage.bodyY
-            width:root.stacked?stage.width-2*stage.margin:Math.round(Math.max(300,Math.min(760,stage.width*.37)))
-            height:stage.height-stage.margin-y
+            y:root.stacked?hero.y+hero.height+gap:stage.bodyY
+            width:root.stacked?stage.width-2*stage.margin
+                 :gamesList.tiles?Math.max(260,columns*(artWide+spacing)-spacing)
+                 :Math.round(Math.max(300,Math.min(760,stage.width*.37)))
+            height:stage.height-y-(root.stacked?stage.margin:Math.round(stage.margin*.5))
+
+            // Grid geometry depends only on the window and the saved cover
+            // size, so the cover and the grid can both be laid out from it.
+            readonly property real dense: root.stateInfo.compact?.8:1
+            readonly property real wanted: Math.max(110,Math.min(380,(root.stateInfo.coverW||180)*1.2*root.unit*dense))
+            readonly property real shape: Math.max(.45,Math.min(1.5,(root.stateInfo.coverH||240)/(root.stateInfo.coverW||180)*.5625))
+            readonly property real spacing: 2*Math.round((root.stateInfo.compact?8:13)*root.unit)
+            readonly property real headroom: Math.round(44*root.unit)
+            readonly property real gap: Math.round(stage.margin*.6)
+            readonly property real pad: Math.round(5*root.unit)       // room for the selection frame
+            readonly property real nameGap: Math.round(7*root.unit)
+            readonly property real nameHigh: Math.round(19*root.unit)
+            readonly property real chrome: pad+nameGap+nameHigh+Math.round(5*root.unit)
+            // Side by side: as many whole rows as come closest to the wanted size,
+            // then stretched to fill the height, so no band is left empty below.
+            readonly property real sideRoom: Math.max(1,stage.height-stage.bodyY-Math.round(stage.margin*.5)-headroom)
+            readonly property int sideRows: Math.max(1,Math.round(sideRoom/(wanted*shape+chrome)))
+            readonly property real sideHigh: Math.max(40,Math.floor(sideRoom/sideRows)-chrome)
+            readonly property real widthCap: stage.width*(stage.width<1000?.42:.48)
+            readonly property int sideColumns: {
+                const fit=Math.min(Math.round((stage.width*.4+spacing)/(sideHigh/shape+spacing)),
+                    Math.floor((widthCap+spacing)/(sideHigh/shape+spacing)))
+                // Six games at a glance when the window has the width for it.
+                const six=Math.ceil(6/sideRows)
+                return Math.max(2,fit, six*(sideHigh/shape+spacing)-spacing<=widthCap?six:0)
+            }
+            // Stacked: columns follow the width; the cover above takes what is left.
+            readonly property real topShare: stage.bodyHeight*(hero.activeHeight>.9?.52:.46)
+            readonly property real stackedRoom: Math.max(1,stage.bodyHeight-topShare-gap-headroom)
+            readonly property real stackedWidth: stage.width-2*stage.margin
+            readonly property int stackedColumns: Math.max(2,Math.floor((stackedWidth+spacing)/(wanted+spacing)),
+                Math.ceil((stackedWidth+spacing)/(Math.max(130,(stackedRoom/2-spacing)/shape)+spacing)))
+            readonly property int columns: root.stacked?stackedColumns:sideColumns
+            readonly property real artWide: 2*Math.floor((root.stacked
+                ?Math.floor((stackedWidth+spacing)/columns)-spacing
+                :Math.min(sideHigh/shape,(widthCap+spacing)/columns-spacing))/2)
+            readonly property real cellTall: Math.round(artWide*shape)+chrome
+            readonly property int stackedRows: Math.max(1,Math.floor(stackedRoom/cellTall))
+            // Where the last row of names ends: the large cover ends there too.
+            readonly property real rowsShown: Math.max(1,Math.floor((height-headroom)/cellTall))
+            readonly property real namesEnd: headroom+rowsShown*cellTall-Math.round(5*root.unit)
             Key {
                 id:viewKey;x:-8*root.unit
                 label:root.stateInfo.viewLabel||'';big:true;size:22*root.unit;action:'view';trailing:18*root.unit
@@ -170,22 +217,14 @@ Rectangle {
             GridView {
                 id:gamesList;objectName:'groveList'
                 readonly property bool tiles: !!root.stateInfo.tiles
-                readonly property real dense: root.stateInfo.compact?.8:1
-                // The saved cover size sets the column width and cell shape.
-                readonly property real wanted: Math.max(110,Math.min(380,(root.stateInfo.coverW||180)*1.2*root.unit*dense))
-                readonly property real shape: Math.max(.45,Math.min(1.5,(root.stateInfo.coverH||240)/(root.stateInfo.coverW||180)*.5625))
-                readonly property real spacing: 2*Math.round((root.stateInfo.compact?8:13)*root.unit)
-                // Short windows get an extra column rather than a single row of giants.
-                readonly property real widest: Math.max(130,(room/2-spacing)/shape)
-                readonly property int columns: tiles?Math.max(2,Math.floor((shelf.width+spacing)/(wanted+spacing)),Math.ceil((shelf.width+spacing)/(widest+spacing))):1
-                readonly property real artWidth: Math.floor((cellWidth-spacing)/2)*2
-                readonly property real artHeight: Math.round(artWidth*shape)
+                readonly property int columns: tiles?shelf.columns:1
+                readonly property real artWidth: shelf.artWide
+                readonly property real artHeight: Math.round(artWidth*shelf.shape)
                 readonly property real step: cellHeight
-                readonly property real headroom: Math.round(52*root.unit)
-                readonly property real room: Math.max(1,shelf.height-headroom)
-                x:tiles?-spacing/2:0;y:headroom
-                cellWidth:Math.floor((shelf.width+(tiles?spacing:0))/columns)
-                cellHeight:tiles?artHeight+spacing:Math.round((root.stateInfo.compact?34:44)*root.unit)
+                readonly property real room: Math.max(1,shelf.height-shelf.headroom)
+                x:tiles?-shelf.spacing/2:0;y:shelf.headroom
+                cellWidth:!tiles?shelf.width:root.stacked?Math.floor((shelf.width+shelf.spacing)/columns):artWidth+shelf.spacing
+                cellHeight:tiles?shelf.cellTall:Math.round((root.stateInfo.compact?34:44)*root.unit)
                 width:cellWidth*columns
                 // Whole rows only: a sliced cover reads as noise.
                 height:room<cellHeight?room:Math.floor(room/cellHeight)*cellHeight
@@ -213,24 +252,36 @@ Rectangle {
                         id:tile
                         Item {
                             Item {
-                                anchors.centerIn:parent;width:gamesList.artWidth;height:gamesList.artHeight
+                                id:art
+                                anchors.horizontalCenter:parent.horizontalCenter;y:shelf.pad
+                                width:gamesList.artWidth;height:gamesList.artHeight
                                 Rectangle {anchors.fill:parent;color:'#171226'}
                                 // Rendered in 24 px steps, so resizing the window mostly reuses pictures.
                                 Image {
                                     anchors.fill:parent
                                     readonly property real renderWidth:Math.ceil(gamesList.artWidth*root.pixel/24)*24
                                     smooth:Math.abs(renderWidth-gamesList.artWidth*root.pixel)>1
-                                    source:root.picture('tile',renderWidth,renderWidth*gamesList.shape,modelData.key)
+                                    source:root.picture('tile',renderWidth,renderWidth*shelf.shape,modelData.key)
                                 }
                                 // Everything but the selected game steps back.
                                 Rectangle {
-                                    anchors.fill:parent;color:'#090811';opacity:entry.chosen?0:over.containsMouse?.08:.26
+                                    anchors.fill:parent;color:'#090811';opacity:entry.chosen?0:over.containsMouse?.06:.2
                                     Behavior on opacity {enabled:root.motion;NumberAnimation{duration:110}}
                                 }
                                 Rectangle {
                                     visible:entry.chosen;anchors.fill:parent;anchors.margins:-Math.round(5*root.unit)
                                     color:'transparent';border.width:2;border.color:gamesList.activeFocus?'#ffffff':root.accent
                                 }
+                            }
+                            Ink {
+                                objectName:'tileName'
+                                anchors.horizontalCenter:parent.horizontalCenter
+                                y:art.y+art.height+shelf.nameGap;width:art.width;height:shelf.nameHigh
+                                horizontalAlignment:Text.AlignHCenter;maximumLineCount:1
+                                text:modelData.title.replace(/\s+/g,' ')
+                                font.pixelSize:Math.round(13*root.unit);font.bold:entry.chosen
+                                color:entry.chosen?'#ffffff':over.containsMouse?'#f4f1ff':root.muted
+                                style:Text.Raised;styleColor:'#d0000000'
                             }
                         }
                     }
@@ -262,19 +313,24 @@ Rectangle {
             }
             Column {
                 // Centred on the window: with no matches the right side is empty too.
-                y:gamesList.headroom+48*root.unit;visible:!root.games.length;spacing:18*root.unit;width:stage.width-2*stage.margin
+                y:shelf.headroom+48*root.unit;visible:!root.games.length;spacing:18*root.unit;width:stage.width-2*stage.margin
                 Rune {width:parent.width;horizontalAlignment:Text.AlignHCenter;text:root.stateInfo.noMatch||'';color:root.muted}
                 Key {anchors.horizontalCenter:parent.horizontalCenter;label:root.stateInfo.empty||'';action:'reset';framed:true}
             }
         }
 
         // ---- selected game: the cover, its name, three buttons -------------
+        // Side by side it starts at the first cover and ends at the last name.
         Item {
             id:hero;visible:!!root.activeGame;enabled:!root.overlay
+            readonly property bool aligned: !root.stacked && gamesList.tiles
             x:root.stacked?stage.margin:shelf.x+shelf.width+stage.margin*1.6
-            y:stage.bodyY
+            y:aligned?stage.bodyY+shelf.headroom+shelf.pad:stage.bodyY
             width:stage.width-x-stage.margin
-            height:!root.stateInfo.total?0:root.stacked?Math.round(stage.bodyHeight*(activeHeight>.9?.52:.46)):stage.bodyHeight
+            height:!root.stateInfo.total?0
+                  :root.stacked?Math.round(stage.bodyHeight-shelf.gap-shelf.headroom
+                      -(gamesList.tiles?shelf.stackedRows*shelf.cellTall:stage.bodyHeight-shelf.topShare-shelf.gap-shelf.headroom))
+                  :aligned?shelf.namesEnd-shelf.headroom-shelf.pad:stage.bodyHeight
             readonly property real activeHeight: root.activeGame?root.activeGame.nh/root.activeGame.nw:.75
             // Wide and short: cover beside the text instead of above it.
             readonly property bool side: width > height*1.75
@@ -331,7 +387,9 @@ Rectangle {
                     width:parent.width;text:root.activeGame?root.activeGame.title:''
                     horizontalAlignment:hero.side?Text.AlignLeft:Text.AlignHCenter
                     wrapMode:Text.Wrap;maximumLineCount:hero.side?3:2;lineHeight:.9
-                    font.pixelSize:Math.round((text.length>48||hero.tight||root.stacked?31:text.length>24?40:50)*root.unit)
+                    // Kana and kanji are about twice as wide as Latin letters.
+                    readonly property int span: text.length+(text.match(/[\u2e80-\u9fff\uac00-\ud7a3\uff00-\uff60]/g)||[]).length
+                    font.pixelSize:Math.round((span>48||hero.tight||root.stacked?31:span>24?40:50)*root.unit)
                 }
                 Item {height:(hero.tight?6:12)*root.unit;width:1}
                 Row {
@@ -340,8 +398,8 @@ Rectangle {
                     spacing:8*root.unit
                     readonly property real high: (hero.tight?40:48)*root.unit
                     Key {label:'▶  '+(root.stateInfo.play||'');big:true;lit:true;framed:true;width:Math.min(190*root.unit,info.width-2*(actions.high+actions.spacing));height:actions.high;action:'Play'}
-                    Key {label:root.activeGame&&root.activeGame.favorite?'♥':'♡';size:22*root.unit;ink:root.activeGame&&root.activeGame.favorite?'#ff7f9c':root.muted;width:actions.high;height:actions.high;action:'Favorite';Accessible.name:root.stateInfo.favoriteName||''}
-                    Key {label:'•••';size:13*root.unit;ink:root.muted;width:actions.high;height:actions.high;action:'Game';Accessible.name:root.stateInfo.details||''}
+                    Key {label:root.activeGame&&root.activeGame.favorite?'♥':'♡';framed:true;size:25*root.unit;ink:root.activeGame&&root.activeGame.favorite?'#ff7f9c':'#e6def8';width:actions.high;height:actions.high;action:'Favorite';Accessible.name:root.stateInfo.favoriteName||''}
+                    Key {label:'•••';framed:true;size:16*root.unit;ink:'#e6def8';width:actions.high;height:actions.high;action:'Game';Accessible.name:root.stateInfo.details||''}
                 }
             }
         }

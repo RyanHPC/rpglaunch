@@ -4,6 +4,13 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 
 ## [Unreleased]
 
+### Changed
+
+- The Qt Quick grid shows each game's title under its cover, on one line, and fits whole rows to the window (six games at 1288×680).
+- The corner text became an original symbol with an occasional glitch (still when unfocused or with Reduce motion).
+- `≡` lists only application commands; game actions are in `•••`. The `Commands` entry that reopened the menu is gone (Ctrl+K unchanged).
+- Clearer favorite and `•••` buttons; the large cover lines up with the grid.
+
 ### Added
 
 - Library grid showing whole covers, a dense one-line-per-game list, shelf tabs, an always visible search field and engine/sort/view controls in the Qt Quick desktop.

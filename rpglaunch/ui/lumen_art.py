@@ -6,7 +6,8 @@ pixels, so covers are shown 1:1 and are never resampled a second time:
 * `art`     the whole cover, crisp (nearest, or "sharp bilinear" between
             whole multiples) for pixel art and smooth for large images;
 * `tile`    the whole cover inside a grid cell, over its own blurred colours;
-* `ambient` a heavily blurred, darkened copy used as the window background.
+* `ambient` a heavily blurred, darkened copy used as the window background;
+* `mark`    the RPGLaunch symbol, whole or in one of its glitched frames.
 
 A game without a usable cover gets a drawn "signal" card instead. Nothing here
 writes to disk or changes the library.
@@ -30,6 +31,12 @@ from .. import covers
 # screens are 320x240 to 816x624).
 PIXEL_ART_LIMIT = 960
 CARD_SIZE = (640, 480)
+# The symbol's own units; the margin at both sides leaves room for the glitch.
+MARK_SIZE = (58, 32)
+# Per frame: slices (top, height, shift) and the colour of the displaced ghost.
+MARK_GLITCH = {1: (((11, 5, 4),), '#4fd8ff'),
+               2: (((5, 4, -5), (19, 6, 3)), '#ff5c8a'),
+               3: (((15, 2, -3), (24, 3, 5)), '#4fd8ff')}
 MAX_PIXELS = 40_000_000
 _probes = {}
 
@@ -127,6 +134,55 @@ def initials(title):
     return ''.join(w[0] for w in useful[:2]).upper()
 
 
+def _glyph(width, height, color):
+    """An eye made of two overhead cables, crossing where they are tied off.
+
+    Original drawing: the iris is a ring with a broken connection, the pupil
+    one square pixel, and each cable ends in a node.
+    """
+    image = QImage(width, height, QImage.Format_ARGB32_Premultiplied)
+    image.fill(Qt.transparent)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.scale(width / MARK_SIZE[0], height / MARK_SIZE[1])
+    painter.translate((MARK_SIZE[0] - 48) / 2, 0)
+    ink = QColor(color)
+    painter.setPen(QPen(ink, 2.3, Qt.SolidLine, Qt.RoundCap))
+    painter.setBrush(Qt.NoBrush)
+    for start, control, end in (((2, 20), (24, -7), (44, 19)), ((4, 12), (26, 39), (46, 12))):
+        path = QPainterPath(QPointF(*start))
+        path.quadTo(QPointF(*control), QPointF(*end))
+        painter.drawPath(path)
+    # Qt angles are sixteenths of a degree; the gap sits at the upper right.
+    painter.setPen(QPen(ink, 2.6, Qt.SolidLine, Qt.FlatCap))
+    painter.drawArc(QRectF(17, 9, 14, 14), 75 * 16, 320 * 16)
+    painter.fillRect(QRectF(21.5, 13.5, 5, 5), ink)
+    for x, y in ((2, 20), (46, 12)):
+        painter.fillRect(QRectF(x - 2, y - 2, 4, 4), ink)
+    painter.end()
+    return image
+
+
+def mark(width, height, color, frame):
+    base = _glyph(width, height, color)
+    if frame not in MARK_GLITCH:
+        return base
+    slices, tint = MARK_GLITCH[frame]
+    ghost = _glyph(width, height, tint)
+    unit = width / MARK_SIZE[0]
+    result = QImage(base)
+    painter = QPainter(result)
+    for top, tall, shift in slices:
+        band = QRectF(0, round(top * unit), width, round(tall * unit))
+        painter.setCompositionMode(QPainter.CompositionMode_Clear)
+        painter.fillRect(band, Qt.transparent)
+        painter.setCompositionMode(QPainter.CompositionMode_SourceOver)
+        painter.drawImage(band.translated(round(-shift * unit / 2), 0), ghost, band)
+        painter.drawImage(band.translated(round(shift * unit), 0), base, band)
+    painter.end()
+    return result
+
+
 class Art(QQuickImageProvider):
     def __init__(self, font_path):
         super().__init__(QQuickImageProvider.Image)
@@ -157,11 +213,8 @@ class Art(QQuickImageProvider):
                 self.sources.pop(next(iter(self.sources)))
         return self.sources.get(path, QImage())
 
-    def card(self, width, height, title, caption=False):
-        """Drawn stand-in: poles, sagging wires and initials, stable per title.
-
-        The grid has no text under its covers, so there the card names itself.
-        """
+    def card(self, width, height, title):
+        """Drawn stand-in: poles, sagging wires and initials, stable per title."""
         rng = random.Random(zlib.crc32(title.encode('utf-8', 'surrogatepass')))
         image = QImage(width, height, QImage.Format_RGB32)
         painter = QPainter(image)
@@ -201,27 +254,11 @@ class Art(QQuickImageProvider):
         font = QFont(self.family)
         font.setPixelSize(80 if len(text) > 2 else 112 if text.isascii() else 88)
         painter.setFont(font)
-        box = QRectF(0, 16 if caption else 40, 320, 140)
+        box = QRectF(0, 40, 320, 140)
         painter.setPen(QColor(10, 8, 20, 200))
         painter.drawText(box.translated(4, 4), Qt.AlignCenter, text)
         painter.setPen(QColor('#e6d9ff'))
         painter.drawText(box, Qt.AlignCenter, text)
-        if caption:
-            font.setPixelSize(30)
-            painter.setFont(font)
-            area = QRectF(16, 150, 288, 76)
-            flags = Qt.AlignHCenter | Qt.AlignVCenter | Qt.TextWrapAnywhere
-            if title.isascii():
-                flags = Qt.AlignHCenter | Qt.AlignVCenter | Qt.TextWordWrap
-            shown = title
-            while len(shown) > 4:
-                need = painter.fontMetrics().boundingRect(area.toRect(), flags, shown)
-                if need.height() <= area.height() and need.width() <= area.width():
-                    break
-                shown = shown.rstrip('…')[:-2].rstrip() + '…'
-            painter.fillRect(QRectF(0, 148, 320, 80), QColor(10, 8, 20, 150))
-            painter.setPen(QColor('#f4f1ff'))
-            painter.drawText(area, flags, shown)
         painter.end()
         return image
 
@@ -229,8 +266,12 @@ class Art(QQuickImageProvider):
         try:
             kind, shape, token = ident.split('/', 2)
             width, height = (max(1, min(4096, int(v))) for v in shape.split('x'))
-            path, _, title, _ = json.loads(base64.urlsafe_b64decode(token))
-            result = self.render(kind, width, height, path, title)
+            if kind == 'mark':
+                frame, color = token.split('-')
+                result = mark(width, height, '#' + color, int(frame))
+            else:
+                path, _, title, _ = json.loads(base64.urlsafe_b64decode(token))
+                result = self.render(kind, width, height, path, title)
         except (ValueError, TypeError, OSError, OverflowError):
             result = QImage(1, 1, QImage.Format_RGB32)
             result.fill(QColor(14, 11, 26))
@@ -250,7 +291,7 @@ class Art(QQuickImageProvider):
                 return self.card(width, height, title)
             return scaled(source, width, height)
         if source.isNull():
-            return self.card(width, height, title, caption=True)
+            return self.card(width, height, title)
         ratio = min(width / source.width(), height / source.height())
         fit_w, fit_h = max(1, round(source.width() * ratio)), max(1, round(source.height() * ratio))
         if width - fit_w <= 1 and height - fit_h <= 1:

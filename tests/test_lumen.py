@@ -197,9 +197,16 @@ class QuickTests(unittest.TestCase):
         w.games = [library.Game('x', '/missing', 'Sample', 'rmxp', play_count=1)]
         w.refresh()
         w.request('palette')
-        keys = [row['key'] for row in self.rows_of('channels')]
-        for name in list(w.actions()) + ['view', 'engines', 'order']:
-            self.assertIn(name, keys)
+        app = [row['key'] for row in self.rows_of('channels')]
+        w.request('Game')
+        game = [row['key'] for row in self.rows_of('channels')]
+        # ≡ is the application, ••• is the game: together still every action,
+        # except the item that only reopened the menu it was in.
+        self.assertFalse(set(app) & set(game))
+        self.assertEqual(set(app + game), set(w.actions()) - {'Commands'} | {'view', 'engines', 'order'})
+        for name in ('Play', 'Favorite', 'Rename', 'Remove', 'Details'):
+            self.assertIn(name, game)
+        self.assertNotIn('Commands', app)
         w.request('view')
         keys = [row['key'] for row in self.rows_of('channels')]
         for name in ('All games', 'Favorites', 'Recently played', 'engines', 'order', 'Grid', 'List'):
@@ -213,6 +220,75 @@ class QuickTests(unittest.TestCase):
         hints = ' '.join(row['hint'] for row in self.rows_of('channels'))
         for keys in ('Tab', 'Esc', 'Shift+F10', 'Ctrl+K', 'Ctrl+F'):
             self.assertIn(keys, hints)
+
+    def test_grid_names(self):
+        from PySide6.QtCore import QPointF
+        from PySide6.QtQuick import QQuickItem
+        from PySide6.QtTest import QTest
+        w = self.w
+        long = 'A very long title that cannot possibly fit below one small cover'
+        w.games = [library.Game(str(i), '/games/%d/data' % i, long if i == 0 else 'ゲーム %d' % i, 'rmxp')
+                   for i in range(21)]
+        w.resize(1288, 680)
+        w.refresh()
+        QTest.qWait(150)
+
+        def walk(item):
+            yield item
+            for child in item.childItems():
+                yield from walk(child)
+        view = w.scene.findChild(QQuickItem, 'groveList')
+        whole = []
+        for name in walk(view):
+            if name.objectName() != 'tileName' or not name.isVisible():
+                continue
+            top = name.mapToItem(view, QPointF(0, 0)).y()
+            if top >= 0 and top + name.height() <= view.height():
+                whole.append(name)
+        # Six whole games, each with one line of text: its title and nothing else.
+        self.assertEqual(len(whole), 6)
+        self.assertEqual({item.property('text') for item in whole}, {g.title for g in w.rows[:6]})
+        self.assertTrue(all(item.property('lineCount') == 1 for item in whole))
+        cut = [item for item in whole if item.property('text') == long]
+        self.assertTrue(cut and cut[0].property('truncated'))
+        self.assertEqual([item.property('text') for item in whole if item.property('font').bold()],
+                         [w.current().title])
+
+    def test_symbol(self):
+        from PySide6.QtCore import QMetaObject, QObject
+        from PySide6.QtQuick import QQuickItem
+        from PySide6.QtTest import QTest
+        w = self.w
+        self.assertEqual(w.windowTitle(), 'RPGLaunch')
+        mark = w.scene.findChild(QQuickItem, 'mark')
+        rest, beat = (mark.findChild(QObject, name) for name in ('markRest', 'markBeat'))
+        w.scene.setProperty('focused', True)
+        self.assertTrue(rest.property('running'))
+        # One burst shows other frames and always ends on the clean one.
+        seen = set()
+        mark.frameChanged.connect(lambda: seen.add(mark.property('frame')))
+        rest.setProperty('interval', 10)
+        QTest.qWait(30)
+        QTest.qWait(600)
+        self.assertTrue(seen - {0})
+        self.assertFalse(beat.property('running'))
+        self.assertEqual(mark.property('frame'), 0)
+        # Losing the focus stops it at once, even in the middle of a burst.
+        mark.setProperty('frame', 2)
+        QMetaObject.invokeMethod(beat, 'start')
+        w.scene.setProperty('focused', False)
+        self.assertFalse(rest.property('running') or beat.property('running'))
+        self.assertEqual(mark.property('frame'), 0)
+        # So does "reduce motion".
+        w.cfg['ui']['reduce_motion'] = True
+        w.refresh()
+        w.scene.setProperty('focused', True)
+        self.assertFalse(rest.property('running'))
+        # The pictures: transparent background, and the glitch really differs.
+        frames = [w.art.requestImage('mark/116x64/%d-c5a5ff' % n, None, None) for n in range(4)]
+        self.assertEqual(frames[0].pixelColor(0, 0).alpha(), 0)
+        for frame in frames[1:]:
+            self.assertNotEqual(frame, frames[0])
 
     def test_quiet_entries(self):
         w = self.w

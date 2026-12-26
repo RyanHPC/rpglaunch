@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import time
 
-from PySide6.QtCore import QUrl, QTimer
+from PySide6.QtCore import QEvent, QUrl, QTimer
 from PySide6.QtGui import QShortcut, QKeySequence
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtWidgets import QListWidget, QListWidgetItem, QPushButton, QLineEdit, QLabel
@@ -23,6 +23,9 @@ SHELVES = (('all', 'All games'), ('favorites', 'Favorites'), ('recent', 'Recents
 ORDERS = ('Name', 'Last played', 'Most played', 'Engine', 'Date added')
 ENGINE_SHORT = {'rm2k': '2000', 'rm2k3': '2003', 'rmxp': 'XP', 'rmvx': 'VX',
                 'rmvxace': 'VX Ace', 'rmmv': 'MV', 'rmmz': 'MZ'}
+# Actions on the selected game live behind ••• only; ≡ holds the rest.
+GAME_ACTIONS = ('Details', 'Play', 'Favorite', 'Properties', 'Rename', 'Open folder',
+                'Change cover', 'Clear cover', 'Regenerate cover', 'Remove')
 
 
 def vague(title):
@@ -65,6 +68,7 @@ class LibraryWindow(Window):
         self.statusBar().hide()
         self.scene = view.rootObject()
         self.scene.request.connect(self.request)
+        self.scene.setProperty('focused', self.isActiveWindow())
         self.tiles = ui['view'] == 'grid'
         self.order = config.OPTIONS['order'].index(ui['order'])
         self.inspect = False
@@ -95,6 +99,12 @@ class LibraryWindow(Window):
                 key.setAutoRepeat(False)
                 key.activated.connect(lambda action=name: self.shortcut(action))
         view.setFocus()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        # The symbol only moves while this window has the focus.
+        if event.type() == QEvent.ActivationChange and getattr(self, 'scene', None) is not None:
+            self.scene.setProperty('focused', self.isActiveWindow())
 
     def sceneProgress(self, value):
         self.scene.setProperty('progress', value)
@@ -241,9 +251,11 @@ class LibraryWindow(Window):
     def menu(self, help_only=False):
         shortcuts = self.cfg['ui']['shortcuts']
         names = list(self.actions())
-        # The toolbar is gone: keep what it offered near the top, after Play.
-        first = ['Play', 'Search', 'Add folder', 'Scan', 'Settings']
+        # The toolbar is gone: keep what it offered near the top.
+        first = ['Search', 'Add folder', 'Scan', 'Settings']
         names = first + [n for n in names if n not in first]
+        if not help_only:
+            names = [n for n in names if n not in GAME_ACTIONS and n != 'Commands']
         rows = []
         for name in names:
             if not help_only or name in shortcuts:
@@ -293,7 +305,8 @@ class LibraryWindow(Window):
         self.scene.setProperty('channels', [])
         self.scene.hideSearch()
         if action == 'Game' and self.current():
-            self.channels(self.current().title, [('Details','Details')] + [(k,k) for k in list(self.actions())[:9]])
+            shortcuts = self.cfg['ui']['shortcuts']
+            self.channels(self.current().title, [(k, k, shortcuts.get(k, '')) for k in GAME_ACTIONS])
         elif action in ('palette', 'Commands'):
             self.menu()
         elif action == 'view':
