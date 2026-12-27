@@ -11,7 +11,6 @@ Rectangle {
     property var stateInfo: ({})
     property string progress: ''
     property string query: ''
-    property bool details: false
     property bool focused: false        // set from the window's activation
     property bool playing: false        // a game launched from here is running
     property real symbolShape: 0        // width/height of symbol.png; 0: the eye
@@ -20,12 +19,13 @@ Rectangle {
     property var channels: []
     property var shown: []
     property int menuIndex: 0
+    property int menuDepth: 1          // more than 1: Esc goes back one page
     property bool menuOpen: false
     property bool searchOpen: false
     property Item opener: null
     property string footnote: ''
     readonly property bool searching: field.activeFocus
-    readonly property bool overlay: channels.length > 0 || details
+    readonly property bool overlay: channels.length > 0
     readonly property var activeGame: selected>=0 && selected<games.length ? games[selected] : null
     readonly property color accent: stateInfo.accent==='mint'?'#89f5d5':'#c5a5ff'
     readonly property color selection: stateInfo.accent==='mint'?'#f0123a33':'#f0352552'
@@ -40,7 +40,7 @@ Rectangle {
     readonly property real pixel: zoom*Screen.devicePixelRatio
     signal request(string action, int row)
     function go(key){request(key,-1)}
-    function search(){if(details)go("Details"); searchOpen=true; field.text=query; field.forceActiveFocus(); field.selectAll()}
+    function search(){if(overlay)go('close'); searchOpen=true; field.text=query; field.forceActiveFocus(); field.selectAll()}
     function hideSearch(){if(field.activeFocus)root.forceActiveFocus()}
     // Keyboard moves keep the selection whole. Once the person scrolls away,
     // nothing but the keyboard brings the list back to it.
@@ -63,7 +63,17 @@ Rectangle {
     // A refresh that lists the same games puts the view back where it was.
     function keepPlace(y){gamesList.forceLayout(); scroller.jump(y); if(following)settle()}
     function filterMenu(){menuField.clear(); applyFilter()}
-    function applyFilter(){shown=channels.filter(c=>!commandSearch||c.title.toLowerCase().includes(menuField.text.toLowerCase())); menuIndex=0}
+    // Rows one level down stay out of sight until something is typed.
+    function applyFilter(){
+        const q=commandSearch?menuField.text.trim().toLowerCase():''
+        shown=channels.filter(c=>q?c.terms.includes(q):!c.hidden); menuIndex=0
+    }
+    function menuSide(right){
+        const row=shown[menuIndex]
+        if(right){if(row&&row.sub){go(row.key);return true}}
+        else if(menuDepth>1){go('back');return true}
+        return false
+    }
     function menuStep(delta){if(shown.length){menuIndex=(menuIndex+delta+shown.length)%shown.length; menuView.positionViewAtIndex(menuIndex,ListView.Contain)}}
     function menuActivate(){if(channels.length && menuIndex<shown.length)go(shown[menuIndex].key)}
     function moveTo(row){
@@ -73,20 +83,19 @@ Rectangle {
     }
     function picture(kind,w,h,key){return 'image://lumen/'+kind+'/'+Math.max(1,Math.round(w))+'x'+Math.max(1,Math.round(h))+'/'+key}
     onChannelsChanged: {
-        filterMenu()
-        if(channels.length){menuOpen=true; if(commandSearch)menuField.forceActiveFocus(); else menuView.forceActiveFocus()}
+        // While closing, the last page stays drawn for the fade.
+        if(channels.length){filterMenu(); menuOpen=true; if(commandSearch)menuField.forceActiveFocus(); else menuView.forceActiveFocus(); if(motion)turnPage.restart()}
         // Every action clears the menu; only a closing menu may move the focus.
         else if(menuOpen){menuOpen=false; if(!searching){root.forceActiveFocus(); Qt.callLater(restoreFocus)}}
     }
     // A menu opened from a button by keyboard hands the focus back to it.
     function restoreFocus(){
         if(channels.length)return       // a submenu replaced it: keep waiting
-        if(!details && !searching && opener && opener.visible)opener.forceActiveFocus()
+        if(!searching && opener && opener.visible)opener.forceActiveFocus()
         opener=null
     }
-    onDetailsChanged: if(details)closeDetails.forceActiveFocus(); else root.forceActiveFocus()
     onQueryChanged: if(field.text!==query)field.text=query
-    Keys.onEscapePressed: {if(details && !channels.length && !searching)go('Details');else if(channels.length||searching)go('back');else if(games.length)go('reset')}
+    Keys.onEscapePressed: {if(channels.length||searching)go('back');else if(games.length)go('reset')}
     Keys.onPressed: event => {
         if(overlay)return
         const page=gamesList.columns*Math.max(1,Math.floor(gamesList.height/gamesList.step))
@@ -543,7 +552,7 @@ Rectangle {
                     readonly property real high: (hero.tight?40:48)*root.unit
                     Key {label:'▶  '+(root.stateInfo.play||'');big:true;lit:true;framed:true;width:Math.min(190*root.unit,info.width-2*(actions.high+actions.spacing));height:actions.high;action:'Play'}
                     Key {label:root.activeGame&&root.activeGame.favorite?'♥':'♡';framed:true;size:25*root.unit;ink:root.activeGame&&root.activeGame.favorite?'#ff7f9c':'#e6def8';width:actions.high;height:actions.high;action:'Favorite';Accessible.name:root.stateInfo.favoriteName||''}
-                    Key {label:'•••';framed:true;size:16*root.unit;ink:'#e6def8';width:actions.high;height:actions.high;action:'Game';Accessible.name:root.stateInfo.details||''}
+                    Key {label:'•••';framed:true;size:16*root.unit;ink:'#e6def8';width:actions.high;height:actions.high;action:'Game';Accessible.name:root.stateInfo.more||''}
                 }
             }
         }
@@ -567,24 +576,30 @@ Rectangle {
             visible:!!root.progress;text:root.progress;color:root.accent
         }
 
-        // ---- menus and details -------------------------------------------------
+        // ---- menus -------------------------------------------------------------
         Rectangle {
             anchors.fill:parent;color:'#de07050e';visible:opacity>0;opacity:root.overlay?1:0;enabled:root.overlay
-            Behavior on opacity {enabled:root.motion;NumberAnimation{duration:125}}
-            MouseArea {anchors.fill:parent;hoverEnabled:true;onClicked:if(root.channels.length)root.go('back');else root.go('Details')}
+            Behavior on opacity {enabled:root.motion;NumberAnimation{duration:130}}
+            MouseArea {anchors.fill:parent;hoverEnabled:true;onClicked:root.go('close');onWheel:wheel=>wheel.accepted=true}
             Rectangle {
                 id:sheet
-                readonly property real foot: root.channels.length&&root.footnote?34*root.unit:0
-                anchors.centerIn:parent;width:Math.min(520*root.unit,stage.width*.92)
-                height:Math.min(stage.height*.86,root.details&&!root.channels.length?430*root.unit:menuView.y+Math.max(1,root.shown.length)*menuView.row+18+foot)
+                readonly property real foot: root.footnote?34*root.unit:0
+                readonly property real listTop: Math.round((root.commandSearch?108:62)*root.unit)
+                readonly property real listHeight: root.shown.reduce((sum,row)=>sum+menuView.row+(row.line?menuView.gap:0),0)
+                anchors.centerIn:parent;width:Math.min(500*root.unit,stage.width*.92)
+                height:Math.min(stage.height-16,listTop+Math.max(menuView.row,listHeight)+14+foot)
                 color:'#fa0f0c1b';border.color:root.line;border.width:1
+                scale:root.overlay||!root.motion?1:.97
+                Behavior on scale {enabled:root.motion;NumberAnimation{duration:130;easing.type:Easing.OutCubic}}
                 MouseArea {anchors.fill:parent}
-                Rune {x:24*root.unit;y:14*root.unit;width:parent.width-90*root.unit;color:root.accent;text:root.channels.length?root.caption:root.activeGame?root.activeGame.title:''}
-                Key {id:closeDetails;anchors.right:parent.right;anchors.rightMargin:12*root.unit;y:14*root.unit;label:'×';size:20*root.unit;action:root.channels.length?'back':'Details'}
+                Key {id:menuBack;visible:root.menuDepth>1;x:10*root.unit;y:14*root.unit;label:'‹';size:24*root.unit;Accessible.name:root.stateInfo.goBack||'';onFired:root.go('back')}
+                Rune {x:root.menuDepth>1?menuBack.x+menuBack.width+6:24*root.unit;y:14*root.unit;width:parent.width-x-60*root.unit;color:root.accent;text:root.caption}
+                Key {anchors.right:parent.right;anchors.rightMargin:12*root.unit;y:14*root.unit;label:'×';size:20*root.unit;Accessible.name:root.stateInfo.close||'';onFired:root.go('close')}
                 Item {
                     x:24*root.unit;y:60*root.unit;width:parent.width-48*root.unit;height:38*root.unit
-                    visible:root.channels.length>0&&root.commandSearch
+                    visible:root.commandSearch
                     Rectangle {anchors.bottom:parent.bottom;width:parent.width;height:menuField.activeFocus?2:1;color:menuField.activeFocus?root.accent:root.line}
+                    Ink {anchors.fill:parent;anchors.margins:6;visible:!menuField.text;color:root.muted;text:root.stateInfo.searchName||''}
                     TextInput {
                         id:menuField;anchors.fill:parent;anchors.margins:6;clip:true;color:'white';selectByMouse:true
                         font.pixelSize:Math.round(16*root.unit);verticalAlignment:TextInput.AlignVCenter
@@ -592,41 +607,50 @@ Rectangle {
                         onAccepted:root.menuActivate()
                         Keys.onUpPressed:root.menuStep(-1)
                         Keys.onDownPressed:root.menuStep(1)
+                        Keys.onTabPressed:root.menuStep(1)
+                        Keys.onBacktabPressed:root.menuStep(-1)
+                        Keys.onRightPressed:event=>event.accepted=!text&&root.menuSide(true)
+                        Keys.onLeftPressed:event=>event.accepted=!text&&root.menuSide(false)
                     }
                 }
                 ListView {
                     id:menuView
-                    readonly property real row: Math.round(36*root.unit)
-                    x:12*root.unit;y:(root.channels.length&&root.commandSearch?108:62)*root.unit;width:parent.width-24*root.unit;height:Math.max(row,Math.floor((parent.height-y-10-sheet.foot)/row)*row)
-                    clip:true;model:root.shown;visible:root.channels.length>0;currentIndex:root.menuIndex;keyNavigationEnabled:false
+                    readonly property real row: Math.round(38*root.unit)
+                    readonly property real gap: Math.round(9*root.unit)
+                    x:12*root.unit;y:sheet.listTop;width:parent.width-24*root.unit;height:Math.max(0,parent.height-y-10-sheet.foot)
+                    clip:true;model:root.shown;currentIndex:root.menuIndex;keyNavigationEnabled:false
                     boundsBehavior:Flickable.StopAtBounds
                     ScrollBar.vertical:ScrollBar{}
+                    onCurrentIndexChanged:Qt.callLater(function(){menuView.positionViewAtIndex(root.menuIndex,ListView.Contain)})
+                    NumberAnimation on opacity {id:turnPage;running:false;from:.2;to:1;duration:150;easing.type:Easing.OutCubic}
                     Keys.onUpPressed:root.menuStep(-1)
                     Keys.onDownPressed:root.menuStep(1)
                     Keys.onReturnPressed:root.menuActivate()
                     Keys.onEnterPressed:root.menuActivate()
+                    Keys.onSpacePressed:root.menuActivate()
                     Keys.onTabPressed:root.menuStep(1)
                     Keys.onBacktabPressed:root.menuStep(-1)
-                    delegate:Rectangle {
-                        width:ListView.view.width;height:menuView.row
-                        color:index===root.menuIndex?root.selection:'transparent'
-                        Rectangle {visible:index===root.menuIndex;width:2;height:parent.height;color:root.accent}
-                        Ink {x:14*root.unit;height:parent.height;width:parent.width-x-keys.width-30*root.unit;text:modelData.title}
-                        Mono {id:keys;anchors.right:parent.right;anchors.rightMargin:14*root.unit;height:parent.height;text:modelData.hint||''}
-                        MouseArea {anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor
-                            onPositionChanged:root.menuIndex=index
-                            onClicked:root.go(modelData.key)}
+                    Keys.onRightPressed:root.menuSide(true)
+                    Keys.onLeftPressed:root.menuSide(false)
+                    delegate:Item {
+                        width:ListView.view.width;height:menuView.row+(modelData.line?menuView.gap:0)
+                        Rectangle {visible:modelData.line;x:14*root.unit;width:parent.width-28*root.unit;height:1;y:Math.round(menuView.gap/2);color:root.line}
+                        Rectangle {
+                            anchors.bottom:parent.bottom;width:parent.width;height:menuView.row
+                            color:index===root.menuIndex?root.selection:'transparent'
+                            Rectangle {visible:index===root.menuIndex;width:3;height:parent.height;color:root.accent}
+                            Ink {x:14*root.unit;height:parent.height;width:parent.width-x-keys.width-30*root.unit;text:modelData.title;color:modelData.danger?'#ff9aab':'#f4f1ff'}
+                            Mono {id:keys;anchors.right:parent.right;anchors.rightMargin:14*root.unit;height:parent.height
+                                text:(modelData.mark?modelData.mark+'  ':'')+modelData.hint+(modelData.sub?'  ›':'')}
+                            MouseArea {anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor
+                                onPositionChanged:root.menuIndex=index
+                                onClicked:root.go(modelData.key)}
+                        }
                     }
                 }
                 Mono {
                     visible:sheet.foot>0;x:24*root.unit;width:parent.width-48*root.unit;height:sheet.foot;y:parent.height-height-4
                     text:root.footnote;horizontalAlignment:Text.AlignHCenter;opacity:.8
-                }
-                ScrollView {
-                    x:24*root.unit;y:64*root.unit;width:parent.width-48*root.unit;height:parent.height-y-20;visible:!root.channels.length;contentWidth:availableWidth
-                    TextArea {background:null;padding:0;font.pixelSize:Math.round(14*root.unit)
-                        text:root.activeGame?root.activeGame.label+'\n'+root.activeGame.path+'\n\n'+root.activeGame.info:''
-                        wrapMode:TextEdit.Wrap;readOnly:true;selectByMouse:true;color:'white';activeFocusOnTab:true}
                 }
             }
         }

@@ -25,6 +25,7 @@ from .. import config, detect, provision, runners
 from .dialogs import Sheet, label
 from .widgets import button
 from .strings import HELP, PT
+from .forms import Conflict, friendly, save_profile, save_settings
 
 from .sections import GROUPS, section as classify
 
@@ -112,7 +113,30 @@ class Capture(QKeySequenceEdit):
         event.accept()
 
 
-class Settings(Sheet):
+class Guarded(Sheet):
+    """Asks before Cancel, Esc or closing the window throws edits away."""
+
+    def request_close(self):
+        try:
+            dirty = self.dirty()
+        except ValueError:          # half typed input is unsaved too
+            dirty = True
+        if not dirty or QMessageBox.question(
+                self, "RPGrimoire", self.T("Discard your changes?")) == QMessageBox.Yes:
+            self.reject()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Escape:
+            self.request_close()
+        else:
+            super().keyPressEvent(event)
+
+    def closeEvent(self, event):
+        event.ignore()
+        self.request_close()
+
+
+class Settings(Guarded):
     def __init__(self, w):
         super().__init__(w, "Settings", 1000, 700)
         self.w = w
@@ -417,25 +441,21 @@ class Settings(Sheet):
         )
 
     def save(self):
-        from ..shortcuts import conflicts
-
-        pair = conflicts(self.draft["ui"]["shortcuts"])
-        if pair:
-            QMessageBox.warning(self, self.T("Conflict"), " / ".join(map(self.T, pair)))
-            return
         try:
-            cfg = config.validate(self.draft)
+            save_settings(self.w, self.draft)
+        except Conflict as exc:
+            QMessageBox.warning(self, self.T("Conflict"), str(exc))
+            return
         except ValueError as exc:
-            QMessageBox.warning(self, self.T('Conflict'), str(exc))
+            QMessageBox.warning(self, self.T('Conflict'), friendly(self.T, exc))
             return
-        try:
-            config.save(cfg)
         except OSError as exc:
             QMessageBox.warning(self, "RPGrimoire", str(exc))
             return
-        # "Reset all" and "Import" replace the file; keep merging afterwards.
-        self.w.cfg = cfg if isinstance(cfg, config.Settings) else config.tracked(cfg)
         self.accept()
+
+    def dirty(self):
+        return dict(self.draft) != dict(self.w.cfg)
 
 
 def diagnostics(w):
@@ -444,6 +464,13 @@ def diagnostics(w):
     dialog.body.addWidget(label(w.T('Recent sessions (all games)'), 'hint'))
     view = QPlainTextEdit()
     view.setReadOnly(True)
+    view.setPlainText(speed_events(w))
+    dialog.body.addWidget(view)
+    dialog.body.addWidget(button(w.T('Close'), dialog.accept))
+    dialog.exec()
+
+
+def speed_events(w):
     try:
         with config.LOG_FILE.open('rb') as source:
             source.seek(max(0, source.seek(0, 2) - 65536))
@@ -453,16 +480,14 @@ def diagnostics(w):
     # The log carried over from before the rename uses the old tag.
     recent = [line for line in lines
               if '[rpgrimoire-speed]' in line or '[rpgl-speed]' in line][-40:]
-    view.setPlainText('\n'.join(recent) or w.T('No recent speed events.'))
-    dialog.body.addWidget(view)
-    dialog.body.addWidget(button(w.T('Close'), dialog.accept))
-    dialog.exec()
+    return '\n'.join(recent) or w.T('No recent speed events.')
 
 
-class Properties(Sheet):
+class Properties(Guarded):
     def __init__(self, w, g):
         super().__init__(w, "Properties", 800, 560)
         self.w, self.g = w, g
+        self.setWindowTitle(f"{w.T('Properties')} — {g.title}")
         self.body.addWidget(label(g.title + "   /   " + g.label, "hint"))
         outer = self.body
         self.scroll = QScrollArea()
@@ -574,15 +599,24 @@ class Properties(Sheet):
                 group[k] = json.loads(get()) if k == "env" else get()
             else:
                 group.pop(k, None)
-        cfg = copy.deepcopy(self.w.cfg)
-        cfg["profiles"][self.g.gid] = self.profile
         try:
-            cfg = config.validate(cfg)
-            config.save(cfg)
+            save_profile(self.w, self.g, self.profile, self.memo.text())
         except (ValueError, OSError) as exc:
-            QMessageBox.warning(self, self.T('Conflict'), str(exc))
+            QMessageBox.warning(self, self.T('Conflict'), friendly(self.T, exc))
             return
-        self.w.cfg = cfg
-        self.g.memo = self.memo.text()
-        self.w.persist()
         self.accept()
+
+    def dirty(self):
+        if self.memo.text() != self.g.memo:
+            return True
+        stored = self.w.cfg["profiles"].get(self.g.gid, {})
+        for group, k, active, get in self.fields + self.cheat_fields:
+            saved = stored.get("easyrpg" if k in ("encoding", "fix_asset_names") else "cheats", {}) \
+                if group is not self.profile else stored
+            if active.isChecked() != (k in saved):
+                return True
+            if active.isChecked():
+                value = json.loads(get()) if k == "env" else get()
+                if value != saved[k]:
+                    return True
+        return False

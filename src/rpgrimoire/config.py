@@ -387,13 +387,13 @@ def load():
         # Reading must still work: run with the defaults and say why settings
         # cannot be stored, instead of failing every command with a traceback.
         warn(CONFIG_DIR, f'{exc.strerror or exc}; built-in defaults are used and changes cannot be saved')
-        return tracked(DEFAULTS)
+        return tracked(_copy(DEFAULTS))
     if not CONFIG_FILE.exists():
         try:
             save(DEFAULTS, only_if_missing=True)
         except OSError as exc:
             warn(CONFIG_FILE, f'{exc}; built-in defaults are used')
-        return tracked(DEFAULTS)
+        return tracked(_copy(DEFAULTS))
     bad = []
     try:
         raw = _read()
@@ -406,7 +406,7 @@ def load():
         warn(CONFIG_FILE, f'{_reason(exc)}. The file was NOT used: built-in defaults are '
              'in effect' + (f'; a copy was kept as {kept}' if kept else '') +
              '. Fix the problem named above (or delete the file) and run again')
-        return tracked(DEFAULTS)
+        return tracked(_copy(DEFAULTS))
     if bad:
         kept = keep_rejected()
         for message in bad:

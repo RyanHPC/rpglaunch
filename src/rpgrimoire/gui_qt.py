@@ -71,11 +71,17 @@ class Window(QMainWindow):
         return translate(self.cfg, key)
 
     def error(self, exc):
+        self.record_error(exc)
+        self.error_sheet(exc)
+
+    def record_error(self, exc):
         try:
             with config.LOG_FILE.open("a", encoding="utf-8") as log:
                 print("Qt:", exc, file=log)
         except OSError:
             pass
+
+    def error_sheet(self, exc):
         from PySide6.QtWidgets import QPlainTextEdit
         dialog = Sheet(self, 'Operation failed', 600, 320)
         message = QPlainTextEdit(str(exc))
@@ -415,13 +421,20 @@ class Window(QMainWindow):
         if not self.grid.itemAt(pos).isSelected():
             self.grid.setCurrentItem(self.grid.itemAt(pos))
         menu = QMenu(self)
-        for k, slot in self.actions().items():
-            if k in ('Rename', 'Change cover', 'Remove'):
-                menu.addSeparator()
+        actions = self.actions()
+
+        def add(target, k):
             seq = self.cfg['ui']['shortcuts'].get(k,'')
-            menu.addAction(self.T(k)+'\t'+seq, lambda checked=False, fn=slot: fn())
-            if k == "Remove":
-                break
+            target.addAction(self.T(k)+'\t'+seq, lambda checked=False, fn=actions[k]: fn())
+        for k in ('Play', 'Favorite'):
+            add(menu, k)
+        covers_menu = menu.addMenu(self.T('Cover'))
+        for k in ('Change cover', 'Clear cover', 'Regenerate cover'):
+            add(covers_menu, k)
+        for k in ('Rename', 'Open folder', 'Properties'):
+            add(menu, k)
+        menu.addSeparator()
+        add(menu, 'Remove')
         menu.exec(self.grid.viewport().mapToGlobal(pos))
         menu.deleteLater()
 
@@ -477,12 +490,13 @@ class Window(QMainWindow):
             self.current().favorite = not self.current().favorite
             self.persist()
 
+    def ask_name(self, game):
+        return QInputDialog.getText(self, "RPGrimoire", self.T("Rename"), text=game.title)
+
     def rename(self):
         g = self.current()
         if g:
-            name, ok = QInputDialog.getText(
-                self, "RPGrimoire", self.T("Rename"), text=g.title
-            )
+            name, ok = self.ask_name(g)
             if ok:
                 g.alias = name.strip()
                 self.persist()

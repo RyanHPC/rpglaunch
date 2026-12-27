@@ -10,6 +10,8 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 
 ### Changed
 
+- Menus and option screens were reorganised. The game menu starts on Play and groups the cover actions; Commands keeps the everyday entries and moves the rest under Advanced; Details is part of Properties (Ctrl+3 opens it). Settings and Properties have Basic and Advanced pages, a sentence per option, Automatic with the value in effect, lists and file pickers instead of typed codes, and ask before discarding changes. See [the interface guide](docs/INTERFACE.md).
+- Fixed: on a first run, adding a folder also changed the built-in defaults until restart.
 - The eye is the symbol everywhere: in the top left corner (your own `symbol.png` still wins), as the window icon, in the new `assets/rpgrimoire.desktop` entry and, above an animated RPGrimoire wordmark, at the top of the README.
 - The Qt Quick grid shows each game's title under its cover, on one line, and fits whole rows to the window (six games at 1288×680).
 - The corner text became an original symbol with a continuous glitch (still when unfocused, while a game runs or with Reduce motion).

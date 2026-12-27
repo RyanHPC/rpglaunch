@@ -207,17 +207,25 @@ class QuickTests(unittest.TestCase):
         w = self.w
         w.games = [library.Game('x', '/missing', 'Sample', 'rmxp', play_count=1)]
         w.refresh()
-        w.request('palette')
-        app = [row['key'] for row in self.rows_of('channels')]
-        w.request('Game')
-        game = [row['key'] for row in self.rows_of('channels')]
-        # ≡ is the application, ••• is the game: together still every action,
-        # except the item that only reopened the menu it was in.
-        self.assertFalse(set(app) & set(game))
-        self.assertEqual(set(app + game), set(w.actions()) - {'Commands'} | {'view', 'engines', 'order'})
-        for name in ('Play', 'Favorite', 'Rename', 'Remove', 'Details'):
-            self.assertIn(name, game)
-        self.assertNotIn('Commands', app)
+
+        def page(name):
+            w.request(name)
+            return [row['key'] for row in self.rows_of('channels') if not row['hidden']]
+        app = page('palette')
+        self.assertEqual(app, ['Search', 'Add folder', 'Scan', 'view', 'Settings', 'Help', 'advanced'])
+        advanced = page('advanced')
+        view = page('view')
+        w.request('close')
+        game = page('Game')
+        cover = page('cover')
+        w.request('close')
+        everything = app + advanced + view + game + cover
+        self.assertEqual(len(everything), len(set(everything)))
+        # Details lives inside Properties; 'Commands' only reopens the menu.
+        self.assertEqual(set(everything), set(w.actions()) - {'Commands', 'Details'}
+                         | {'view', 'advanced', 'cover', 'engines', 'order'})
+        self.assertEqual(game, ['Play', 'Favorite', 'cover', 'Rename', 'Open folder', 'Properties', 'Remove'])
+        self.assertEqual(cover, ['Change cover', 'Clear cover', 'Regenerate cover'])
         w.request('view')
         keys = [row['key'] for row in self.rows_of('channels')]
         for name in ('All games', 'Favorites', 'Recently played', 'engines', 'order', 'Grid', 'List'):
@@ -472,22 +480,30 @@ class QuickTests(unittest.TestCase):
                 if done(focused_text(view, name)):
                     return
             self.fail('control not reachable with Tab')
-        draft = Fields(self.w, section='shortcuts')
+        draft = Fields(self.w, section='appearance')
         draft.show()
         draft.activateWindow()
-        QTest.qWait(80)
+        QTest.qWait(150)
         view = draft.findChild(QQuickWidget)
-        draft.pane.setProperty('current', 0)
-        theme = draft.form.draft['ui']['theme']
-        tab_to(view, 'text', lambda text: text.startswith(theme))
+        row = "line ? i.line.rowId : ''"
+        tab_to(view, row, lambda text: text == 'ui.theme')
+        QTest.keyClick(view, Qt.Key_Return)      # opens the list
+        QTest.qWait(60)
+        QTest.keyClick(view, Qt.Key_Down)
         QTest.keyClick(view, Qt.Key_Return)
-        QTest.qWait(30)
-        self.assertNotEqual(draft.form.draft['ui']['theme'], theme)
-        # The rebuilt row still has the focus.
-        self.assertTrue(focused_text(view, 'text')
-                        .startswith(draft.form.draft['ui']['theme']))
-        tab_to(view, 'text', lambda text: text == 'Cancel')
+        QTest.qWait(60)
+        self.assertEqual(draft.form.draft['ui']['theme'], 'light')
+        # The same row still has the focus.
+        self.assertEqual(focused_text(view, row), 'ui.theme')
+        tab_to(view, 'label', lambda text: text == 'Cancel')
+        QTest.keyClick(view, Qt.Key_Return)      # unsaved: it asks first
+        QTest.qWait(150)
+        self.assertTrue(draft.isVisible())
+        self.assertEqual(focused_text(view, 'label'), 'Keep editing')
+        QTest.keyClick(view, Qt.Key_Left)
+        self.assertEqual(focused_text(view, 'label'), 'Discard')
         QTest.keyClick(view, Qt.Key_Return)
+        QTest.qWait(250)
         self.assertFalse(draft.isVisible())
         dialog = self.w.entry_dialog(self.w, [library.Game('x','/missing','Sample','rmxp')], True)
         dialog.show()
@@ -540,17 +556,18 @@ class QuickTests(unittest.TestCase):
 
     def test_draft(self):
         from rpgrimoire.ui.lumen_fields import Fields
-        from PySide6.QtWidgets import QKeySequenceEdit
         w = self.w
         draft = Fields(w, section='shortcuts')
         draft.show()
         self.app.processEvents()
-        self.assertEqual(sum(isinstance(c[0],QKeySequenceEdit) for c in draft.controls),len(config.shortcuts.DEFAULTS))
-        ix = next(i for i,c in enumerate(draft.controls) if c[0] is draft.form.editors['ui','reduce_motion'])
-        draft.update_value(ix,'toggle','')
-        self.assertNotEqual(draft.form.draft['ui']['reduce_motion'],w.cfg['ui']['reduce_motion'])
+        keys = next(p for p in draft.form.pages() if p['id'] == 'shortcuts')['ids']
+        self.assertEqual(len(keys), len(config.shortcuts.DEFAULTS))
+        self.assertTrue(all(draft.form.row(k)['kind'] == 'key' for k in keys))
+        draft.act('ui.reduce_motion', 'pick', '1')
+        self.assertNotEqual(draft.form.draft['ui']['reduce_motion'], w.cfg['ui']['reduce_motion'])
         draft.reject()
         prop = Fields(w, library.Game('x','/missing','Sample','rmxp'))
-        prop.update_value(0,'override','')
-        self.assertTrue(prop.controls[0][0].isEnabled())
+        self.assertFalse(prop.form.chosen('profile.runner'))
+        prop.act('profile.runner', 'pick', '1')
+        self.assertEqual(prop.form.profile['runner'], 'mkxpz')
         prop.reject()

@@ -20,18 +20,22 @@ class Sheet(QDialog):
         heading = QHBoxLayout()
         heading.addWidget(label('◆', 'brand'))
         heading.addWidget(label(w.T(title), 'title'), 1)
-        close = button('×', self.reject, 'flat')
+        close = button('×', lambda: self.request_close(), 'flat')
         close.setAccessibleName(self.T('Close'))
         close.setAutoDefault(False)
         heading.addWidget(close)
         self.body.addLayout(heading)
+
+    def request_close(self):
+        """Cancel and ×. Forms override it to protect unsaved edits."""
+        self.reject()
 
     def footer(self, action, slot):
         row = QHBoxLayout()
         self.body.addLayout(row)
         row.setSpacing(10)
         row.addStretch()
-        row.addWidget(button(self.T("Cancel"), self.reject))
+        row.addWidget(button(self.T("Cancel"), lambda: self.request_close()))
         row.addWidget(button(self.T(action), slot, "primary"))
         return row
 

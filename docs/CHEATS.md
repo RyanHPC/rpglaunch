@@ -1,6 +1,6 @@
 # Experimental in-game tools
 
-**Off by default. Back up saves first.** Open Commands (Ctrl+K) → Cheats, or use Properties for a per-game override. Enable `cheats.enable_cheats` and restart the game to pick up changes. `backup_saves` copies recognized standard saves before supported sessions, not every custom save format. Menu changes affect memory; saving afterward can make them permanent.
+**Off by default. Back up saves first.** Open Commands (Ctrl+K) → Advanced → Cheats (or type “cheats”), or use Properties → Cheats & speed for one game. Enable `cheats.enable_cheats` and restart the game to pick up changes. `backup_saves` copies recognized standard saves before supported sessions, not every custom save format. Menu changes affect memory; saving afterward can make them permanent.
 
 | Default | Action |
 | --- | --- |

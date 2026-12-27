@@ -12,6 +12,7 @@ Rectangle {
     property real trailing: 0           // room for a mark after the label
     property color accent: '#c5a5ff'
     property string family: 'DejaVu Sans'
+    property bool takesFocus: false     // forms: a click also moves the focus
     property color ink: lit && !ghost ? '#130d21' : lit || hit.containsMouse ? accent : '#f4f1ff'
     property real size: (big ? 27 : 15) * unit
     signal fired()
@@ -49,6 +50,9 @@ Rectangle {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: key.fired()
+        onClicked: {
+            if (key.takesFocus) key.forceActiveFocus()
+            key.fired()
+        }
     }
 }

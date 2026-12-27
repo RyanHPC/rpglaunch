@@ -26,8 +26,16 @@ ORDERS = ('Name', 'Last played', 'Most played', 'Engine', 'Date added')
 ENGINE_SHORT = {'rm2k': '2000', 'rm2k3': '2003', 'rmxp': 'XP', 'rmvx': 'VX',
                 'rmvxace': 'VX Ace', 'rmmv': 'MV', 'rmmz': 'MZ'}
 # Actions on the selected game live behind ••• only; ≡ holds the rest.
-GAME_ACTIONS = ('Details', 'Play', 'Favorite', 'Properties', 'Rename', 'Open folder',
-                'Change cover', 'Clear cover', 'Regenerate cover', 'Remove')
+# 'cover', 'view' and 'advanced' open a further page of the menu.
+GAME_MENU = ('Play', 'Favorite', 'cover', 'Rename', 'Open folder', 'Properties', 'Remove')
+COVER_MENU = ('Change cover', 'Clear cover', 'Regenerate cover')
+MAIN_MENU = ('Search', 'Add folder', 'Scan', 'view', 'Settings', 'Help', 'advanced')
+ADVANCED_MENU = ('In-game shortcuts', 'Cheats', 'Cheat diagnostics', 'Log', 'Ignored games',
+                 'Clean missing entries', 'Next game', 'Previous game', 'Quit')
+MENU_PAGES = {'Game': 'game', 'cover': 'cover', 'Commands': 'commands', 'palette': 'commands',
+              'advanced': 'advanced', 'view': 'view', 'engines': 'engines', 'order': 'order',
+              'Help': 'help'}
+MENU_TITLES = {'cover': 'Cover', 'view': 'View', 'advanced': 'Advanced'}
 
 
 def vague(title):
@@ -91,7 +99,7 @@ class LibraryWindow(Window):
         self.layer = SymbolLayer(view, self.scene.findChild(QQuickItem, 'mark'), self.art)
         self.tiles = ui['view'] == 'grid'
         self.order = config.OPTIONS['order'].index(ui['order'])
-        self.inspect = False
+        self.trail = []            # open menu pages: [page, key to return to]
         self.rows = []
         self.listed = None          # what the scene last showed
         # Nonvisual selection and command adapters for Window.actions/remove/rescan.
@@ -164,6 +172,8 @@ class LibraryWindow(Window):
     def actions(self):
         result = super().actions()
         result['Search'] = self.scene.search
+        result['Details'] = lambda: self.properties('details')
+        result['In-game shortcuts'] = lambda: self.settings('ingame')
         result['Next game'] = lambda: self.step(1)
         result['Previous game'] = lambda: self.step(-1)
         return result
@@ -177,8 +187,7 @@ class LibraryWindow(Window):
 
     def view(self, key):
         if key == 'details':
-            self.inspect = not self.inspect
-            self.scene.setProperty('details', self.inspect)
+            self.properties('details')
         else:
             self.tiles = key == 'grid'
             self.refresh()
@@ -237,7 +246,8 @@ class LibraryWindow(Window):
             shelf=self.shelf, filtered=bool(self.engine or self.shelf != 'all'),
             viewLabel=view_label, searchName=self.T('Search'), favoriteName=self.T('Favorite'),
             clearText=self.T('Clear filters'),
-            play=self.T('Play'), commands=self.T('Commands'), details=self.T('Details'),
+            play=self.T('Play'), commands=self.T('Commands'), more=self.T('Game menu'),
+            goBack=self.T('Back'), close=self.T('Close'),
             tiles=self.tiles, compact=ui['density']=='compact',
             coverW=ui['cover_w'], coverH=ui['cover_h'],
             back=self.T('Cancel'), placeholder=self.T('Search games…'),
@@ -280,59 +290,105 @@ class LibraryWindow(Window):
             nh=cover[1] if cover else lumen_art.CARD_SIZE[1],
             key=lumen_art.key(game.cover if cover else '', cover[2] if cover else 0, game.title, short))
 
-    def channels(self, name, rows):
-        """Open a menu of (key, title[, hint]) rows."""
-        self.scene.setProperty('commandSearch', False)
-        self.scene.setProperty('footnote', '')
-        self.scene.setProperty('caption', name)
-        self.scene.setProperty('channels', [
-            dict(key=key, title=self.T(title), hint=''.join(hint)) for key, title, *hint in rows])
+    def item(self, key, title=None, **extra):
+        """One menu row. Its hint is the shortcut saved for the action."""
+        text = self.T(title or key)
+        return {'key': key, 'title': text, 'terms': (text + ' ' + (title or key)).casefold(),
+                'hint': self.cfg['ui']['shortcuts'].get(key, ''), 'mark': '', 'sub': key in MENU_PAGES,
+                'danger': False, 'line': False, 'hidden': False, **extra}
 
-    def menu(self, help_only=False):
-        shortcuts = self.cfg['ui']['shortcuts']
-        names = list(self.actions())
-        # The toolbar is gone: keep what it offered near the top.
-        first = ['Search', 'Add folder', 'Scan', 'Settings']
-        names = first + [n for n in names if n not in first]
-        if not help_only:
-            names = [n for n in names if n not in GAME_ACTIONS and n != 'Commands']
-        rows = []
-        for name in names:
-            if not help_only or name in shortcuts:
-                rows.append(dict(key='back' if help_only else name, title=self.T(name),
-                                 hint=shortcuts.get(name, '')))
-        if help_only:
-            rows = [dict(key='back', title=self.T(title), hint=keys) for title, keys in (
+    def menu_rows(self, page):
+        """Rows of one menu page, built from the current state."""
+        def mark(on):
+            return '✓' if on else ''
+        if page == 'game':
+            game = self.current()
+            rows = [self.item(key, MENU_TITLES.get(key)) for key in GAME_MENU]
+            rows[1]['mark'] = '♥' if game and game.favorite else ''
+            rows[-1].update(danger=True, line=True)
+            return rows
+        if page == 'cover':
+            return [self.item(key) for key in COVER_MENU]
+        if page == 'advanced':
+            rows = [self.item(key) for key in ADVANCED_MENU]
+            rows[-1]['line'] = True
+            return rows
+        if page == 'view':
+            rows = [self.item(key, mark=mark(self.shelf == shelf)) for (shelf, _), key in zip(
+                SHELVES, ('All games', 'Favorites', 'Recently played'))]
+            rows += [self.item('engines', 'Engine', line=True,
+                               hint=detect.ENGINE_LABEL.get(self.engine, '') if self.engine else ''),
+                     self.item('order', 'Order', hint=self.T(ORDERS[self.order])),
+                     self.item('Grid', mark=mark(self.tiles), line=True),
+                     self.item('List', mark=mark(not self.tiles))]
+            if self.engine or self.shelf != 'all' or self.search.text():
+                rows.append(self.item('reset', 'Clear filters', line=True))
+            return rows
+        if page == 'order':
+            return [self.item('sort:' + str(i), name, mark=mark(i == self.order))
+                    for i, name in enumerate(ORDERS)]
+        if page == 'engines':
+            return [self.item('filter:' + k, detect.ENGINE_LABEL.get(k, 'All engines'),
+                              mark=mark(k == self.engine)) for k in ('', *detect.ALL_ENGINES)]
+        if page == 'help':
+            rows = [self.item('back', title, hint=keys) for title, keys in (
                 ('Move through the library', '←↑↓→  Home  End  PgUp  PgDn'),
                 ('Next control', 'Tab / Shift+Tab'),
                 ('Press a control', 'Return / Space'),
                 ('Game menu', 'Menu / Shift+F10'),
-                ('Back', 'Esc'))] + rows
-        else:
-            # Filters and sorting have no shortcut of their own.
-            rows.insert(len(first), dict(key='view', title=self.T('View'), hint=''))
-            rows += [dict(key='engines', title=self.T('ENGINES'), hint=''),
-                     dict(key='order', title=self.T('Order'), hint='')]
-        count = len(self.games)
-        self.scene.setProperty('caption', self.T('Help' if help_only else 'Commands'))
-        self.scene.setProperty('footnote', '' if help_only else '%s · %d %s' % (
-            time.strftime('%H:%M'), count, self.T('game' if count == 1 else 'games')))
-        self.scene.setProperty('commandSearch', True)
-        self.scene.setProperty('channels',rows)
-        self.scene.filterMenu()
+                ('Back one level', 'Esc'))]
+            keys = self.cfg['ui']['shortcuts']
+            return rows + [self.item('back', name, hint=keys[name]) for name in self.actions()
+                           if name in keys]
+        rows = [self.item(key, MENU_TITLES.get(key)) for key in MAIN_MENU]
+        rows[-1]['line'] = True
+        # Typing also finds what sits one level down.
+        for under, keys in (('advanced', ADVANCED_MENU), ('view', ('All games', 'Favorites',
+                            'Recently played', 'engines', 'order', 'Grid', 'List'))):
+            for key in keys:
+                title = {'engines': 'Engine', 'order': 'Order'}.get(key)
+                extra = self.item(key, title, hidden=True)
+                extra['hint'] = extra['hint'] or self.T(MENU_TITLES[under])
+                rows.append(extra)
+        return rows
 
-    def view_menu(self):
-        """Everything that used to be tabs, chips and view buttons."""
-        def mark(on):
-            return '✓' if on else ''
-        rows = [(key, title, mark(self.shelf == shelf)) for (shelf, title), key in zip(
-            SHELVES, ('All games', 'Favorites', 'Recently played'))]
-        rows += [('engines', 'Engine', detect.ENGINE_LABEL.get(self.engine, '') if self.engine else ''),
-                 ('order', 'Order', self.T(ORDERS[self.order])),
-                 ('Grid', 'Grid', mark(self.tiles)), ('List', 'List', mark(not self.tiles))]
-        if self.engine or self.shelf != 'all' or self.search.text():
-            rows.append(('reset', 'Clear filters'))
-        self.channels(self.T('View'), rows)
+    def show_page(self, again=None):
+        """Draw the page on top of the trail, selecting the row `again`."""
+        page = self.trail[-1][0]
+        title = {'game': self.current().title if self.current() else '',
+                 'commands': self.T('Commands'), 'help': self.T('Help'),
+                 'engines': self.T('ENGINES'), 'order': self.T('Order')}.get(page)
+        count = len(self.games)
+        footnote = '%s · %d %s' % (time.strftime('%H:%M'), count, self.T(
+            'game' if count == 1 else 'games')) if page == 'commands' else ''
+        rows = self.menu_rows(page)
+        self.scene.setProperty('commandSearch', page in ('commands', 'help'))
+        self.scene.setProperty('footnote', footnote)
+        self.scene.setProperty('caption', title or self.T(MENU_TITLES.get(page, '')))
+        self.scene.setProperty('menuDepth', len(self.trail))
+        self.scene.setProperty('channels', rows)
+        self.scene.filterMenu()
+        if again:
+            shown = [row['key'] for row in rows if not row['hidden']]
+            if again in shown:
+                self.scene.setProperty('menuIndex', shown.index(again))
+
+    def open_menu(self, action):
+        page = MENU_PAGES[action]
+        if self.trail and self.channelsOpen() and action not in ('Game', 'palette', 'Commands'):
+            self.trail[-1][1] = action
+            self.trail.append([page, None])
+        else:
+            self.trail = [[page, None]]
+        self.show_page()
+
+    def close_menu(self):
+        self.trail = []
+        self.scene.setProperty('channels', [])
+
+    def menu(self, help_only=False):
+        self.scene.hideSearch()
+        self.open_menu('Help' if help_only else 'palette')
 
     def request(self, action, row=-1):
         if row >= 0:
@@ -342,25 +398,19 @@ class LibraryWindow(Window):
         if action.startswith('query:'):
             self.search.setText(action[6:])
             return
-        self.scene.setProperty('channels', [])
+        if action == 'back' and len(self.trail) > 1 and self.channelsOpen():
+            self.trail.pop()
+            self.show_page(self.trail[-1][1])
+            return
+        if action in MENU_PAGES and (action != 'Game' or self.current()):
+            self.scene.hideSearch()
+            self.open_menu(action)
+            return
+        self.close_menu()
         self.scene.hideSearch()
-        if action == 'Game' and self.current():
-            shortcuts = self.cfg['ui']['shortcuts']
-            self.channels(self.current().title, [(k, k, shortcuts.get(k, '')) for k in GAME_ACTIONS])
-        elif action in ('palette', 'Commands'):
-            self.menu()
-        elif action == 'view':
-            self.view_menu()
-        elif action == 'order':
-            self.channels(self.T('Order'), [('sort:'+str(i), name, '✓' if i == self.order else '')
-                                            for i, name in enumerate(ORDERS)])
-        elif action.startswith('sort:'):
+        if action.startswith('sort:'):
             self.order = int(action[5:])
             self.refresh()
-        elif action == 'engines':
-            self.channels(self.T('ENGINES'), [
-                ('filter:'+k, detect.ENGINE_LABEL.get(k, 'All engines'), '✓' if k == self.engine else '')
-                for k in ('', *detect.ALL_ENGINES)])
         elif action.startswith('filter:'):
             self.navigate(self.shelf, action[7:])
         elif action == 'reset':
@@ -375,9 +425,45 @@ class LibraryWindow(Window):
             self.build()
         dialog.deleteLater()
 
-    def properties(self):
+    def properties(self, section=None):
         from .lumen_fields import Fields
         if self.current():
-            dialog = Fields(self, game=self.current())
+            dialog = Fields(self, game=self.current(), section=section)
+            # The Details shortcut closes what it opened.
+            sequence = self.cfg['ui']['shortcuts'].get('Details')
+            if section == 'details' and sequence:
+                QShortcut(QKeySequence(sequence), dialog).activated.connect(dialog.request_close)
             dialog.exec()
             dialog.deleteLater()
+
+    def ask_name(self, game):
+        from .lumen_fields import Notice
+        dialog = Notice(self, self.T('Rename'),
+                        self.T('Only the name shown here changes. Leave empty to use the original:')
+                        + ' ' + game.name.encode('utf-8', 'replace').decode('utf-8'),
+                        value=game.title, buttons=('Save', 'Cancel'))
+        accepted = bool(dialog.exec())
+        dialog.deleteLater()
+        # An untouched field must not rewrite a name that cannot be shown exactly.
+        shown = game.title.encode('utf-8', 'replace').decode('utf-8')
+        return (game.title if dialog.text == shown else dialog.text), accepted
+
+    def cheat_diagnostics(self):
+        from .lumen_fields import Notice
+        from .settings import speed_events
+        dialog = Notice(self, self.T('Cheat diagnostics'),
+                        self.T('Ins mode  /  Del focus  /  S step  /  D number  /  F search') + '\n'
+                        + self.T('Recent sessions (all games)'), body=speed_events(self))
+        dialog.exec()
+        dialog.deleteLater()
+
+    def error(self, exc):
+        self.record_error(exc)
+        try:
+            from .lumen_fields import Notice
+            dialog = Notice(self, self.T('Operation failed'), str(config.LOG_FILE), body=str(exc))
+        except Exception:
+            self.error_sheet(exc)
+            return
+        dialog.exec()
+        dialog.deleteLater()
