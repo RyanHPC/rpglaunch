@@ -35,10 +35,6 @@ config.json
 *.jpeg
 *.webp
 !/src/rpgrimoire/ui/assets/*.png
-!/src/rpgrimoire/ui/lumen/*.png
-!/src/rpgrimoire/ui/lumen/*.jpg
-!/src/rpgrimoire/ui/lumen/*.jpeg
-!/src/rpgrimoire/ui/lumen/*.webp
 
 # Backups made during live debugging
 *.bak

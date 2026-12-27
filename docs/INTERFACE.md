@@ -15,7 +15,7 @@ The clock and the number of games are at the foot of the command menu. A status 
 
 ## Symbol
 
-The mark in the top left corner is an original drawing: an eye made of two overhead cables, crossing where they are tied off. The iris is a ring with a broken connection, the pupil one square pixel, and each cable ends in a node. It is not artwork from any series. It takes the accent colour (lavender or mint) and its accessible name is “RPGrimoire”. `lumen_art.py` draws it in code.
+The mark in the top left corner is an original drawing: an eye made of two overhead cables, crossing where they are tied off. The iris is a ring with a broken connection, the pupil one square pixel, and each cable ends in a node. It takes the accent colour (lavender or mint) and its accessible name is “RPGrimoire”. `lumen_art.py` draws it in code.
 
 The window icon, the fallback header and the [desktop entry](../assets/rpgrimoire.desktop) use the same eye, always lavender, centred in a square with a thin dark outline so that it also reads on light backgrounds. The source is [rpgrimoire.svg](../src/rpgrimoire/ui/assets/rpgrimoire.svg); `rpgrimoire.png` beside it is its 256 px rendering, so no SVG plugin is needed. A `symbol.png` of your own replaces only the corner mark.
 

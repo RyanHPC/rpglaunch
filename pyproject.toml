@@ -1,0 +1,26 @@
+# Project metadata. No console script yet: the data migration runs in
+# __main__.py, so an entry point must go through it (see docs/INSTALLER.md).
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rpgrimoire"
+dynamic = ["version"]
+description = "RPG Maker game library and launcher for Linux"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "src/rpgrimoire/ui/lumen/Jersey-OFL.txt"]
+requires-python = ">=3.10"
+dependencies = ["PySide6"]
+
+[tool.setuptools.dynamic]
+version = {attr = "rpgrimoire.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+# Scripts injected into games, plus everything the two interfaces load.
+rpgrimoire = ["*.rb", "*.js", "ui/assets/*", "ui/lumen/*"]
+

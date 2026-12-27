@@ -18,7 +18,7 @@ RUNNER_LABEL = {EASYRPG: "EasyRPG Player", MKXPZ: "mkxp-z",
 # rgssVersion required by mkxp.json. Uses the engine constants
 # that already exist in detect.py (confirmed in use by covers.py
 # and by the tests), not a new attribute.
-RGSS_VERSION = {detect.RMXP: 1, detect.RMVX: 2, detect.RMVXACE: 3}
+RGSS_VERSION = detect.RGSS_VERSION
 
 
 @dataclass

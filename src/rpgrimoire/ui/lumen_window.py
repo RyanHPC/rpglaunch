@@ -315,7 +315,7 @@ class LibraryWindow(Window):
                      dict(key='order', title=self.T('Order'), hint='')]
         count = len(self.games)
         self.scene.setProperty('caption', self.T('Help' if help_only else 'Commands'))
-        self.scene.setProperty('footnote', '' if help_only else 'present day, present time  ·  %s  ·  %d %s' % (
+        self.scene.setProperty('footnote', '' if help_only else '%s · %d %s' % (
             time.strftime('%H:%M'), count, self.T('game' if count == 1 else 'games')))
         self.scene.setProperty('commandSearch', True)
         self.scene.setProperty('channels',rows)

@@ -57,7 +57,7 @@ class TestDoctorOutput(unittest.TestCase):
 
         self.assertEqual(code, 0)
         self.assertIn(
-            "fix: install with: sudo pacman -S easyrpg-player",
+            "fix: install from the AUR: paru -S easyrpg-player",
             output,
         )
         self.assertIn(

@@ -213,7 +213,7 @@ def cmd_run(args, cfg):
             game = library.Game(
                 gid=gid,
                 path=str(target.resolve()),
-                name=library.pretty_name(target),
+                name=library.game_name(target.absolute()),
                 engine=det.engine,
                 confidence=det.confidence,
                 evidence=det.evidence,
@@ -400,7 +400,7 @@ def _doctor_runner_fix(kind, cfg):
     """Return an actionable fix for a missing runner."""
     fixes = {
         "easyrpg": (
-            "install with: sudo pacman -S easyrpg-player"
+            "install from the AUR: paru -S easyrpg-player (or yay)"
         ),
         "mkxpz": (
             "run './rpgrimoire doctor --net' to download mkxp-z 2.4.0"

@@ -11,6 +11,20 @@ Use Settings for global changes and Properties for one game. The JSON file is cr
 | `XDG_STATE_HOME` | `~/.local/state/rpgrimoire` | `rpgrimoire.log` |
 | `XDG_CACHE_HOME` | `~/.cache/rpgrimoire` | covers, audio and session data |
 
+## Files RPGrimoire writes
+
+Names are relative to the folders above.
+
+| Folder | Files |
+| --- | --- |
+| Config | `config.json`, `config.lock`, `config.rejected-<hash>.json`, `*.before-rename`; `symbol.png` is read if you add it |
+| Data | `library.json`, `ignored.json`, `library.lock`, `library.damaged-<hash>.json`, `ignored.damaged-<hash>.json`, `*.before-rename` |
+| Data | `runners/`, `rtp/`, `wineprefix/`, `save-backup-<id>-<date>-*/`, `appdata/<id>/`, `nwjs-mv/fonts.conf`, `nwjs-mv-profiles/<id>/` |
+| State | `rpgrimoire.log`, `rpgrimoire.log.1` |
+| Cache | `covers/`, `thumbs-v1/`, `audio/v1/`, `session-*/`, `video/`, `mkxp-games/`, `nwjs-mv-fonts/`, `rpgrimoire-speed-*` |
+
+Deleting the cache folder while no game is running loses no settings or saves.
+
 ## Folders from the old name
 
 RPGrimoire was called RPGLaunch. The first time it starts, the `rpglaunch` folders in the four XDG locations (settings, library, saves, runners, Wine prefix, covers and log) are renamed to `rpgrimoire`, and a link with the old name is left behind so that stored paths keep working. Paths saved in `config.json`, `library.json` and `ignored.json` are updated; the previous files are kept as `*.before-rename`. Nothing is copied or deleted (folders left empty are removed).

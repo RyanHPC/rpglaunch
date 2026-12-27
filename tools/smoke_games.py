@@ -21,7 +21,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 RPGRIMOIRE = ROOT / "rpgrimoire"
 HOME = Path.home()
-STATE_LOG = HOME / ".local/state/rpgrimoire/rpgrimoire.log"
+STATE_LOG = (Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state")
+             / "rpgrimoire/rpgrimoire.log")
 
 CASES = [
     {
@@ -379,13 +380,6 @@ def smoke(case, seconds, output_dir):
     else:
         report.append("OK: no video was changed")
 
-    backup = game / ".rpgrimoire/movies-original"
-    if backup.is_dir():
-        files = [p for p in backup.rglob("*") if p.is_file()]
-        report.append(f"Video backup: {len(files)} file(s)")
-    else:
-        report.append("Video backup: missing")
-
     return "\n".join(report) + "\n"
 
 
@@ -446,7 +440,7 @@ def main():
 
     unit_code, unit_out = run_capture(
         [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"],
-        timeout=60,
+        timeout=900,
     )
     sections.extend([
         f"AUTOMATED TESTS, code {unit_code}",

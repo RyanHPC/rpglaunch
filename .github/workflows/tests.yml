@@ -1,0 +1,29 @@
+name: tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  unittest:
+    runs-on: ubuntu-latest
+    # Same distribution family and PySide6 packaging as the target system.
+    container: archlinux:latest
+    steps:
+      - name: Install dependencies
+        run: >
+          pacman -Syu --noconfirm --needed git python pyside6 qt6-svg tk
+          ffmpeg ruby nodejs python-mutagen ttf-dejavu
+      - uses: actions/checkout@v4
+      # Some tests check unreadable files, which root can always read.
+      - name: Create an unprivileged user
+        run: |
+          useradd -m ci
+          chown -R ci .
+      - name: Run the tests
+        run: >
+          runuser -u ci -- env
+          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+          python -m unittest discover -s tests -v
+

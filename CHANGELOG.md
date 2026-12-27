@@ -6,7 +6,7 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 
 ### Renamed
 
-- **RPGLaunch is now RPGrimoire.** The command is `./rpgrimoire` (was `./rpgl`), the package lives in `src/rpgrimoire`, and the environment variable for tracebacks is `RPGRIMOIRE_DEBUG`. Your folders are moved on the first start without copying or deleting anything ([details](docs/OPTIONS.md#folders-from-the-old-name)).
+- **The project is now called RPGrimoire.** The command is `./rpgrimoire`, the package lives in `src/rpgrimoire`, and the environment variable for tracebacks is `RPGRIMOIRE_DEBUG`. Your folders are moved on the first start without copying or deleting anything ([details](docs/OPTIONS.md#folders-from-the-old-name)).
 
 ### Changed
 
@@ -57,6 +57,12 @@ Notable changes are grouped by release using Keep a Changelog conventions. The s
 
 ### Fixed
 
+- The test suite used the real user folders; it now runs with a throwaway `HOME`, and selects the offscreen platform when there is no display.
+- A game shipped inside a folder called `data` is named after the folder above it (updated on the next scan).
+- `doctor` suggested installing `easyrpg-player` with pacman; it is an AUR package.
+- `install.sh` did not request `qt6-svg`.
+- `tools/smoke_games.py` ignored `XDG_STATE_HOME`, stopped the test suite after 60 seconds and always reported a missing video backup.
+- The command menu footer now shows only the time and the number of games.
 - "1 plays" now reads "1 play".
 - RGSS games with converted or forced audio crashed with `SystemStackError` when a script aliased `Audio.bgm_play` (or `bgs`/`me`/`se`): the audio map now replaces the methods instead of prepending a module.
 - Speed tool, mkxp-z: the volume menu called `Audio.master_volume`, which mkxp-z does not have. It now changes music and effects (see [controls](docs/CHEATS.md#volume)).

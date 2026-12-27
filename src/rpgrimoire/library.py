@@ -73,6 +73,17 @@ def pretty_name(path):
     return " ".join(raw.split()) or Path(path).name
 
 
+def game_name(folder, root=None):
+    """The library name of the game found in `folder`. Some releases wrap the
+    game in a folder called "data": the folder above it names the game, unless
+    that folder is the library root itself."""
+    folder = Path(folder)
+    if (folder.name.casefold() == "data" and folder.parent.name
+            and folder.parent != root):
+        folder = folder.parent
+    return pretty_name(folder)
+
+
 def scan_root(root, max_depth, min_bytes, visit=None):
     """Games below `root`. Symbolic links to folders are followed; a link back
     to a folder above itself is ignored and no game is listed twice."""
@@ -100,7 +111,7 @@ def scan_root(root, max_depth, min_bytes, visit=None):
                     listed.add(gid)
                     mv = detect.has_real_movies(folder, min_bytes)
                     found.append(Game(gid=gid, path=str(folder),
-                                      name=pretty_name(shown), engine=det.engine,
+                                      name=game_name(shown, root), engine=det.engine,
                                       confidence=det.confidence,
                                       evidence=det.evidence, notes=det.notes,
                                       entry=det.entry, has_movies=bool(mv),
@@ -142,7 +153,7 @@ def scan(cfg, visit=None):
     return out
 
 
-def _keep_damaged(path, reasons):
+def _keep_damaged(path):
     """Copy a library file that was only partly understood, once per distinct
     content, so the next save cannot destroy what could not be read. Returns
     the copy's name, or "" when it could not be made (never raises)."""
@@ -192,7 +203,7 @@ def read_rows(path):
     except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
         problems.append(f'is not a valid game index ({type(exc).__name__}: {exc})')
     if problems:
-        kept = _keep_damaged(path, problems)
+        kept = _keep_damaged(path)
         note = (f'; the original was kept as {kept}' if kept else '')
         for message in problems:
             config.warn(path, message + note)

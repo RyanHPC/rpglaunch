@@ -5,3 +5,4 @@
 - Compare native and Flatpak EasyRPG audio, MIDI resources and movie behavior. Document reproducible cases by backend.
 - Compare RGSS loop points and plugin-dependent MV/MZ controls against the original behavior where possible. Keep synthetic tests distinct from listening and gameplay results.
 - Review optional tools with nonstandard save locations and custom window classes before expanding their advertised scope.
+- Packaging: see the [installer notes](INSTALLER.md).
